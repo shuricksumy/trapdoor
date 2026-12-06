@@ -1,16 +1,16 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # One image for all three services (vpn, agent, web); see docker-compose.yml.
 
 # UI and Go are built on the build machine's platform and cross-compiled,
 # so multi-arch builds do not run Node or Go under emulation.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS ui
+FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS ui
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN mkdir -p ../internal/webui/dist && npm run check && npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS go
+FROM --platform=$BUILDPLATFORM golang:1.24-alpine@sha256:8bee1901f1e530bfb4a7850aa7a479d17ae3a18beb6e09064ed54cfd245b7191 AS go
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -24,7 +24,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
 # AmneziaWG (WireGuard with obfuscation) is not packaged for Alpine: the
 # userspace implementation and its tools are built at pinned releases, so
 # the host needs no kernel module.
-FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS awg-go
+FROM --platform=$BUILDPLATFORM golang:1.25-alpine@sha256:1ae0735f00daffa3aaf1363a5184c0d2dc55c78e3db4ec70241cdac97bf84b59 AS awg-go
 ARG TARGETOS TARGETARCH
 # Renovate opens a PR (built and smoke-tested by CI) for each new release.
 # renovate: datasource=github-tags depName=amnezia-vpn/amneziawg-go
@@ -34,7 +34,7 @@ RUN apk add --no-cache git \
 WORKDIR /src
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w" -o /out/amneziawg-go .
 
-FROM alpine:3.24 AS awg-tools
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS awg-tools
 # renovate: datasource=github-tags depName=amnezia-vpn/amneziawg-tools
 ARG AMNEZIAWG_TOOLS_VERSION=v3.1.20260812
 RUN apk add --no-cache git make gcc musl-dev linux-headers bash \
@@ -42,7 +42,7 @@ RUN apk add --no-cache git make gcc musl-dev linux-headers bash \
 WORKDIR /src/src
 RUN make && make install DESTDIR=/out WITH_WGQUICK=yes WITH_BASHCOMPLETION=no WITH_SYSTEMDUNITS=no
 
-FROM alpine:3.24
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 # openvpn: the server itself, and `openvpn --genkey` for tls-crypt-v2 client keys (agent)
 # iptables: NAT for VPN clients (vpn service only)
 # wireguard-tools: wg / wg-quick for WireGuard servers (the kernel module comes from the host;
