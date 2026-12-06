@@ -10,7 +10,7 @@ RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN mkdir -p ../internal/webui/dist && npm run check && npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.24-alpine@sha256:8bee1901f1e530bfb4a7850aa7a479d17ae3a18beb6e09064ed54cfd245b7191 AS go
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS go
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -24,7 +24,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
 # AmneziaWG (WireGuard with obfuscation) is not packaged for Alpine: the
 # userspace implementation and its tools are built at pinned releases, so
 # the host needs no kernel module.
-FROM --platform=$BUILDPLATFORM golang:1.25-alpine@sha256:1ae0735f00daffa3aaf1363a5184c0d2dc55c78e3db4ec70241cdac97bf84b59 AS awg-go
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS awg-go
 ARG TARGETOS TARGETARCH
 # Renovate opens a PR (built and smoke-tested by CI) for each new release.
 # renovate: datasource=github-tags depName=amnezia-vpn/amneziawg-go
