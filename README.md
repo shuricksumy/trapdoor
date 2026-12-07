@@ -106,6 +106,8 @@ same two-factor logins.
   all traffic through the VPN; named networks (e.g. "Office LAN") given to several clients at once
 - **Access rules**: which client may reach which network or port; everything else allowed or
   blocked; a diagram with a switch per destination
+- **UDP and TCP on one port** (OpenVPN 2.7): profiles try UDP and fall back to TCP where UDP is
+  blocked ([how](docs/guide.md#udp-and-tcp-on-one-port))
 - **Server settings** in a form or as raw `server.conf`, checked by OpenVPN before saving,
   with a preview of the changes, backups and restart with automatic rollback
 

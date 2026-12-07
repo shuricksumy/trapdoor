@@ -17,7 +17,7 @@ import (
 // server.conf is kept as it is (and can be edited as raw text).
 type Settings struct {
 	Port           int      `json:"port"`
-	Proto          string   `json:"proto"`    // udp, tcp, udp6, tcp6 (tcp = tcp-server)
+	Proto          string   `json:"proto"`    // udp, tcp, udp6, tcp6 (tcp = tcp-server), udp+tcp
 	Subnet         string   `json:"subnet"`   // "server" line as CIDR, e.g. 10.8.0.0/24
 	Topology       string   `json:"topology"` // subnet, net30, p2p
 	DNS            []string `json:"dns"`      // push "dhcp-option DNS …"
@@ -28,6 +28,64 @@ type Settings struct {
 	MaxClients     int      `json:"max_clients"` // 0 = no limit
 	Routes         []string `json:"routes"`      // "route" lines: LANs reached through clients
 	PushRoutes     []string `json:"push_routes"` // push "route …" to every client
+	// Sockets are "local" lines that are not the UDP + TCP pair trapdoor
+	// writes (e.g. several addresses): read-only here, and the form then
+	// leaves port, proto and local alone.
+	Sockets []string `json:"sockets"`
+}
+
+// ProtoUDPTCP: one server listening on UDP and TCP on the same port, with
+// OpenVPN 2.7's multi-socket "local" lines:
+//
+//	local * 443 udp
+//	local * 443 tcp-server
+//
+// With "local" lines OpenVPN ignores "port" and "proto"; trapdoor keeps them
+// (port and udp) so older readers of the file still find the port.
+const ProtoUDPTCP = "udp+tcp"
+
+// sockets reads the "local" lines: the UDP + TCP pair (port > 0), or the
+// lines as they are when they are something else (custom).
+func sockets(lines []line) (port int, custom []string) {
+	var locals []line
+	for _, l := range lines {
+		if l.name == "local" {
+			locals = append(locals, l)
+		}
+	}
+	if len(locals) == 0 {
+		return 0, nil
+	}
+	if len(locals) == 2 {
+		var udp, tcp int
+		for _, l := range locals {
+			if len(l.args) != 3 || l.args[0] != "*" {
+				break
+			}
+			n, err := strconv.Atoi(l.args[1])
+			if err != nil {
+				break
+			}
+			switch strings.NewReplacer("4", "", "6", "").Replace(l.args[2]) {
+			case "udp":
+				udp = n
+			case "tcp-server":
+				tcp = n
+			}
+		}
+		if udp > 0 && udp == tcp {
+			return udp, nil
+		}
+	}
+	// One "local <address>" without a port only picks the address to bind:
+	// port and proto still apply.
+	if len(locals) == 1 && len(locals[0].args) < 2 {
+		return 0, nil
+	}
+	for _, l := range locals {
+		custom = append(custom, strings.TrimSpace(l.text))
+	}
+	return 0, custom
 }
 
 // line is one config line, parsed if it is an active directive.
@@ -75,8 +133,9 @@ func Parse(raw string) Settings { return ParseDefault(raw, "net30") }
 // ParseDefault is Parse with the default topology of the OpenVPN that runs
 // the file: net30 before 2.7, subnet from 2.7 on.
 func ParseDefault(raw, defTopology string) Settings {
-	s := Settings{Topology: defTopology, DNS: []string{}, Routes: []string{}, PushRoutes: []string{}}
-	for _, l := range parseLines(raw) {
+	s := Settings{Topology: defTopology, DNS: []string{}, Routes: []string{}, PushRoutes: []string{}, Sockets: []string{}}
+	lines := parseLines(raw)
+	for _, l := range lines {
 		switch {
 		case l.name == "port" && len(l.args) > 0:
 			s.Port, _ = strconv.Atoi(l.args[0])
@@ -116,6 +175,11 @@ func ParseDefault(raw, defTopology string) Settings {
 	if s.Proto == "" {
 		s.Proto = "udp"
 	}
+	if port, custom := sockets(lines); port > 0 {
+		s.Port, s.Proto = port, ProtoUDPTCP
+	} else if custom != nil {
+		s.Sockets = custom
+	}
 	return s
 }
 
@@ -132,8 +196,8 @@ func Validate(s Settings) error {
 	if s.Port < 1 || s.Port > 65535 {
 		return bad("port must be 1-65535")
 	}
-	if !slices.Contains([]string{"udp", "tcp", "udp6", "tcp6", "udp4", "tcp4"}, s.Proto) {
-		return bad("proto must be udp or tcp (optionally udp6/tcp6)")
+	if !slices.Contains([]string{"udp", "tcp", "udp6", "tcp6", "udp4", "tcp4", ProtoUDPTCP}, s.Proto) {
+		return bad("proto must be udp, tcp or udp+tcp (optionally udp6/tcp6)")
 	}
 	p, err := netip.ParsePrefix(s.Subnet)
 	if err != nil || !p.Addr().Is4() || p != p.Masked() || p.Bits() < 8 || p.Bits() > 29 {
@@ -176,6 +240,7 @@ func Apply(raw string, s Settings) string {
 	if proto == "tcp" || proto == "tcp4" || proto == "tcp6" {
 		proto += "-server"
 	}
+	curPair, custom := sockets(lines)
 
 	type rule struct {
 		match func(line) bool
@@ -201,9 +266,25 @@ func Apply(raw string, s Settings) string {
 		}
 		return nil
 	}
-	rules := []rule{
-		{func(l line) bool { return l.name == "port" }, []string{fmt.Sprintf("port %d", s.Port)}},
-		{func(l line) bool { return l.name == "proto" }, []string{"proto " + proto}},
+	var rules []rule
+	switch {
+	case custom != nil:
+		// Sockets set by hand: port, proto and local stay as they are.
+	case s.Proto == ProtoUDPTCP:
+		rules = append(rules,
+			rule{func(l line) bool { return l.name == "port" }, []string{fmt.Sprintf("port %d", s.Port)}},
+			rule{func(l line) bool { return l.name == "proto" }, []string{"proto udp",
+				fmt.Sprintf("local * %d udp", s.Port), fmt.Sprintf("local * %d tcp-server", s.Port)}},
+			rule{func(l line) bool { return l.name == "local" }, nil})
+	default:
+		rules = append(rules,
+			rule{func(l line) bool { return l.name == "port" }, []string{fmt.Sprintf("port %d", s.Port)}},
+			rule{func(l line) bool { return l.name == "proto" }, []string{"proto " + proto}})
+		if curPair > 0 { // back from UDP + TCP: drop the pair
+			rules = append(rules, rule{func(l line) bool { return l.name == "local" }, nil})
+		}
+	}
+	rules = append(rules, []rule{
 		{func(l line) bool { return l.name == "server" }, []string{fmt.Sprintf("server %s %s", p.Addr(), mask(p.Bits()))}},
 		{func(l line) bool { return l.name == "topology" }, []string{"topology " + s.Topology}},
 		{func(l line) bool { return l.name == "client-to-client" }, one(s.ClientToClient, "client-to-client")},
@@ -214,7 +295,7 @@ func Apply(raw string, s Settings) string {
 		{func(l line) bool { return l.push("dhcp-option", "DOMAIN") }, one(s.Domain != "", fmt.Sprintf(`push "dhcp-option DOMAIN %s"`, s.Domain))},
 		{func(l line) bool { return l.name == "route" }, routes},
 		{func(l line) bool { return l.push("route") }, push},
-	}
+	}...)
 
 	out := make([]string, 0, len(lines)+8)
 	placed := make([]bool, len(rules))

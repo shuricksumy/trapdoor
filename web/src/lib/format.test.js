@@ -13,3 +13,11 @@ test('relative: within a day in hours, within an hour in minutes, then days', ()
   assert.match(ago(3 * 86400e3), /3/);
   assert.match(relative(new Date(now + 12 * 86400e3).toISOString(), now), /12/);
 });
+
+test('listenText', async () => {
+  const { listenText } = await import('./format.js');
+  assert.equal(listenText('udp', 1194), 'UDP 1194');
+  assert.equal(listenText('udp+tcp', 443), 'UDP+TCP 443');
+  assert.equal(listenText('', 1194), 'UDP 1194');
+  assert.equal(listenText('tcp6'), 'TCP6');
+});

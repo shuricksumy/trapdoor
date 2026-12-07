@@ -36,7 +36,7 @@ server). Below, `…` stands for that prefix.
 | GET | `…/named-networks` | `{"networks":[{"name","description","networks":[cidr],"via","clients":[name]}],"warnings"}` |
 | PUT, DELETE | `…/named-networks/{name}` | save (body: a network; `name` in the body renames it) or remove a named network; rewrites the ccd files of its clients; answers like GET (409 for a used name, 404 for an unknown one) |
 | GET, PUT | `…/certs/{name}/auth` | 2FA status / change: `{"totp":"enable\|reset\|disable","static_password":"…","remove_static":true}`; a new key's secret and `otpauth://` URI are returned once |
-| GET, PUT | `…/server/config` | server.conf as `raw` + `settings`; save with `{"base_version", "raw"\|"settings"}` (422 with `problems`, 409 if changed) |
+| GET, PUT | `…/server/config` | server.conf as `raw` + `settings`; save with `{"base_version", "raw"\|"settings"}` (422 with `problems`, 409 if changed). `settings.proto` is `udp`, `tcp`, `udp6`, `tcp6` or `udp+tcp` (both on one port; only when `udp_tcp_supported`, OpenVPN 2.7+); `settings.sockets`: hand-written `local` lines, which the form leaves alone |
 | POST | `…/server/config/check` | dry run: resulting `raw` + `problems` |
 | POST | `…/server/restart` | `{"rollback":true}` → `{"ok","seconds","rolled_back","error"}` |
 | GET | `…/server/backups`, `…/server/backups/{name}` | earlier versions |

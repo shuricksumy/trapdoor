@@ -31,6 +31,10 @@ func (s *Server) defaultTopology() ccdnet.Topology {
 	return s.topo
 }
 
+// multiSocket: the installed OpenVPN (2.7 or newer) can listen on several
+// sockets, e.g. UDP and TCP at once.
+func (s *Server) multiSocket() bool { return s.defaultTopology() == ccdnet.TopologySubnet }
+
 // topologyFor reads `openvpn --version` output.
 func topologyFor(version string) ccdnet.Topology {
 	m := ovpnVersionRE.FindStringSubmatch(version)

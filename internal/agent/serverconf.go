@@ -51,6 +51,7 @@ func (s *Server) handleGetServerConfig(w http.ResponseWriter, r *http.Request) {
 		Pending:  s.conf.Pending(),
 		Problems: toProblems(serverconf.Check(r.Context(), raw, s.cfg.OpenVPNDir, s.cfg.OpenVPNBin)),
 		Restart:  s.cfg.RestartSignal,
+		UDPTCP:   s.multiSocket(),
 	})
 }
 
@@ -65,6 +66,9 @@ func (s *Server) candidate(u api.ServerConfigUpdate) (string, error) {
 		st := fromSettings(*u.Settings)
 		if err := serverconf.Validate(st); err != nil {
 			return "", err
+		}
+		if st.Proto == serverconf.ProtoUDPTCP && !s.multiSocket() {
+			return "", errors.New("UDP and TCP at the same time needs OpenVPN 2.7 or newer")
 		}
 		cur, _, err := s.conf.Read()
 		if err != nil {

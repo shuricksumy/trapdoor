@@ -550,7 +550,7 @@ type RenewResult struct {
 // ServerSettings are the form-level server.conf options.
 type ServerSettings struct {
 	Port           int      `json:"port"`
-	Proto          string   `json:"proto"`
+	Proto          string   `json:"proto"` // udp, tcp, udp6, tcp6 or udp+tcp (OpenVPN 2.7)
 	Subnet         string   `json:"subnet"`
 	Topology       string   `json:"topology"`
 	DNS            []string `json:"dns"`
@@ -561,6 +561,9 @@ type ServerSettings struct {
 	MaxClients     int      `json:"max_clients"`
 	Routes         []string `json:"routes"`
 	PushRoutes     []string `json:"push_routes"`
+	// Sockets: "local" lines set by hand (not the udp+tcp pair); the form
+	// then leaves port and protocol alone.
+	Sockets []string `json:"sockets"`
 }
 
 // ConfigProblem is a finding of the config check; errors block saving.
@@ -577,6 +580,9 @@ type ServerConfig struct {
 	Pending  bool            `json:"restart_pending"` // saved but OpenVPN not restarted yet
 	Problems []ConfigProblem `json:"problems"`
 	Restart  string          `json:"restart_method"` // SIGHUP or SIGTERM (supervised)
+	// UDPTCP: the installed OpenVPN (2.7+) can listen on UDP and TCP at once
+	// (settings proto "udp+tcp").
+	UDPTCP bool `json:"udp_tcp_supported"`
 }
 
 // ServerConfigUpdate saves (PUT) or checks (POST .../check) a new config:

@@ -182,3 +182,26 @@ func TestBuildTLSCryptV2(t *testing.T) {
 		t.Errorf("second remove: %v", err)
 	}
 }
+
+func TestUDPThenTCP(t *testing.T) {
+	tmpl := "client\ndev tun\nproto udp\nremote vpn.example.com 443\nresolv-retry infinite\nexplicit-exit-notify\nverb 3\n"
+	got := string(UDPThenTCP([]byte(tmpl)))
+	want := "client\ndev tun\nremote vpn.example.com 443 udp\nremote vpn.example.com 443 tcp-client\nserver-poll-timeout 10\nresolv-retry infinite\nexplicit-exit-notify\nverb 3\n"
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	// Two remotes (e.g. two addresses): all UDP first, then all TCP.
+	two := string(UDPThenTCP([]byte("client\nremote a.example.com 443\nremote b.example.com 443\nnobind\n")))
+	if want := "remote a.example.com 443 udp\nremote b.example.com 443 udp\nremote a.example.com 443 tcp-client\nremote b.example.com 443 tcp-client\nserver-poll-timeout 10\nnobind"; !strings.Contains(two, want) {
+		t.Errorf("two remotes:\n%s", two)
+	}
+	// Written by hand for both: kept.
+	for _, own := range []string{
+		"client\nremote vpn.example.com 443 udp\nremote vpn.example.com 443 tcp-client\n",
+		"client\n<connection>\nremote vpn.example.com 443 udp\n</connection>\n",
+	} {
+		if got := string(UDPThenTCP([]byte(own))); got != own {
+			t.Errorf("hand-written template changed:\n%s", got)
+		}
+	}
+}

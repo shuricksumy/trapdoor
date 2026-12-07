@@ -68,6 +68,15 @@ func Check(ctx context.Context, raw, dir, openvpnBin string) []Problem {
 			if !slices.Contains([]string{"udp", "tcp", "udp4", "tcp4", "udp6", "tcp6", "tcp-server", "tcp4-server", "tcp6-server"}, first(l.args)) {
 				add(true, "proto %q is not a server protocol (udp or tcp-server)", first(l.args))
 			}
+		case "local": // local host|* [port] [proto]: OpenVPN 2.7 takes several (one socket each)
+			if len(l.args) >= 2 {
+				if n, err := strconv.Atoi(l.args[1]); err != nil || n < 1 || n > 65535 {
+					add(true, "local: port %q must be a number 1-65535", l.args[1])
+				}
+			}
+			if len(l.args) >= 3 && !slices.Contains([]string{"udp", "udp4", "udp6", "tcp-server", "tcp4-server", "tcp6-server"}, l.args[2]) {
+				add(true, "local: %q is not a server protocol (udp or tcp-server)", l.args[2])
+			}
 		case "server":
 			if len(l.args) < 2 {
 				add(true, `"server" needs a network and a netmask`)

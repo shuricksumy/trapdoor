@@ -2,7 +2,7 @@
   import AdminNav from '../lib/AdminNav.svelte';
   import { api, poll, reloadServers } from '../lib/api.js';
   import { navigate, selectServer, servers, toast } from '../lib/state.svelte.js';
-  import { bytes } from '../lib/format.js';
+  import { bytes, listenText } from '../lib/format.js';
   import Dialog from '../lib/Dialog.svelte';
   import { machines, typeNames, where } from '../lib/location.js';
 
@@ -160,7 +160,7 @@
                   {typeLabel(s)}
                   {#if s.container}<span class="mono faint small block nowrap" title="The container that runs it">{s.container}</span>{/if}
                 </td>
-                <td data-label="Port" class="mono nowrap">{s.listen_port ? `${(s.proto || 'udp').toUpperCase()} ${s.listen_port}` : '–'}</td>
+                <td data-label="Port" class="mono nowrap">{s.listen_port ? listenText(s.proto, s.listen_port) : '–'}</td>
                 <td data-label="State">
                   <span class="pill {st.key}" title={st.why ?? ''}>{st.label}</span>
                   {#if st.why}<span class="faint small why">{st.why}</span>{/if}

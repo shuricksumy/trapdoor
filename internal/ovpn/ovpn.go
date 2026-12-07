@@ -20,6 +20,7 @@ import (
 	"sync"
 
 	"github.com/shuricksumy/trapdoor/internal/pki"
+	"github.com/shuricksumy/trapdoor/internal/serverconf"
 )
 
 // TLSMode is the control-channel protection configured on the server.
@@ -141,6 +142,10 @@ func (g *Generator) Build(ctx context.Context, name string, b pki.Bundle) ([]byt
 		return nil, fmt.Errorf("server.conf: %w", err)
 	}
 
+	if serverconf.Parse(string(conf)).Proto == serverconf.ProtoUDPTCP {
+		tmpl = UDPThenTCP(tmpl)
+	}
+
 	var out bytes.Buffer
 	out.Write(withNewline(tmpl))
 	out.WriteString("\n")
@@ -170,6 +175,59 @@ func (g *Generator) Build(ctx context.Context, name string, b pki.Bundle) ([]byt
 		block(&out, "tls-crypt-v2", key)
 	}
 	return out.Bytes(), nil
+}
+
+// pollTimeout: how long a client tries UDP before it moves on to TCP.
+const pollTimeout = 10
+
+// UDPThenTCP rewrites a client template for a server that listens on UDP
+// and TCP on the same port: every "remote host port" becomes a UDP and then
+// a TCP remote, the "proto" line goes (each remote names its own), and a
+// short server-poll-timeout makes the client fall back to TCP quickly where
+// UDP is blocked. A template that already has TCP remotes or <connection>
+// blocks was written for this by hand and is kept.
+func UDPThenTCP(tmpl []byte) []byte {
+	lines := strings.Split(strings.TrimRight(string(tmpl), "\n"), "\n")
+	port := ""
+	for _, l := range lines {
+		f := strings.Fields(l)
+		if len(f) >= 2 && f[0] == "port" {
+			port = f[1]
+		}
+		if len(f) > 0 && (f[0] == "<connection>" || f[0] == "server-poll-timeout") ||
+			len(f) >= 4 && f[0] == "remote" && strings.HasPrefix(f[3], "tcp") {
+			return tmpl
+		}
+	}
+	var out, tcp []string
+	placed := false
+	for _, l := range lines {
+		f := strings.Fields(l)
+		switch {
+		case len(f) > 0 && f[0] == "proto":
+			continue
+		case len(f) >= 2 && f[0] == "remote":
+			p := port
+			if len(f) >= 3 {
+				p = f[2]
+			}
+			hostPort := strings.TrimSpace(f[1] + " " + p)
+			out = append(out, "remote "+hostPort+" udp")
+			tcp = append(tcp, "remote "+hostPort+" tcp-client")
+			continue
+		}
+		if len(tcp) > 0 && !placed {
+			out = append(out, tcp...)
+			out = append(out, fmt.Sprintf("server-poll-timeout %d", pollTimeout))
+			placed = true
+		}
+		out = append(out, l)
+	}
+	if len(tcp) > 0 && !placed {
+		out = append(out, tcp...)
+		out = append(out, fmt.Sprintf("server-poll-timeout %d", pollTimeout))
+	}
+	return []byte(strings.Join(out, "\n") + "\n")
 }
 
 // RemoveClient deletes per-client files (the tls-crypt-v2 client key).
