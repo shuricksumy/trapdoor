@@ -19,6 +19,7 @@ import (
 	"github.com/shuricksumy/trapdoor/internal/api"
 	"github.com/shuricksumy/trapdoor/internal/config"
 	"github.com/shuricksumy/trapdoor/internal/httpx"
+	"github.com/shuricksumy/trapdoor/internal/serverconf"
 	"github.com/shuricksumy/trapdoor/internal/version"
 )
 
@@ -119,7 +120,7 @@ func (h *Host) portUsedLocked(port int, proto string) string {
 	for _, m := range h.servers {
 		switch s := m.b.(type) {
 		case *Server:
-			if p, pr, ok := s.listen(); ok && p == port && pr == proto {
+			if p, pr, ok := s.listen(); ok && p == port && (pr == proto || pr == serverconf.ProtoUDPTCP || proto == serverconf.ProtoUDPTCP) {
 				return s.name
 			}
 		case *WGServer:

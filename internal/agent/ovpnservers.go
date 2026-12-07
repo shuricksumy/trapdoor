@@ -142,12 +142,14 @@ func (s *Server) settings() (serverconf.Settings, error) {
 	return serverconf.ParseDefault(string(data), string(s.defaultTopology())), nil
 }
 
-// listen is the port and protocol (udp or tcp) the server uses, if known.
+// listen is the port and protocol (udp, tcp or udp+tcp) the server uses,
+// if known. An added server keeps the port chosen when it was added, unless
+// its server.conf now listens on UDP and TCP.
 func (s *Server) listen() (int, string, bool) {
-	if s.extra != nil {
+	sc, err := s.settings()
+	if s.extra != nil && (err != nil || sc.Proto != serverconf.ProtoUDPTCP) {
 		return s.extra.Port, s.extra.Proto, true
 	}
-	sc, err := s.settings()
 	if err != nil {
 		return 0, "", false
 	}

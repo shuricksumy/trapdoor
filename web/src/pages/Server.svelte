@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import { api, reloadServers } from '../lib/api.js';
   import { toast, route, setQuery, navigate, servers, selectServer, currentServer } from '../lib/state.svelte.js';
-  import { dateTime } from '../lib/format.js';
+  import { dateTime, listenText } from '../lib/format.js';
   import { lineDiff } from '../lib/diff.js';
   import Dialog from '../lib/Dialog.svelte';
   import ServerBackup from '../lib/ServerBackup.svelte';
@@ -142,11 +142,12 @@
   // What is set now, for the folded header.
   const cfgSummary = $derived(
     cfg?.settings
-      ? [`${(cfg.settings.proto || 'udp').toUpperCase()} ${cfg.settings.port ?? ''}`, cfg.settings.subnet, cfg.settings.dns?.length ? `DNS ${cfg.settings.dns.join(', ')}` : '']
+      ? [listenText(cfg.settings.proto, cfg.settings.port), cfg.settings.subnet, cfg.settings.dns?.length ? `DNS ${cfg.settings.dns.join(', ')}` : '']
           .filter(Boolean)
           .join(' · ')
       : '',
   );
+  const sockets = $derived(!!cfg?.settings?.sockets?.length);
   const portChanged = $derived(cfg && form && (form.port !== cfg.settings.port || form.proto !== cfg.settings.proto));
 </script>
 
@@ -189,19 +190,25 @@
     <section>
       <h2>Connection</h2>
       <div class="grid">
-        <label class="field"><span>Port</span><input type="number" min="1" max="65535" bind:value={form.port} /></label>
+        <label class="field"><span>Port</span><input type="number" min="1" max="65535" bind:value={form.port} disabled={sockets} /></label>
         <label class="field">
           <span>Protocol</span>
-          <select bind:value={form.proto}>
+          <select bind:value={form.proto} disabled={sockets}>
             <option value="udp">UDP (recommended)</option>
             <option value="tcp">TCP</option>
+            {#if cfg.udp_tcp_supported || form.proto === 'udp+tcp'}<option value="udp+tcp">UDP + TCP (TCP where UDP is blocked)</option>{/if}
             <option value="udp6">UDP over IPv6</option>
             <option value="tcp6">TCP over IPv6</option>
           </select>
+          {#if form.proto === 'udp+tcp'}<span class="hint">One server on both: profiles try UDP first and switch to TCP after 10 seconds, e.g. on hotel or guest Wi-Fi.</span>{/if}
         </label>
         <label class="field"><span>Max clients</span><input type="number" min="0" bind:value={form.max_clients} /><span class="hint">0 = no limit</span></label>
       </div>
-      {#if portChanged}
+      {#if sockets}
+        <p class="hint">Listening is set in server.conf by hand: <code>{cfg.settings.sockets.join(' · ')}</code>. Port and protocol are kept as they are; change them on the server.conf tab.</p>
+      {:else if portChanged && (form.proto === 'udp+tcp' || cfg.settings.proto === 'udp+tcp') && form.port === cfg.settings.port}
+        <p class="banner warn">{#if form.proto === 'udp+tcp'}Profiles downloaded from now on try UDP, then TCP: send them to the devices again. In Docker, publish the port for TCP as well (first server: <code>"$&#123;VPN_PORT:-1194&#125;:1194/tcp"</code> in docker-compose.yml).{:else}Profiles downloaded from now on use {listenText(form.proto)} only. Devices with a UDP + TCP profile still connect over UDP, but no longer fall back to TCP.{/if}</p>
+      {:else if portChanged}
         <p class="banner warn">Client profiles contain the port and protocol: update <code>client-template.txt</code>, the port mapping, and send new profiles to every device.</p>
       {/if}
     </section>

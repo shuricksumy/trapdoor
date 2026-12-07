@@ -163,10 +163,10 @@ func (s *Server) Info(ctx context.Context) api.ServerInfo {
 		Container:  s.cfg.ContainerOpenVPN,
 		Autostart:  s.autostart(),
 	}
-	if s.extra != nil {
-		info.ListenPort, info.Proto = s.extra.Port, s.extra.Proto
-	} else if sc, err := s.settings(); err == nil {
+	if sc, err := s.settings(); err == nil && (s.extra == nil || sc.Proto == serverconf.ProtoUDPTCP) {
 		info.ListenPort, info.Proto = sc.Port, sc.Proto
+	} else if s.extra != nil {
+		info.ListenPort, info.Proto = s.extra.Port, s.extra.Proto
 	}
 	if p := s.PKI(); p != nil {
 		if ca, err := p.CAInfo(ctx); err == nil {

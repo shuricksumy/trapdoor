@@ -171,3 +171,72 @@ func TestTopologyDefaultAndWarning(t *testing.T) {
 		t.Error("warning although topology is set")
 	}
 }
+
+// UDP + TCP on one port (OpenVPN 2.7 multi-socket): read from the "local"
+// pair, written as the pair, and taken away again when going back to UDP.
+func TestUDPAndTCP(t *testing.T) {
+	s := Parse(sample)
+	s.Port, s.Proto = 443, ProtoUDPTCP
+	if err := Validate(s); err != nil {
+		t.Fatal(err)
+	}
+	both := Apply(sample, s)
+	if want := "port 443\nproto udp\nlocal * 443 udp\nlocal * 443 tcp-server\ndev tun"; !strings.Contains(both, want) {
+		t.Fatalf("missing %q in:\n%s", want, both)
+	}
+	if got := Parse(both); got.Proto != ProtoUDPTCP || got.Port != 443 || len(got.Sockets) != 0 {
+		t.Errorf("parsed back: %+v", got)
+	}
+	if again := Apply(both, Parse(both)); again != both {
+		t.Errorf("applying the same settings changed the file:\n%s", again)
+	}
+	// Written by hand, in another order and with IPv6 names: still the pair.
+	hand := "dev tun\nlocal * 1194 tcp6-server\nlocal * 1194 udp6\n"
+	if got := Parse(hand); got.Proto != ProtoUDPTCP || got.Port != 1194 {
+		t.Errorf("hand-written pair: %+v", got)
+	}
+
+	s.Proto = "udp"
+	back := Apply(both, s)
+	if strings.Contains(back, "\nlocal ") || !strings.Contains(back, "port 443\nproto udp\ndev tun") {
+		t.Errorf("back to UDP:\n%s", back)
+	}
+}
+
+// Sockets that are not the pair are shown, and the form leaves them,
+// port and proto alone.
+func TestCustomSockets(t *testing.T) {
+	raw := "port 1194\nproto udp\nlocal 192.0.2.10 1194 udp\nlocal 198.51.100.7 443 tcp-server\nserver 10.8.0.0 255.255.255.0\n"
+	s := Parse(raw)
+	if len(s.Sockets) != 2 || s.Sockets[1] != "local 198.51.100.7 443 tcp-server" {
+		t.Fatalf("sockets: %q", s.Sockets)
+	}
+	s.Port, s.Proto, s.MaxClients = 443, "tcp", 10
+	out := Apply(raw, s)
+	for _, want := range []string{"port 1194\nproto udp\nlocal 192.0.2.10 1194 udp\nlocal 198.51.100.7 443 tcp-server", "max-clients 10"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	// One "local <address>" only picks the address: the form works as usual.
+	if s := Parse("local 192.0.2.10\nport 1194\nproto udp\n"); len(s.Sockets) != 0 || s.Proto != "udp" {
+		t.Errorf("bind address only: %+v", s)
+	}
+}
+
+func TestCheckLocal(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"ca.crt", "server.crt", "server.key", "crl.pem", "tls-crypt-v2.key"} {
+		_ = os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o600)
+	}
+	_ = os.Mkdir(filepath.Join(dir, "ccd"), 0o755)
+	ctx := context.Background()
+	if ps := Check(ctx, sample+"local * 443 udp\nlocal * 443 tcp-server\n", dir, ""); HasErrors(ps) {
+		t.Errorf("udp + tcp pair: %+v", ps)
+	}
+	for _, bad := range []string{"local * 443 tcp-client\n", "local * lots udp\n"} {
+		if ps := Check(ctx, sample+bad, dir, ""); !HasErrors(ps) {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+}

@@ -154,7 +154,7 @@ client defaults too). They are folded, with what is set now in the header; the b
 which ones were left open. The Account page works the same way (password, backup, scheduled
 backups, email, Telegram, online / offline messages), with the theme and *Log out* at the top.
 
-**Server** page (or `/api/v1/servers/openvpn/server/config`): a form for the common options (port, protocol,
+**Server** page (or `/api/v1/servers/openvpn/server/config`): a form for the common options (port, protocol — also [UDP and TCP at once](#udp-and-tcp-on-one-port) —
 VPN subnet, topology, DNS and search domain for clients, duplicate-cn, max clients) and a raw
 editor for the whole `server.conf`. Every other line and comment in the file is kept. Routing
 (full tunnel, client-to-client, server routes, routes pushed to everyone) is on the
@@ -172,6 +172,31 @@ editor for the whole `server.conf`. Every other line and comment in the file is 
 - Restart method `TD_OPENVPN_RESTART`: `SIGHUP` (default; OpenVPN re-reads its config) or
   `SIGTERM` when a supervisor starts it again — the Docker image's `vpn` service does
   that inside the same container, so the agent keeps its shared network
+
+### UDP and TCP on one port
+
+With OpenVPN 2.7 or newer, Protocol offers **UDP + TCP**: one server listens on both, on the
+same port, with the same certificates and keys. Use it where some networks block UDP (hotels,
+guest Wi-Fi): a client tries UDP and switches to TCP after 10 seconds.
+
+- `server.conf` gets OpenVPN 2.7's multi-socket lines next to `port` and `proto udp` (which
+  OpenVPN then ignores; they stay for older tools):
+
+  ```
+  local * 443 udp
+  local * 443 tcp-server
+  ```
+
+- Profiles downloaded from then on have a UDP and a TCP `remote` for each `remote` of
+  `client-template.txt`, UDP first, and `server-poll-timeout 10`; the template itself is not
+  changed. A template that already has TCP remotes or `<connection>` blocks is used as it is.
+  Devices need their new profile.
+- In Docker, publish the port for TCP as well; for the first server uncomment
+  `"${VPN_PORT:-1194}:1194/tcp"` in `docker-compose.yml`. A server added in trapdoor listens on
+  the same port inside and outside: publish `<port>:<port>/tcp` next to its UDP line.
+- Going back to UDP or TCP removes the two lines. Other `local` lines written by hand (e.g. two
+  addresses) are shown on the Settings tab and left alone: port and protocol are then edited on
+  the server.conf tab.
 
 ## OpenVPN 2.7
 

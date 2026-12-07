@@ -121,6 +121,7 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
 - [x] Audit log: in the database (two years), a page with filters, pages and CSV; sign-ins and failed sign-ins too
 - [x] Several admins and read-only accounts; Admin area (accounts, servers, nodes, backups,
       notifications, audit log)
+- [x] UDP and TCP on one port (OpenVPN 2.7 multi-socket): profiles fall back to TCP (#119)
 - [ ] easyrsa `vars` in the native PKI: certificate name fields (`EASYRSA_DN` org mode:
       country, province, city, org, email, OU), key type and size, digest, CA / certificate /
       CRL lifetimes, read from `<pki>/vars` (or `TD_EASYRSA_VARS`), so new certificates match

@@ -56,3 +56,9 @@ export function isoDate(d) {
   const z = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
 }
+
+/** How a server listens, e.g. "UDP 1194" or "UDP+TCP 443". */
+export function listenText(proto, port) {
+  const p = (proto || 'udp').toUpperCase();
+  return port ? `${p} ${port}` : p;
+}

@@ -1,5 +1,6 @@
 <script>
   import AdminNav from '../lib/AdminNav.svelte';
+  import { listenText } from '../lib/format.js';
   import { api, poll, reloadServers } from '../lib/api.js';
   import { navigate, selectServer, servers, toast } from '../lib/state.svelte.js';
   import Dialog from '../lib/Dialog.svelte';
@@ -175,7 +176,7 @@
                 <li>
                   <button class="link" onclick={() => open(s)}>
                     <strong>{s.name}</strong>
-                    <span class="faint small">{typeLabel(s)}{s.listen_port ? ` · ${(s.proto || 'udp').toUpperCase()} ${s.listen_port}` : ''}</span>
+                    <span class="faint small">{typeLabel(s)}{s.listen_port ? ` · ${listenText(s.proto, s.listen_port)}` : ''}</span>
                   </button>
                   <span class="pill {serverState(s).key}">{serverState(s).label}</span>
                 </li>
