@@ -173,6 +173,7 @@ func (s *Server) Info(ctx context.Context) api.ServerInfo {
 			info.CAName, info.CANotAfter = ca.Name, ca.NotAfter
 		}
 	}
+	info.CRLs = s.crls()
 	if info.Stopped {
 		// Not asked: not running is expected.
 	} else if v, err := s.mgmt.Version(ctx); err != nil {

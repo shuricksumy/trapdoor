@@ -131,6 +131,7 @@ func runAgent(ctx context.Context, log *slog.Logger) error {
 	}
 	host.SetNames(cfg.Machine, cfg.NodeName)
 	go host.WatchClientExpiry(ctx)
+	go host.WatchCRLs(ctx)
 	if cfg.JoinURL != "" {
 		_, fp, err := agent.AgentCert(cfg.TLSCert, cfg.TLSKey)
 		if err != nil {

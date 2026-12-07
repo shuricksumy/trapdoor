@@ -143,7 +143,7 @@ under `/v1/servers/{server}/` (`…` below); an unknown server is 404.
 | GET | `/v1/servers/{id}/backup` | – | tar of one server: `server.json`, then `state.json` (WireGuard) or `files/…` (OpenVPN; `pki/`, `ccd/` when elsewhere) |
 | POST | `/v1/servers/restore[?replace=1]` | that tar | 201 server info; 409 for a used id or port |
 | GET | `/v1/backup` | – | tar of the agent's directories (`openvpn/`, `wireguard/`, `amneziawg/`, and `pki/`, `ccd/`, `openvpn-servers/` when they are elsewhere) |
-| GET | `…/info` | – | id, type, name, dirs, `pki_ready`, CA, OpenVPN version |
+| GET | `…/info` | – | id, type, name, dirs, `pki_ready`, CA, OpenVPN version; `crls`: each CRL of `crl-verify` (`path`, `issuer`, `this_update`, `next_update`, `own`, `error`) |
 | GET | `…/setup` | – | `needed`, `has_pki`, defaults, container-fixed port/proto |
 | GET / PUT | `…/firewall` | access rules `{enabled, default, rules[]}` | rules, generated iptables text, `applied`, warnings, `client_to_client` (OpenVPN passes traffic between clients itself) |
 | POST | `…/firewall/addresses` | `{"names":[...]}` | gives clients fixed VPN addresses |

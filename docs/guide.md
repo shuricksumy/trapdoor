@@ -56,7 +56,8 @@ original.
 The rest stays: `dev tun5` or other names, relative paths (`ca ca.crt`: OpenVPN runs in
 the directory), `user nobody` / `group nogroup`, `client-to-client`, pushed routes and DNS.
 `crl-verify crl.pem` is kept current: trapdoor copies the CRL there after every revoke
-(`TD_CRL_COPIES`).
+(`TD_CRL_COPIES`), and renews easyrsa's 180-day CRL before it ends (see
+[Expiring certificates](#expiring-certificates)).
 
 **Not needed any more:** openvpn-ui's `set_fw.sh` / `rm_fw.sh` (the `vpn` container does NAT
 for the server subnet, `VPN_NAT_SUBNET=auto`), its SQL dumps, `.bac` copies and old
@@ -230,6 +231,15 @@ start with it.
 - Client certificates expiring within `TD_EXPIRY_WARN_DAYS` (default 30) are flagged in the UI
   and logged by the web process at start and once a day; the CA is flagged 90 days ahead
   (when it expires, every client stops working at once).
+- **CRLs.** When the CRL that `crl-verify` points to ends, OpenVPN rejects *every* client
+  ("CRL has expired"), not only revoked ones. trapdoor renews its own CRL 30 days before
+  its end (checked when the agent starts and every hour): its CRLs last ten years, but one
+  taken over from easyrsa / openvpn-ui lasts 180 days. A CRL from elsewhere (e.g. a company
+  CA's, fetched by a cron job) is only read: the dashboard's *Needs attention*, the log and
+  the expiry email / Telegram message flag it when less than a quarter of its lifetime is
+  left, at most 14 days ahead, so a weekly CRL fetched every day is never flagged and one
+  whose download stopped is, a day or two before it ends. A bundle (several CRLs in one
+  file, PEM or DER, version 1 or 2) is read CRL by CRL; an unreadable one is flagged too. `GET /v1/info` lists them per server (`crls`).
 - Clients → select several (or "Select them" on the banner) → **Renew selected**, or
   `POST /api/v1/servers/openvpn/certs/renew {"names":[…],"validity_days":…}` with a result per name.
 - Renewing keeps each key; a client's old certificate is revoked, so every renewed device
