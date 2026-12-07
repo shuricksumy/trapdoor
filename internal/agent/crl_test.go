@@ -48,7 +48,7 @@ func TestCRLs(t *testing.T) {
 		t.Fatalf("crls: %+v", crls)
 	}
 	if c := crls[0]; c.Path != "crl.pem" || c.Issuer != "Own CA" || !c.Own || c.Error != "" ||
-		c.NextUpdate.Sub(time.Now()) < 179*24*time.Hour {
+		time.Until(c.NextUpdate) < 179*24*time.Hour {
 		t.Errorf("own CRL: %+v", c)
 	}
 	if c := crls[1]; c.Path != "company.pem" || c.Issuer != "Company CA" || c.Own || c.NextUpdate.IsZero() {

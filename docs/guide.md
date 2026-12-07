@@ -239,8 +239,7 @@ start with it.
   the expiry email / Telegram message flag it when less than a quarter of its lifetime is
   left, at most 14 days ahead, so a weekly CRL fetched every day is never flagged and one
   whose download stopped is, a day or two before it ends. A bundle (several CRLs in one
-  file, PEM or DER, version 1 or 2) is read CRL by CRL; the server.conf check warns about
-  an expired or unreadable one. `GET /v1/info` lists them per server (`crls`).
+  file, PEM or DER, version 1 or 2) is read CRL by CRL; an unreadable one is flagged too. `GET /v1/info` lists them per server (`crls`).
 - Clients → select several (or "Select them" on the banner) → **Renew selected**, or
   `POST /api/v1/servers/openvpn/certs/renew {"names":[…],"validity_days":…}` with a result per name.
 - Renewing keeps each key; a client's old certificate is revoked, so every renewed device

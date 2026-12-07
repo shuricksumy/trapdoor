@@ -1,7 +1,6 @@
 package serverconf
 
 import (
-	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -13,7 +12,6 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 )
@@ -85,34 +83,6 @@ func TestCRLs(t *testing.T) {
 		if g.Path != w.path || g.Issuer != w.issuer || !g.NextUpdate.Equal(w.next) || (g.Err != nil) != w.bad {
 			t.Errorf("%d: got %+v, want %+v", i, g, w)
 		}
-	}
-}
-
-func TestCheckCRL(t *testing.T) {
-	dir := t.TempDir()
-	for _, f := range []string{"ca.crt", "server.crt", "server.key", "tls-crypt-v2.key"} {
-		_ = os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o600)
-	}
-	_ = os.Mkdir(filepath.Join(dir, "ccd"), 0o755)
-	crlWarning := func() string {
-		for _, p := range Check(context.Background(), sample, dir, "") {
-			if strings.HasPrefix(p.Message, "crl-verify:") {
-				return p.Message
-			}
-		}
-		return ""
-	}
-	_ = os.WriteFile(filepath.Join(dir, "crl.pem"), pemCRL(testCRL(t, "Old CA", time.Now().Add(-24*time.Hour))), 0o644)
-	if w := crlWarning(); !strings.Contains(w, "Old CA") || !strings.Contains(w, "expired") {
-		t.Errorf("expired CRL: %q", w)
-	}
-	_ = os.WriteFile(filepath.Join(dir, "crl.pem"), pemCRL(testCRL(t, "Old CA", time.Now().Add(24*time.Hour))), 0o644)
-	if w := crlWarning(); w != "" {
-		t.Errorf("valid CRL warned: %q", w)
-	}
-	_ = os.WriteFile(filepath.Join(dir, "crl.pem"), []byte("garbage"), 0o644)
-	if w := crlWarning(); !strings.Contains(w, "not a CRL") {
-		t.Errorf("garbage CRL: %q", w)
 	}
 }
 
