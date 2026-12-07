@@ -301,10 +301,13 @@ sh_clear() { # <state prefix>
 	rm -f "$1".*
 }
 shaping_sync() {
-	command -v tc >/dev/null || return 0
 	for f in "$(dirname "$CONF")/trapdoor-shaping.sh" "$OVPN_SERVERS_DIR"/*/trapdoor-shaping.sh "$WG_DIR"/*.shaping.sh "$AWG_DIR"/*.shaping.sh; do
 		[ -f "$f" ] || continue
 		base=${f%shaping.sh}
+		if ! command -v tc >/dev/null; then # say so instead of waiting forever
+			sh_status "${base}shaping.status" "error $(sha256sum "$f" | cut -d' ' -f1) tc is not installed in the VPN container (iproute2-tc)"
+			continue
+		fi
 		st=$SH_STATE/$(echo "$f" | sha256sum | cut -c1-16)
 		sum=$(sha256sum "$f" | cut -d' ' -f1)
 		dev=$(sc_dev "$(sed -n 's/^# IFACE=//p' "$f" | head -1)")
