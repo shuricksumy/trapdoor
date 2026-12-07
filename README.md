@@ -97,7 +97,8 @@ same two-factor logins.
   defaults (tls-crypt-v2, AES-GCM, TLS 1.2+) ([what it asks](docs/guide.md#setup))
 - **Clients**: create, download the `.ovpn` profile, revoke, restore, renew (also in bulk),
   optional key passphrase; a display name ("Anna's phone") shown on every page; warnings
-  before certificates expire
+  before certificates expire; the CRL renewed before it ends (an expired CRL locks out every
+  client)
 - **Two-factor login** per client with an authenticator app (QR code) and/or a static password
 - **Connected now**: live sessions with traffic, disconnect a device
 - **Traffic history** per client and for the whole server: any date range, by day, month or
