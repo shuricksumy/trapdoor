@@ -167,20 +167,20 @@ PY
 setproto udp+tcp
 sudo grep -q "^local \* 1194 tcp-server$" "$WORK/openvpn/server.conf" || fail "no TCP socket in server.conf"
 grep -q '"proto":"udp+tcp"' "$WORK/sc3.json" || fail "settings do not read back as udp+tcp"
-curl -fsS -b "$JAR" -H "Origin: $WEB" -H "Content-Type: application/json" -d '{"name":"bob"}' "$WEB/api/v1/servers/openvpn/certs" >/dev/null
-curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/certs/bob/ovpn" >"$WORK/bob.ovpn" || fail "download bob's profile"
-grep -q "^remote 127.0.0.1 11194 udp$" "$WORK/bob.ovpn" && grep -q "^remote 127.0.0.1 11194 tcp-client$" "$WORK/bob.ovpn" &&
-	grep -q "^server-poll-timeout 10$" "$WORK/bob.ovpn" || fail "profile has no UDP + TCP remotes: $(grep -E '^(remote|proto|server-poll)' "$WORK/bob.ovpn")"
+curl -fsS -b "$JAR" -H "Origin: $WEB" -H "Content-Type: application/json" -d '{"name":"carol"}' "$WEB/api/v1/servers/openvpn/certs" >/dev/null
+curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/certs/carol/ovpn" >"$WORK/carol.ovpn" || fail "download carol's profile"
+grep -q "^remote 127.0.0.1 11194 udp$" "$WORK/carol.ovpn" && grep -q "^remote 127.0.0.1 11194 tcp-client$" "$WORK/carol.ovpn" &&
+	grep -q "^server-poll-timeout 10$" "$WORK/carol.ovpn" || fail "profile has no UDP + TCP remotes: $(grep -E '^(remote|proto|server-poll)' "$WORK/carol.ovpn")"
 # UDP to a port nobody answers on; TCP straight to the container (its 1194/tcp is not published).
 vpnip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(dc ps -q vpn)")
-sed -e "s/^remote 127.0.0.1 11194 udp$/remote 127.0.0.1 11999 udp/" -e "s/^remote 127.0.0.1 11194 tcp-client$/remote $vpnip 1194 tcp-client/" "$WORK/bob.ovpn" >"$WORK/bob-fallback.ovpn"
-sudo openvpn --config "$WORK/bob-fallback.ovpn" >"$WORK/client.log" 2>&1 &
+sed -e "s/^remote 127.0.0.1 11194 udp$/remote 127.0.0.1 11999 udp/" -e "s/^remote 127.0.0.1 11194 tcp-client$/remote $vpnip 1194 tcp-client/" "$WORK/carol.ovpn" >"$WORK/carol-fallback.ovpn"
+sudo openvpn --config "$WORK/carol-fallback.ovpn" >"$WORK/client.log" 2>&1 &
 for _ in $(seq 60); do grep -q "Initialization Sequence Completed" "$WORK/client.log" 2>/dev/null && break; sleep 1; done
-grep -q "Initialization Sequence Completed" "$WORK/client.log" || fail "bob could not connect over TCP"
-grep -q "TCP" "$WORK/client.log" || fail "bob did not use TCP"
-for _ in $(seq 15); do curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/sessions" | grep -q '"name":"bob"' && break; sleep 1; done
-curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/sessions" | grep -q '"name":"bob"' || fail "bob (TCP) not in live sessions"
-sudo pkill -f "bob-fallback.ovpn" || true
+grep -q "Initialization Sequence Completed" "$WORK/client.log" || fail "carol could not connect over TCP"
+grep -q "TCP" "$WORK/client.log" || fail "carol did not use TCP"
+for _ in $(seq 15); do curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/sessions" | grep -q '"name":"carol"' && break; sleep 1; done
+curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/sessions" | grep -q '"name":"carol"' || fail "carol (TCP) not in live sessions"
+sudo pkill -f "carol-fallback.ovpn" || true
 setproto udp
 ! sudo grep -q "^local " "$WORK/openvpn/server.conf" || fail "local lines left after going back to UDP"
 
