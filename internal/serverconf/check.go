@@ -3,7 +3,9 @@ package serverconf
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -135,6 +137,17 @@ func Check(ctx context.Context, raw, dir, openvpnBin string) []Problem {
 	}
 	if !have["crl-verify"] {
 		add(false, `no "crl-verify" line: revoked clients can still connect`)
+	}
+	for _, c := range CRLs(raw, dir) {
+		switch {
+		case errors.Is(c.Err, fs.ErrNotExist):
+			// already reported above
+		case c.Err != nil:
+			add(false, "crl-verify: %v: OpenVPN cannot check revocations with it", c.Err)
+		case !c.NextUpdate.After(time.Now()):
+			add(false, "crl-verify: the CRL in %s (from %s) expired on %s: OpenVPN rejects every client until it is renewed",
+				c.Path, c.Issuer, c.NextUpdate.Format("2006-01-02"))
+		}
 	}
 	if !have["client-config-dir"] {
 		add(false, `no "client-config-dir" line: per-client network settings are ignored`)

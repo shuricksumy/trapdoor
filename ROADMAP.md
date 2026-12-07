@@ -43,6 +43,7 @@ more than OpenVPN. Done in one go before v0.1.0, so nobody has to migrate settin
 - [x] Routing: per-client routes (`push route`), LAN behind a client (`iroute`), static client IPs, full/split tunnel
 - [x] Named networks reusable across clients (openvpn-ui "routes"): written into each client's ccd file
 - [x] Certificate expiry warnings (clients, server, CA; UI + daily log) and bulk renew
+- [x] CRL end dates: trapdoor's own CRL renewed before it ends (easyrsa's last 180 days), others (e.g. a company CA's) flagged in the UI, log, email and Telegram (#120)
 - [x] Access rules (firewall) per client or for all: networks, ports, allow/block, default policy; iptables chain applied by the agent or the OpenVPN container
 
 ## v3 — several servers, WireGuard and AmneziaWG

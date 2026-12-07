@@ -7,6 +7,7 @@
   import Dialog from '../lib/Dialog.svelte';
   import TodayTrace from '../lib/TodayTrace.svelte';
   import { setClientNames, clientName, clientTitle } from '../lib/names.svelte.js';
+  import { crlAttention } from '../lib/crl.js';
 
   let status = $state(null);
 
@@ -51,6 +52,7 @@
       .filter(({ st }) => st.key === 'expiring' || st.key === 'expired')
       .sort((a, b) => new Date(a.c.not_after) - new Date(b.c.not_after)),
   );
+  const crls = $derived(crlAttention(srv?.crls));
   const caDays = $derived(srv?.ca_not_after ? (new Date(srv?.ca_not_after) - Date.now()) / 86400000 : Infinity);
 
   let renewServer = $state({ open: false, name: '', busy: false });
@@ -153,7 +155,7 @@
       <h2>Needs attention</h2>
       <a class="small" href="/clients?show=expiring">Clients</a>
     </div>
-    {#if attention.length === 0 && caDays >= 90}
+    {#if attention.length === 0 && caDays >= 90 && crls.length === 0}
       <p class="empty">No certificates expire in the next {settings.expiryWarnDays} days.</p>
     {:else}
       <ul class="list">
@@ -163,6 +165,18 @@
             <span class="muted small right">Expires {relative(srv?.ca_not_after)} ({date(srv?.ca_not_after)}). Every client stops working then.</span>
           </li>
         {/if}
+        {#each crls as c, i (i)}
+          <li>
+            <span class="pill bad" title="{c.path}: {c.error ? 'fix or replace the file' : c.own ? 'trapdoor renews it on its own, so see the agent\'s log' : 'renew it where it comes from'}">CRL: {c.issuer || c.path}</span>
+            {#if c.error}
+              <span class="muted small right">{c.path} cannot be read.</span>
+            {:else if new Date(c.next_update) < new Date()}
+              <span class="muted small right">Expired {relative(c.next_update)}. Every client is rejected.</span>
+            {:else}
+              <span class="muted small right">Expires {relative(c.next_update)} ({date(c.next_update)}). Every client stops working then.</span>
+            {/if}
+          </li>
+        {/each}
         {#each attention as { c, st } (c.serial)}
           <li>
             <span class="pill {st.tone}" title={clientTitle(c.name)}>{clientName(c.name)}</span>

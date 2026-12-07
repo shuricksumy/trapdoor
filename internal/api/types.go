@@ -98,6 +98,36 @@ type HostStatus struct {
 	Containers map[string]string `json:"containers,omitempty"`
 }
 
+// CRLInfo is one CRL in a file of server.conf's crl-verify lines (a file
+// can hold several).
+type CRLInfo struct {
+	Path       string    `json:"path"` // as in server.conf
+	Issuer     string    `json:"issuer,omitempty"`
+	ThisUpdate time.Time `json:"this_update,omitzero"`
+	NextUpdate time.Time `json:"next_update,omitzero"`
+	// Own: signed by this server's CA; trapdoor renews it before it ends.
+	Own   bool   `json:"own"`
+	Error string `json:"error,omitempty"` // unreadable or not a CRL
+}
+
+// CRLWarnMax caps how early a CRL's end is flagged.
+const CRLWarnMax = 14 * 24 * time.Hour
+
+// Due reports whether the CRL ends soon: less than a quarter of its
+// lifetime left, at most CRLWarnMax ahead. A company CA's CRL that lasts a
+// week and is fetched daily never is; one whose download stopped is
+// flagged a day or two before it ends.
+func (c CRLInfo) Due(now time.Time) bool {
+	if c.NextUpdate.IsZero() {
+		return false
+	}
+	ahead := c.NextUpdate.Sub(c.ThisUpdate) / 4
+	if ahead > CRLWarnMax || ahead <= 0 {
+		ahead = CRLWarnMax
+	}
+	return c.NextUpdate.Before(now.Add(ahead))
+}
+
 // ServerInfo describes one VPN server (GET /v1/servers/{id}/info).
 type ServerInfo struct {
 	// ID is the stable key used in URLs and in the history database.
@@ -125,6 +155,9 @@ type ServerInfo struct {
 	// OpenVPNVersion is empty when the management interface is unreachable.
 	OpenVPNVersion string `json:"openvpn_version,omitempty"`
 	MgmtError      string `json:"mgmt_error,omitempty"`
+	// CRLs that server.conf's crl-verify lines point to (OpenVPN). When one
+	// expires, OpenVPN rejects every client.
+	CRLs []CRLInfo `json:"crls,omitempty"`
 
 	// WireGuard: the server's public key, port and subnet, the endpoint
 	// clients use, and whether the interface is up.

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/shuricksumy/trapdoor/internal/api"
@@ -56,6 +57,19 @@ func (s *Server) checkServerExpiry(ctx context.Context, srv api.ServerInfo) []ex
 	}
 	if !srv.CANotAfter.IsZero() && srv.CANotAfter.Before(now.Add(CAWarnDays*24*time.Hour)) {
 		out = append(out, expiringCert{server: name, name: "the CA (every client)", notAfter: srv.CANotAfter})
+	}
+	for _, c := range srv.CRLs {
+		switch {
+		case c.Error != "":
+			log.Warn("crl-verify: the CRL cannot be read", "path", c.Path, "err", c.Error)
+		case c.Due(now):
+			hint := "renew it where it comes from"
+			if c.Own {
+				hint = "trapdoor could not renew it: see the agent's log"
+			}
+			log.Warn("CRL ends soon: OpenVPN then rejects every client", "path", c.Path, "issuer", c.Issuer, "next_update", c.NextUpdate)
+			out = append(out, expiringCert{server: name, name: fmt.Sprintf("the CRL %s from %s (every client; %s)", c.Path, c.Issuer, hint), notAfter: c.NextUpdate})
+		}
 	}
 	if srv.Type == api.TypeWireGuard || srv.Type == api.TypeAmneziaWG {
 		return append(out, s.peerExpiry(ctx, srv.ID, name)...)

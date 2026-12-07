@@ -43,7 +43,8 @@ webapi() { curl -fsS -H "Authorization: Bearer e2e-web-token" "$@"; }
 log "init PKI and start agent"
 "$BIN" init-pki 2>/dev/null
 "$BIN" agent >"$WORK/agent.log" 2>&1 &
-PIDS+=($!)
+AGENT=$!
+PIDS+=($AGENT)
 for _ in $(seq 50); do curl -fs "$API/healthz" >/dev/null 2>&1 && break; sleep 0.1; done
 
 log "start web (records session history every 5s)"
@@ -164,6 +165,43 @@ log "alice rejected by CRL"
 log "unrevoke alice and connect again"
 api -X POST "$API/v1/servers/openvpn/certs/alice/unrevoke" >/dev/null
 connect "$WORK/alice.ovpn" "$WORK/client3.log" || fail "unrevoked alice could not connect"
+
+log "expired CRL: OpenVPN rejects every client; the agent reports it and renews it when it starts"
+# trapdoor's CA signs a CRL that ends after one second (as an easyrsa CRL
+# taken over from openvpn-ui ends after 180 days).
+cat >"$WORK/ca.cnf" <<CNF
+[ca]
+default_ca = d
+[d]
+database = $WORK/pki/index.txt
+default_md = sha256
+CNF
+openssl ca -batch -config "$WORK/ca.cnf" -gencrl -keyfile "$WORK/pki/private/ca.key" -cert "$WORK/pki/ca.crt" \
+	-crlsec 1 -out "$WORK/pki/crl.pem" >"$WORK/openssl.log" 2>&1 || fail "openssl could not make a short CRL"
+sleep 2
+# crl_state: "expired", "valid" or "missing" for trapdoor's own pki/crl.pem in /v1/info
+crl_state() {
+	api "$API/v1/info" | python3 -c '
+import json, sys, datetime
+for s in json.load(sys.stdin)["servers"]:
+    for c in s.get("crls") or []:
+        if c["path"] == "pki/crl.pem" and c["own"]:
+            end = datetime.datetime.fromisoformat(c["next_update"].replace("Z", "+00:00"))
+            print("expired" if end < datetime.datetime.now(datetime.timezone.utc) else "valid"); sys.exit()
+print("missing")'
+}
+[[ $(crl_state) == expired ]] || fail "/v1/info does not show the expired CRL: $(crl_state)"
+connect "$WORK/alice.ovpn" "$WORK/client-crl.log" && fail "alice connected with an expired CRL"
+grep -q "CRL has expired" "$WORK/server.log" || fail "server did not reject by the expired CRL"
+kill "$AGENT"; wait "$AGENT" 2>/dev/null || true
+"$BIN" agent >>"$WORK/agent.log" 2>&1 &
+AGENT=$!
+PIDS+=($AGENT)
+for _ in $(seq 50); do curl -fs "$API/healthz" >/dev/null 2>&1 && break; sleep 0.1; done
+wait_for 10 test "$(crl_state)" = valid || fail "the agent did not renew the CRL: $(crl_state)"
+grep -q "CRL renewed before its end" "$WORK/agent.log" || fail "no renewal in the agent log"
+connect "$WORK/alice.ovpn" "$WORK/client-crl2.log" || fail "alice could not connect after the CRL was renewed"
+log "the expired CRL locked everyone out; the agent renewed it and alice is back"
 
 log "renew alice: new profile works, old one is rejected"
 cp "$WORK/alice.ovpn" "$WORK/alice-old.ovpn"
