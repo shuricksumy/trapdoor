@@ -3,7 +3,7 @@
 
 # UI and Go are built on the build machine's platform and cross-compiled,
 # so multi-arch builds do not run Node or Go under emulation.
-FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:469b7af34ee71964fd8bcf403bde015ef30415eda968e1f64ae6038c39a66c28 AS ui
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS ui
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
