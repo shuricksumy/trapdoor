@@ -112,6 +112,28 @@ func TestServerConfigPassthrough(t *testing.T) {
 	}
 }
 
+func TestClientTemplatePassthrough(t *testing.T) {
+	e := newTestEnv(t, token)
+	bearer := header("Authorization", "Bearer "+token)
+	rec := e.do(http.MethodGet, "/api/v1/servers/openvpn/client-template", "", bearer)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get = %d %s", rec.Code, rec.Body.String())
+	}
+	tmpl := decode[api.ClientTemplate](t, rec)
+	// A template without a remote line is refused with the problems listed.
+	rec = e.do(http.MethodPut, "/api/v1/servers/openvpn/client-template", `{"base_version":"`+tmpl.Version+`","raw":"client\n"}`, bearer)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "no remote line") {
+		t.Errorf("save invalid = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = e.do(http.MethodPut, "/api/v1/servers/openvpn/client-template", `{"base_version":"`+tmpl.Version+`","raw":"client\nremote vpn.example.com 1194\n"}`, bearer)
+	if rec.Code != http.StatusOK || decode[api.ClientTemplate](t, rec).Raw != "client\nremote vpn.example.com 1194\n" {
+		t.Errorf("save = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := e.do(http.MethodGet, "/api/v1/servers/openvpn/client-template/backups", "", bearer); rec.Code != http.StatusOK {
+		t.Errorf("backups = %d", rec.Code)
+	}
+}
+
 func TestCertDefaults(t *testing.T) {
 	e := newTestEnv(t, token)
 	bearer := header("Authorization", "Bearer "+token)

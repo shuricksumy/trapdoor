@@ -21,6 +21,7 @@ more than OpenVPN. Done in one go before v0.1.0, so nobody has to migrate settin
   - [x] Remove cert completely
   - [x] Compatibility tests against real easyrsa 3.2 in CI
 - [x] `.ovpn` generation from templates (tls-crypt / tls-auth / tls-crypt-v2)
+- [x] Edit `client-template.txt` on the Server page (remote host and port, client options), checked and backed up
 - [x] End-to-end test with a real OpenVPN server and client in CI
 - [ ] ~~QR code for `.ovpn`~~ dropped: a profile with keys (~5-8 kB) is larger than a QR code can hold
 - [x] Live sessions via OpenVPN management interface: list, traffic, kick; revoke/delete disconnects

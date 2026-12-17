@@ -23,6 +23,11 @@ func (s *Server) registerServerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/servers/{server}/scripts", s.handleScripts)
 	mux.HandleFunc("PUT /api/v1/servers/{server}/scripts", s.handleSetScripts)
 	mux.HandleFunc("POST /api/v1/servers/{server}/firewall/addresses", s.handleAssignAddresses)
+	mux.HandleFunc("GET /api/v1/servers/{server}/client-template", s.handleGetClientTemplate)
+	mux.HandleFunc("POST /api/v1/servers/{server}/client-template/check", s.handleCheckClientTemplate)
+	mux.HandleFunc("PUT /api/v1/servers/{server}/client-template", s.handleSaveClientTemplate)
+	mux.HandleFunc("GET /api/v1/servers/{server}/client-template/backups", s.handleClientTemplateBackups)
+	mux.HandleFunc("GET /api/v1/servers/{server}/client-template/backups/{name}", s.handleClientTemplateBackup)
 }
 
 func (s *Server) handleGetServerConfig(w http.ResponseWriter, r *http.Request) {

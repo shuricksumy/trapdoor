@@ -15,12 +15,13 @@ import (
 	"time"
 )
 
-// ErrConflict means server.conf changed since the caller read it.
-var ErrConflict = errors.New("server.conf was changed in the meantime; reload and try again")
+// ErrConflict means the file changed since the caller read it.
+var ErrConflict = errors.New("the file was changed in the meantime; reload and try again")
 
 const keepBackups = 10
 
-// File is server.conf with backups and change detection.
+// File is a config file (server.conf, client-template.txt) with backups and
+// change detection. Backups are <name>.<time> in trapdoor-backups/ next to it.
 type File struct {
 	Path string
 	Now  func() time.Time // nil = time.Now
@@ -98,7 +99,7 @@ func (f *File) Write(raw, baseVersion string) (string, error) {
 		return "", err
 	}
 	if baseVersion != ver {
-		return "", ErrConflict
+		return "", fmt.Errorf("%s: %w", f.name(), ErrConflict)
 	}
 	if raw == cur {
 		return ver, nil
@@ -127,14 +128,23 @@ func (f *File) Write(raw, baseVersion string) (string, error) {
 
 func (f *File) backupDir() string { return filepath.Join(filepath.Dir(f.Path), "trapdoor-backups") }
 
-var backupName = regexp.MustCompile(`^server\.conf\.\d{8}-\d{6}(-\d+)?$`)
+// name is the file's base name, the prefix of its backups.
+func (f *File) name() string { return filepath.Base(f.Path) }
+
+// isBackup tells whether name is one of this file's backups.
+func (f *File) isBackup(name string) bool {
+	rest, ok := strings.CutPrefix(name, f.name()+".")
+	return ok && backupSuffix.MatchString(rest)
+}
+
+var backupSuffix = regexp.MustCompile(`^\d{8}-\d{6}(-\d+)?$`)
 
 func (f *File) backup(raw string) error {
 	dir := f.backupDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	base := "server.conf." + f.now().UTC().Format("20060102-150405")
+	base := f.name() + "." + f.now().UTC().Format("20060102-150405")
 	name := base
 	for i := 2; ; i++ {
 		if _, err := os.Stat(filepath.Join(dir, name)); errors.Is(err, fs.ErrNotExist) {
@@ -179,14 +189,14 @@ func (f *File) backupsLocked() ([]Backup, error) {
 	}
 	out := []Backup{}
 	for _, e := range entries {
-		if !backupName.MatchString(e.Name()) {
+		if !f.isBackup(e.Name()) {
 			continue
 		}
 		info, err := e.Info()
 		if err != nil {
 			continue
 		}
-		ts := strings.TrimPrefix(e.Name(), "server.conf.")
+		ts := strings.TrimPrefix(e.Name(), f.name()+".")
 		t, _ := time.Parse("20060102-150405", ts[:15])
 		out = append(out, Backup{Name: e.Name(), Time: t, Size: info.Size()})
 	}
@@ -196,7 +206,7 @@ func (f *File) backupsLocked() ([]Backup, error) {
 
 // ReadBackup returns the content of a backup.
 func (f *File) ReadBackup(name string) (string, error) {
-	if !backupName.MatchString(name) {
+	if !f.isBackup(name) {
 		return "", fmt.Errorf("%w: unknown backup %q", ErrInvalid, name)
 	}
 	data, err := os.ReadFile(filepath.Join(f.backupDir(), name))

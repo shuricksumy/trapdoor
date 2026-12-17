@@ -8,6 +8,7 @@
   import Dialog from '../lib/Dialog.svelte';
   import ServerBackup from '../lib/ServerBackup.svelte';
   import ServerScripts from '../lib/ServerScripts.svelte';
+  import ClientTemplate from '../lib/ClientTemplate.svelte';
   import { where } from '../lib/location.js';
 
   let cfg = $state(null); // last loaded server config
@@ -209,7 +210,7 @@
       {:else if portChanged && (form.proto === 'udp+tcp' || cfg.settings.proto === 'udp+tcp') && form.port === cfg.settings.port}
         <p class="banner warn">{#if form.proto === 'udp+tcp'}Profiles downloaded from now on try UDP, then TCP: send them to the devices again. In Docker, publish the port for TCP as well (first server: <code>"$&#123;VPN_PORT:-1194&#125;:1194/tcp"</code> in docker-compose.yml).{:else}Profiles downloaded from now on use {listenText(form.proto)} only. Devices with a UDP + TCP profile still connect over UDP, but no longer fall back to TCP.{/if}</p>
       {:else if portChanged}
-        <p class="banner warn">Client profiles contain the port and protocol: update <code>client-template.txt</code>, the port mapping, and send new profiles to every device.</p>
+        <p class="banner warn">Client profiles contain the port and protocol: update the <code>remote</code> line in <strong>Client profile template</strong> below, the port mapping, and send new profiles to every device.</p>
       {/if}
     </section>
 
@@ -287,6 +288,8 @@
 {/if}
   </div>
 </Fold>
+
+<ClientTemplate />
 
 <ServerScripts />
 

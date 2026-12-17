@@ -40,6 +40,9 @@ server). Below, `…` stands for that prefix.
 | POST | `…/server/config/check` | dry run: resulting `raw` + `problems` |
 | POST | `…/server/restart` | `{"rollback":true}` → `{"ok","seconds","rolled_back","error"}` |
 | GET | `…/server/backups`, `…/server/backups/{name}` | earlier versions |
+| GET, PUT | `…/client-template` | `client-template.txt` (start of every `.ovpn`) as `raw`, `version`, `problems`; save with `{"base_version", "raw"}` (422 with `problems`, 409 if changed). Used by the next profile download, no restart |
+| POST | `…/client-template/check` | dry run: `raw` + `problems` |
+| GET | `…/client-template/backups`, `…/client-template/backups/{name}` | earlier versions |
 | GET, POST | `…/setup` | setup status / run the setup (see the agent API) |
 | GET, PUT | `…/firewall` | access rules |
 | POST | `…/firewall/addresses` | `{"names":[…]}` → fixed VPN addresses for these clients |

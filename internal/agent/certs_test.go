@@ -183,6 +183,18 @@ func TestProfileDownload(t *testing.T) {
 		t.Errorf("Content-Disposition = %q", cd)
 	}
 
+	// A template saved through the API is used by the next download.
+	tmpl, err := c.ClientTemplate(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SaveClientTemplate(ctx, api.ClientTemplateUpdate{BaseVersion: tmpl.Version, Raw: "client\nremote 203.0.113.10 443\n"}); err != nil {
+		t.Fatal(err)
+	}
+	if profile, err = c.Profile(ctx, "alice"); err != nil || !strings.Contains(string(profile), "remote 203.0.113.10 443") || strings.Contains(string(profile), "vpn.example.com") {
+		t.Errorf("profile after template change: err=%v\n%s", err, profile)
+	}
+
 	if _, err := c.RevokeCert(ctx, "alice"); err != nil {
 		t.Fatal(err)
 	}

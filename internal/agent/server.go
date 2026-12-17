@@ -39,6 +39,7 @@ type Server struct {
 	ccd   *ccd.Store
 	auth  *clientauth.Store
 	conf  *serverconf.File
+	tmpl  *serverconf.File // client-template.txt
 
 	netMu sync.Mutex // static address changes
 
@@ -90,7 +91,8 @@ func newServer(id, name string, cfg config.Agent, log *slog.Logger, p pki.PKI) *
 		mgmt: &mgmt.Client{Addr: cfg.MgmtAddr, Password: cfg.MgmtPassword},
 		ccd:  files,
 		auth: &clientauth.Store{Files: files},
-		conf: &serverconf.File{Path: filepath.Join(cfg.OpenVPNDir, "server.conf")}}
+		conf: &serverconf.File{Path: filepath.Join(cfg.OpenVPNDir, "server.conf")},
+		tmpl: &serverconf.File{Path: filepath.Join(cfg.OpenVPNDir, ovpn.TemplateName)}}
 }
 
 // ID returns the server's id.
@@ -107,6 +109,7 @@ func (s *Server) routes() http.Handler {
 	s.registerNetworkRoutes(mux)
 	s.registerNamedRoutes(mux)
 	s.registerServerConfigRoutes(mux)
+	s.registerClientTemplateRoutes(mux)
 	s.registerSetupRoutes(mux)
 	s.registerFirewallRoutes(mux)
 	s.registerControlRoutes(mux)

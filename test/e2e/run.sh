@@ -125,6 +125,23 @@ api "$API/v1/servers/openvpn/certs/alice/ovpn" >"$WORK/alice.ovpn"
 connect "$WORK/alice.ovpn" "$WORK/client1.log" || fail "alice could not connect"
 log "alice connected"
 
+log "edit client-template.txt through the API: the next download uses it"
+tmpl_ver() { api "$API/v1/servers/openvpn/client-template" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p'; }
+tmpl_put() { # tmpl_put <remote line>
+	local raw
+	raw=$(sed "s/^remote .*/$1/" "$WORK/client-template.txt" | awk '{printf "%s\\n", $0}')
+	api -X PUT -H "Content-Type: application/json" -d "{\"base_version\":\"$(tmpl_ver)\",\"raw\":\"$raw\"}" \
+		"$API/v1/servers/openvpn/client-template" >/dev/null
+}
+tmpl_put "remote 127.0.0.1 $((PORT + 1))" || fail "template save failed"
+api "$API/v1/servers/openvpn/certs/alice/ovpn" >"$WORK/alice-moved.ovpn"
+grep -q "^remote 127.0.0.1 $((PORT + 1))$" "$WORK/alice-moved.ovpn" || fail "profile does not use the saved template"
+connect "$WORK/alice-moved.ovpn" "$WORK/client-moved.log" && fail "profile with a wrong remote port connected"
+tmpl_put "remote 127.0.0.1 $PORT" || fail "template restore failed"
+api "$API/v1/servers/openvpn/certs/alice/ovpn" >"$WORK/alice.ovpn"
+connect "$WORK/alice.ovpn" "$WORK/client-restored.log" || fail "alice could not connect after the template was restored"
+api "$API/v1/servers/openvpn/client-template/backups" | grep -q '"client-template.txt\.' || fail "no template backup"
+
 # wait_for <seconds> <command...>: retry until the command succeeds
 wait_for() {
 	local n=$(($1 * 5)); shift

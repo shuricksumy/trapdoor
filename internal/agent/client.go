@@ -257,6 +257,43 @@ func (c *Client) SaveServerConfig(ctx context.Context, u api.ServerConfigUpdate)
 	return out, err
 }
 
+// ClientTemplate returns client-template.txt with its check.
+func (c *Client) ClientTemplate(ctx context.Context) (api.ClientTemplate, error) {
+	var out api.ClientTemplate
+	err := c.doJSON(ctx, http.MethodGet, c.path("/client-template"), nil, &out)
+	return out, err
+}
+
+// CheckClientTemplate checks a new template without saving it.
+func (c *Client) CheckClientTemplate(ctx context.Context, u api.ClientTemplateUpdate) (api.ConfigCheck, error) {
+	var out api.ConfigCheck
+	err := c.doJSON(ctx, http.MethodPost, c.path("/client-template/check"), u, &out)
+	return out, err
+}
+
+// SaveClientTemplate saves a new template (profiles downloaded afterwards use it).
+func (c *Client) SaveClientTemplate(ctx context.Context, u api.ClientTemplateUpdate) (api.ClientTemplate, error) {
+	var out api.ClientTemplate
+	err := c.doJSON(ctx, http.MethodPut, c.path("/client-template"), u, &out)
+	return out, err
+}
+
+// ClientTemplateBackups lists saved earlier client-template.txt versions.
+func (c *Client) ClientTemplateBackups(ctx context.Context) ([]api.ConfigBackup, error) {
+	var out []api.ConfigBackup
+	err := c.doJSON(ctx, http.MethodGet, c.path("/client-template/backups"), nil, &out)
+	return out, err
+}
+
+// ClientTemplateBackup returns one template backup's text.
+func (c *Client) ClientTemplateBackup(ctx context.Context, name string) (string, error) {
+	var out struct {
+		Raw string `json:"raw"`
+	}
+	err := c.doJSON(ctx, http.MethodGet, c.path("/client-template/backups/"+url.PathEscape(name)), nil, &out)
+	return out.Raw, err
+}
+
 // RestartServer restarts OpenVPN and waits for it.
 func (c *Client) RestartServer(ctx context.Context, req api.RestartRequest) (api.RestartResult, error) {
 	var out api.RestartResult
