@@ -632,6 +632,22 @@ type ConfigCheck struct {
 	Problems []ConfigProblem `json:"problems"`
 }
 
+// ClientTemplate is client-template.txt, the start of every downloaded
+// .ovpn profile (GET /v1/client-template). trapdoor appends the keys and
+// certificates; the rest (remote host and port, proto, options) is here.
+// Changes apply to profiles downloaded afterwards; OpenVPN needs no restart.
+type ClientTemplate struct {
+	Raw      string          `json:"raw"`
+	Version  string          `json:"version"` // send back as base_version when saving
+	Problems []ConfigProblem `json:"problems"`
+}
+
+// ClientTemplateUpdate saves (PUT) or checks (POST .../check) a new template.
+type ClientTemplateUpdate struct {
+	BaseVersion string `json:"base_version,omitempty"`
+	Raw         string `json:"raw"`
+}
+
 // RestartRequest is the body of POST /v1/server/restart.
 type RestartRequest struct {
 	// Rollback restores the previous config if OpenVPN does not come back.

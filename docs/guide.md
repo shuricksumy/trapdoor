@@ -119,6 +119,20 @@ control-channel key matching `server.conf` (`tls-crypt`, `tls-auth` with `key-di
 or a per-client `tls-crypt-v2` key). tls-crypt-v2 client keys live in `keys-v2/<name>.key`;
 existing ones are reused, new ones are created with `openvpn --genkey` (`TD_OPENVPN_BIN`).
 
+The template is read at every download, so a change is in the next profile downloaded or
+emailed, for new and existing clients alike, without restarting OpenVPN. Devices keep the
+profile they have until they get the new one.
+
+**Server → Client profile template** (or `/api/v1/servers/{id}/client-template`) edits it: the
+`remote` address and port clients connect to (e.g. after a new public IP, a DNS name or a port
+forward), `proto` and other client options. The header shows the current `remote`s. Like
+`server.conf`, every save is checked first, the preview shows the changed lines, the previous
+file is kept in `trapdoor-backups/` (last 10) and a save is refused if the file changed in the
+meantime. The check refuses a template without a `remote` line (or `<connection>` block), a
+`remote` with a bad port, and `ca` / `cert` / `key` / `tls-crypt` / `tls-auth` / `tls-crypt-v2`
+lines or blocks, which trapdoor adds itself. A `remote` port or a protocol that does not match
+`server.conf` is only a note, since a port forward can change it.
+
 ## Client two-factor login
 
 Per client, in the UI (Clients → More → Two-factor login) or `PUT /api/v1/servers/openvpn/certs/{name}/auth`:
