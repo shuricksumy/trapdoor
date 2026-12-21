@@ -473,6 +473,35 @@ type Sessions struct {
 	Sessions []Session `json:"sessions"`
 }
 
+// Kinds of ConnEvent: how a connection attempt to an OpenVPN server went.
+const (
+	ConnOK      = "connect" // connected
+	ConnLogin   = "login"   // wrong password or code
+	ConnRevoked = "revoked" // certificate revoked
+	ConnExpired = "expired" // certificate expired
+	ConnCert    = "cert"    // certificate not accepted, e.g. from another CA (Detail)
+	ConnKey     = "key"     // wrong or no tls-crypt / tls-auth key
+	ConnTimeout = "timeout" // the TLS handshake did not finish
+	ConnJunk    = "junk"    // not OpenVPN
+)
+
+// ConnEvent is one connection attempt found in OpenVPN's log.
+type ConnEvent struct {
+	Time time.Time `json:"time"`
+	Kind string    `json:"kind"`
+	// Name is the certificate's name, if one was sent. For ConnCert nobody
+	// vouches for it.
+	Name    string `json:"name,omitempty"`
+	Address string `json:"address"` // host:port
+	Detail  string `json:"detail,omitempty"`
+}
+
+// ConnLog is returned by GET /v1/servers/{id}/connlog: the attempts in the
+// lines OpenVPN still remembers (the last 250 by default), oldest first.
+type ConnLog struct {
+	Events []ConnEvent `json:"events"`
+}
+
 // Killed is returned by DELETE /v1/certs/{name}/sessions.
 type Killed struct {
 	Killed int `json:"killed"`

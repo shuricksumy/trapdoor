@@ -65,6 +65,34 @@ type LoadStats struct {
 	BytesOut int64 `json:"bytes_out"`
 }
 
+// LogLine is one line of OpenVPN's log.
+type LogLine struct {
+	Time time.Time
+	Text string
+}
+
+// Log returns the lines OpenVPN remembers (--management-log-cache, 250 by
+// default), oldest first.
+func (c *Client) Log(ctx context.Context) ([]LogLine, error) {
+	lines, err := c.exec(ctx, "log all", true)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]LogLine, 0, len(lines))
+	for _, l := range lines { // "1797883257,N,message"
+		f := strings.SplitN(l, ",", 3)
+		if len(f) != 3 {
+			continue
+		}
+		t, err := strconv.ParseInt(f[0], 10, 64)
+		if err != nil {
+			continue
+		}
+		out = append(out, LogLine{Time: time.Unix(t, 0).UTC(), Text: f[2]})
+	}
+	return out, nil
+}
+
 // Status returns the connected clients.
 func (c *Client) Status(ctx context.Context) (Status, error) {
 	lines, err := c.exec(ctx, "status 3", true)

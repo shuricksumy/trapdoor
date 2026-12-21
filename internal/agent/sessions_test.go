@@ -45,6 +45,12 @@ func (f *fakeMgmt) KillClient(_ context.Context, id int64) error {
 	}
 	return f.err()
 }
+func (f *fakeMgmt) Log(context.Context) ([]mgmt.LogLine, error) {
+	return []mgmt.LogLine{
+		{Time: time.Unix(1797883536, 0), Text: "udp4:203.0.113.5:50601 TLS Auth Error: Auth Username/Password verification failed for peer"},
+		{Time: time.Unix(1797883536, 0), Text: "udp4:203.0.113.5:50601 SENT CONTROL [bob]: 'AUTH_FAILED' (status=1)"},
+	}, f.err()
+}
 func (f *fakeMgmt) Signal(_ context.Context, sig string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -96,6 +102,19 @@ func TestSessions(t *testing.T) {
 	info, err := c.ServerInfo(ctx)
 	if err != nil || info.OpenVPNVersion != "OpenVPN 2.6.19" {
 		t.Errorf("info = %+v, %v", info, err)
+	}
+}
+
+func TestConnLog(t *testing.T) {
+	fm := &fakeMgmt{}
+	c := sessionClient(t, fm)
+	got, err := c.ConnLog(context.Background())
+	if err != nil || len(got.Events) != 1 || got.Events[0].Kind != api.ConnLogin || got.Events[0].Name != "bob" || got.Events[0].Address != "203.0.113.5:50601" {
+		t.Fatalf("connlog = %+v, %v", got, err)
+	}
+	fm.down = true
+	if _, err := c.ConnLog(context.Background()); !IsStatus(err, http.StatusBadGateway) {
+		t.Errorf("management down: err = %v, want 502", err)
 	}
 }
 

@@ -1,0 +1,169 @@
+1797883150,,Note: --cipher is not set. OpenVPN versions before 2.5 defaulted to BF-CBC as fallback when cipher negotiation failed in this case. If you need this fallback please add '--data-ciphers-fallback BF-CBC' to your configuration and/or add BF-CBC to --data-ciphers. E.g. --data-ciphers DEFAULT:BF-CBC
+1797883150,,Note: Kernel support for ovpn interfaces missing, disabling data channel offload. Use Linux 6.16.0 or newer with ovpn support or use ovpn-backports for interface support.
+1797883150,,WARNING: Using --management on a TCP port WITHOUT passwords is STRONGLY discouraged and considered insecure
+1797883150,,OpenVPN 2.7.10 aarch64-alpine-linux-musl [SSL (OpenSSL)] [LZO] [LZ4] [EPOLL] [PKCS11] [MH/PKTINFO] [AEAD] [DCO]
+1797883150,,library versions: OpenSSL 3.5.10 1 Dec 2026, LZO 2.10
+1797883150,,DCO version: N/A
+1797883150,,MANAGEMENT: TCP Socket listening on [AF_INET][undef]:7505
+1797883150,,net_route_v4_best_gw query: dst 0.0.0.0
+1797883150,,net_route_v4_best_gw result: via 172.18.0.1 dev eth0
+1797883150,,NOTE: the current --script-security setting may allow this configuration to call user-defined scripts
+1797883150,,CRL: loaded 1 CRLs from file /w/pki/crl.pem
+1797883150,,TUN/TAP device tun0 opened
+1797883150,,tun/tap device [tun0] opened
+1797883150,,net_iface_mtu_set: mtu 1500 for tun0
+1797883150,,net_iface_up: set tun0 up
+1797883150,,net_addr_v4_add: 10.9.0.1/24 dev tun0
+1797883150,,Could not determine IPv4/IPv6 protocol. Using AF_INET
+1797883150,,Socket Buffers: R=[212992->212992] S=[212992->212992]
+1797883150,,UDPv4 link local (bound): [AF_INET][undef]:1194
+1797883150,,UDPv4 link remote: [AF_UNSPEC]
+1797883150,,Could not determine IPv4/IPv6 protocol. Using AF_INET
+1797883150,,Socket Buffers: R=[131072->131072] S=[16384->16384]
+1797883150,,Listening for incoming TCP connection on [AF_INET][undef]:1194
+1797883150,,Socket flags: TCP_NODELAY=1 succeeded
+1797883150,,TCPv4_SERVER link local (bound): [AF_INET][undef]:1194
+1797883150,,TCPv4_SERVER link remote: [AF_UNSPEC]
+1797883150,,MULTI: multi_init called, r=4096 v=4096
+1797883150,,IFCONFIG POOL IPv4: base=10.9.0.2 size=253
+1797883150,,MULTI IO: MULTI_IO INIT maxclients=1024 maxevents=1029
+1797883150,,Initialization Sequence Completed
+1797883157,,udp4:172.18.0.3:57399 VERIFY OK: depth=1, CN=Easy-RSA CA
+1797883157,,udp4:172.18.0.3:57399 VERIFY OK: depth=0, CN=alice
+1797883157,,udp4:172.18.0.3:57399 TLS: Username/Password authentication succeeded for username 'alice' 
+1797883157,,udp4:172.18.0.3:57399 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1797883157,,udp4:172.18.0.3:57399 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1797883157,,udp4:172.18.0.3:57399 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 384 bits ECsecp384r1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp384r1_sha384 ECDSA, key agreement: X25519MLKEM768
+1797883157,,udp4:172.18.0.3:57399 [alice] Peer Connection Initiated with [AF_INET]172.18.0.3:57399
+1797883157,,alice/udp4:172.18.0.3:57399 MULTI_sva: pool returned IPv4=10.9.0.2, IPv6=(Not enabled)
+1797883157,,alice/udp4:172.18.0.3:57399 MULTI: Learn: 10.9.0.2 -> alice/udp4:172.18.0.3:57399
+1797883157,,alice/udp4:172.18.0.3:57399 MULTI: primary virtual IP for alice/udp4:172.18.0.3:57399: 10.9.0.2
+1797883157,,alice/udp4:172.18.0.3:57399 SENT CONTROL [alice]: 'PUSH_REPLY,route-gateway 10.9.0.1,topology subnet,ping 10,ping-restart 60,ifconfig 10.9.0.2 255.255.255.0,peer-id 0,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1797883158,,alice/udp4:172.18.0.3:57399 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1797883158,,alice/udp4:172.18.0.3:57399 Timers: ping 10, ping-restart 120
+1797883158,,alice/udp4:172.18.0.3:57399 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1797883163,,udp4:172.18.0.3:51749 VERIFY OK: depth=1, CN=Easy-RSA CA
+1797883163,,udp4:172.18.0.3:51749 VERIFY OK: depth=0, CN=bob
+1797883163,,udp4:172.18.0.3:51749 TLS Auth Error: Auth Username/Password verification failed for peer
+1797883163,,udp4:172.18.0.3:51749 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1797883163,,udp4:172.18.0.3:51749 TLS: tls_multi_process: initial untrusted session promoted to semi-trusted
+1797883163,,udp4:172.18.0.3:51749 Delayed exit in 5 seconds
+1797883163,,udp4:172.18.0.3:51749 SENT CONTROL [UNDEF]: 'AUTH_FAILED' (status=1)
+1797883163,,udp4:172.18.0.3:51749 SENT CONTROL [bob]: 'AUTH_FAILED' (status=1)
+1797883163,,udp4:172.18.0.3:51749 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 384 bits ECsecp384r1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp384r1_sha384 ECDSA, key agreement: X25519MLKEM768
+1797883163,,udp4:172.18.0.3:51749 [bob] Peer Connection Initiated with [AF_INET]172.18.0.3:51749
+1797883163,,TCP connection established with [AF_INET]172.18.0.3:45226
+1797883163,,Socket flags: TCP_NODELAY=1 succeeded
+1797883163,,tcp4-server:172.18.0.3:45226 TLS: Initial packet from [AF_INET]172.18.0.3:45226, sid=8c6d36eb 432dcbfc
+1797883163,,tcp4-server:172.18.0.3:45226 VERIFY OK: depth=1, CN=Easy-RSA CA
+1797883163,,tcp4-server:172.18.0.3:45226 VERIFY OK: depth=0, CN=bob
+1797883163,,tcp4-server:172.18.0.3:45226 TLS Auth Error: Auth Username/Password verification failed for peer
+1797883163,,tcp4-server:172.18.0.3:45226 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1797883163,,tcp4-server:172.18.0.3:45226 TLS: tls_multi_process: initial untrusted session promoted to semi-trusted
+1797883163,,tcp4-server:172.18.0.3:45226 Delayed exit in 5 seconds
+1797883163,,tcp4-server:172.18.0.3:45226 SENT CONTROL [UNDEF]: 'AUTH_FAILED' (status=1)
+1797883163,,tcp4-server:172.18.0.3:45226 SENT CONTROL [bob]: 'AUTH_FAILED' (status=1)
+1797883163,,tcp4-server:172.18.0.3:45226 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 384 bits ECsecp384r1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp384r1_sha384 ECDSA, key agreement: X25519MLKEM768
+1797883163,,tcp4-server:172.18.0.3:45226 [bob] Peer Connection Initiated with [AF_INET]172.18.0.3:45226
+1797883163,,tcp4-server:172.18.0.3:45226 Connection reset, restarting [0]
+1797883163,,tcp4-server:172.18.0.3:45226 SIGUSR1[soft,connection-reset] received, client-instance restarting
+1797883163,,udp4:172.18.0.3:56748 VERIFY OK: depth=1, CN=Easy-RSA CA
+1797883163,,udp4:172.18.0.3:56748 VERIFY ERROR: depth=0, error=certificate has expired: CN=expired, serial=333920379613359300112469608988805747267
+1797883163,,udp4:172.18.0.3:56748 Sent fatal SSL alert: certificate expired
+1797883163,,udp4:172.18.0.3:56748 OpenSSL: error:0A000086:SSL routines::certificate verify failed:
+1797883163,,udp4:172.18.0.3:56748 TLS_ERROR: BIO read tls_read_plaintext error
+1797883163,,udp4:172.18.0.3:56748 TLS Error: TLS object -> incoming plaintext read error
+1797883163,,udp4:172.18.0.3:56748 TLS Error: TLS handshake failed
+1797883163,,Warning buffer of freed TLS session is still in use (tls_wrap.work.data)
+1797883163,,udp4:172.18.0.3:56748 SIGUSR1[soft,tls-error] received, client-instance restarting
+1797883166,,read UDPv4 [ECONNREFUSED]: Connection refused (fd=5,code=111)
+1797883168,,udp4:172.18.0.3:51749 SIGTERM[soft,delayed-exit] received, client-instance exiting
+1797883169,,TCP connection established with [AF_INET]172.18.0.3:45230
+1797883169,,Socket flags: TCP_NODELAY=1 succeeded
+1797883169,,tcp4-server:172.18.0.3:45230 TLS: Initial packet from [AF_INET]172.18.0.3:45230, sid=e0e084c3 5b5aa195
+1797883169,,tcp4-server:172.18.0.3:45230 VERIFY ERROR: depth=0, error=unable to get local issuer certificate: CN=stranger, serial=246888413892168592921018874298486049147
+1797883169,,tcp4-server:172.18.0.3:45230 Sent fatal SSL alert: unknown CA
+1797883169,,tcp4-server:172.18.0.3:45230 OpenSSL: error:0A000086:SSL routines::certificate verify failed:
+1797883169,,tcp4-server:172.18.0.3:45230 TLS_ERROR: BIO read tls_read_plaintext error
+1797883169,,tcp4-server:172.18.0.3:45230 TLS Error: TLS object -> incoming plaintext read error
+1797883169,,tcp4-server:172.18.0.3:45230 TLS Error: TLS handshake failed
+1797883169,,tcp4-server:172.18.0.3:45230 Fatal TLS error (check_tls_errors_co), restarting
+1797883169,,tcp4-server:172.18.0.3:45230 SIGUSR1[soft,tls-error] received, client-instance restarting
+1797883171,,tls-crypt unwrap error: packet authentication failed
+1797883171,,TLS Error: tls-crypt unwrapping failed from [AF_INET]172.18.0.3:36070
+1797883173,,read UDPv4 [ECONNREFUSED]: Connection refused (fd=5,code=111)
+1797883173,,tls-crypt unwrap error: packet authentication failed
+1797883173,,TLS Error: tls-crypt unwrapping failed from [AF_INET]172.18.0.3:36070
+1797883176,,TCP connection established with [AF_INET]172.18.0.3:54136
+1797883176,,Socket flags: TCP_NODELAY=1 succeeded
+1797883176,,tcp4-server:172.18.0.3:54136 tls-crypt unwrap error: packet authentication failed
+1797883176,,tcp4-server:172.18.0.3:54136 TLS Error: tls-crypt unwrapping failed from [AF_INET]172.18.0.3:54136
+1797883176,,tcp4-server:172.18.0.3:54136 Fatal TLS error (check_tls_errors_co), restarting
+1797883176,,tcp4-server:172.18.0.3:54136 SIGUSR1[soft,tls-error] received, client-instance restarting
+1797883178,,TCP connection established with [AF_INET]172.18.0.3:34131
+1797883178,,Socket flags: TCP_NODELAY=1 succeeded
+1797883178,,tcp4-server:172.18.0.3:34131 WARNING: Bad encapsulated packet length from peer (18245), which must be > 0 and <= 1768 -- please ensure that --tun-mtu or --link-mtu is equal on both peers -- this condition could also indicate a possible active attack on the TCP link -- [Attempting restart...]
+1797883178,,tcp4-server:172.18.0.3:34131 Connection reset, restarting [0]
+1797883178,,tcp4-server:172.18.0.3:34131 SIGUSR1[soft,connection-reset] received, client-instance restarting
+1797883178,,TCP connection established with [AF_INET]172.18.0.3:54138
+1797883178,,Socket flags: TCP_NODELAY=1 succeeded
+1797883178,,tcp4-server:172.18.0.3:54138 TLS: Initial packet from [AF_INET]172.18.0.3:54138, sid=6801d93e 6f25752f
+1797883178,,tcp4-server:172.18.0.3:54138 VERIFY OK: depth=1, CN=Easy-RSA CA
+1797883178,,tcp4-server:172.18.0.3:54138 VERIFY OK: depth=0, CN=loop
+1797883178,,tcp4-server:172.18.0.3:54138 TLS: Username/Password authentication succeeded for username 'loop' 
+1797883178,,tcp4-server:172.18.0.3:54138 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1797883178,,tcp4-server:172.18.0.3:54138 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1797883178,,tcp4-server:172.18.0.3:54138 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 384 bits ECsecp384r1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp384r1_sha384 ECDSA, key agreement: X25519MLKEM768
+1797883178,,tcp4-server:172.18.0.3:54138 [loop] Peer Connection Initiated with [AF_INET]172.18.0.3:54138
+1797883178,,loop/tcp4-server:172.18.0.3:54138 MULTI_sva: pool returned IPv4=10.9.0.3, IPv6=(Not enabled)
+1797883178,,loop/tcp4-server:172.18.0.3:54138 MULTI: Learn: 10.9.0.3 -> loop/tcp4-server:172.18.0.3:54138
+1797883178,,loop/tcp4-server:172.18.0.3:54138 MULTI: primary virtual IP for loop/tcp4-server:172.18.0.3:54138: 10.9.0.3
+1797883178,,loop/tcp4-server:172.18.0.3:54138 SENT CONTROL [loop]: 'PUSH_REPLY,route-gateway 10.9.0.1,topology subnet,ping 10,ping-restart 60,ifconfig 10.9.0.3 255.255.255.0,peer-id 1,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1797883179,,loop/tcp4-server:172.18.0.3:54138 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1797883179,,loop/tcp4-server:172.18.0.3:54138 Timers: ping 10, ping-restart 120
+1797883179,,loop/tcp4-server:172.18.0.3:54138 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1797883180,,read UDPv4 [ECONNREFUSED]: Connection refused (fd=5,code=111)
+1797883181,,loop/tcp4-server:172.18.0.3:54138 Connection reset, restarting [0]
+1797883181,,loop/tcp4-server:172.18.0.3:54138 SIGUSR1[soft,connection-reset] received, client-instance restarting
+1797883181,,TCP connection established with [AF_INET]172.18.0.3:53216
+1797883181,,Socket flags: TCP_NODELAY=1 succeeded
+1797883181,,tcp4-server:172.18.0.3:53216 TLS: Initial packet from [AF_INET]172.18.0.3:53216, sid=d21ac7c6 67515a88
+1797883181,,tcp4-server:172.18.0.3:53216 VERIFY OK: depth=1, CN=Easy-RSA CA
+1797883181,,tcp4-server:172.18.0.3:53216 VERIFY OK: depth=0, CN=loop
+1797883181,,tcp4-server:172.18.0.3:53216 TLS: Username/Password authentication succeeded for username 'loop' 
+1797883181,,tcp4-server:172.18.0.3:53216 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1797883181,,tcp4-server:172.18.0.3:53216 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1797883181,,tcp4-server:172.18.0.3:53216 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 384 bits ECsecp384r1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp384r1_sha384 ECDSA, key agreement: X25519MLKEM768
+1797883181,,tcp4-server:172.18.0.3:53216 [loop] Peer Connection Initiated with [AF_INET]172.18.0.3:53216
+1797883181,,loop/tcp4-server:172.18.0.3:53216 MULTI_sva: pool returned IPv4=10.9.0.3, IPv6=(Not enabled)
+1797883181,,loop/tcp4-server:172.18.0.3:53216 MULTI: Learn: 10.9.0.3 -> loop/tcp4-server:172.18.0.3:53216
+1797883181,,loop/tcp4-server:172.18.0.3:53216 MULTI: primary virtual IP for loop/tcp4-server:172.18.0.3:53216: 10.9.0.3
+1797883181,,loop/tcp4-server:172.18.0.3:53216 SENT CONTROL [loop]: 'PUSH_REPLY,route-gateway 10.9.0.1,topology subnet,ping 10,ping-restart 60,ifconfig 10.9.0.3 255.255.255.0,peer-id 1,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1797883183,,loop/tcp4-server:172.18.0.3:53216 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1797883183,,loop/tcp4-server:172.18.0.3:53216 Timers: ping 10, ping-restart 120
+1797883183,,loop/tcp4-server:172.18.0.3:53216 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1797883184,,loop/tcp4-server:172.18.0.3:53216 Connection reset, restarting [0]
+1797883184,,loop/tcp4-server:172.18.0.3:53216 SIGUSR1[soft,connection-reset] received, client-instance restarting
+1797883184,,TCP connection established with [AF_INET]172.18.0.3:53220
+1797883184,,Socket flags: TCP_NODELAY=1 succeeded
+1797883184,,tcp4-server:172.18.0.3:53220 TLS: Initial packet from [AF_INET]172.18.0.3:53220, sid=64243eb0 97a68bca
+1797883184,,tcp4-server:172.18.0.3:53220 VERIFY OK: depth=1, CN=Easy-RSA CA
+1797883184,,tcp4-server:172.18.0.3:53220 VERIFY OK: depth=0, CN=loop
+1797883184,,tcp4-server:172.18.0.3:53220 TLS: Username/Password authentication succeeded for username 'loop' 
+1797883184,,tcp4-server:172.18.0.3:53220 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1797883184,,tcp4-server:172.18.0.3:53220 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1797883184,,tcp4-server:172.18.0.3:53220 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 384 bits ECsecp384r1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp384r1_sha384 ECDSA, key agreement: X25519MLKEM768
+1797883184,,tcp4-server:172.18.0.3:53220 [loop] Peer Connection Initiated with [AF_INET]172.18.0.3:53220
+1797883184,,loop/tcp4-server:172.18.0.3:53220 MULTI_sva: pool returned IPv4=10.9.0.3, IPv6=(Not enabled)
+1797883184,,loop/tcp4-server:172.18.0.3:53220 MULTI: Learn: 10.9.0.3 -> loop/tcp4-server:172.18.0.3:53220
+1797883184,,loop/tcp4-server:172.18.0.3:53220 MULTI: primary virtual IP for loop/tcp4-server:172.18.0.3:53220: 10.9.0.3
+1797883184,,loop/tcp4-server:172.18.0.3:53220 SENT CONTROL [loop]: 'PUSH_REPLY,route-gateway 10.9.0.1,topology subnet,ping 10,ping-restart 60,ifconfig 10.9.0.3 255.255.255.0,peer-id 1,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1797883186,,loop/tcp4-server:172.18.0.3:53220 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1797883186,,loop/tcp4-server:172.18.0.3:53220 Timers: ping 10, ping-restart 120
+1797883186,,loop/tcp4-server:172.18.0.3:53220 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1797883187,,loop/tcp4-server:172.18.0.3:53220 Connection reset, restarting [0]
+1797883187,,loop/tcp4-server:172.18.0.3:53220 SIGUSR1[soft,connection-reset] received, client-instance restarting
+1797883188,,MANAGEMENT: Client connected from [AF_INET]172.18.0.3:40485
+1797883188,,MANAGEMENT: CMD 'log all'
+1797883188,,MANAGEMENT: CMD 'quit'
+1797883188,,MANAGEMENT: Client disconnected

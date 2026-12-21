@@ -20,6 +20,7 @@ server). Below, `…` stands for that prefix.
 | POST | `/api/v1/auth/password` | `{"current_password","new_password"}` → 204, logs out everywhere |
 | GET | `/api/v1/status` | web version, agent reachability, `agent.servers` (id, type, name, PKI and OpenVPN state) |
 | GET | `…/sessions` | live sessions (from the agent) |
+| GET | `…/attempts` | OpenVPN: refused connection attempts and reconnect loops: `?days=` (1 to 90, default 7) → `{"failed":[{"kind","name","ip","detail","count","first","last"}],"loops":[{"name","count","ips","first","last"}],"agent_old"}`. `kind`: `login`, `revoked`, `expired`, `cert`, `key`, `timeout`, `junk`; `loops` covers the last 24 hours; `agent_old`: the node's version does not report attempts |
 | GET | `…/stats` | traffic report (below) |
 | GET | `…/stats.csv` | same, as CSV: period, name, upload, download, estimated |
 | GET | `…/history/sessions` | recorded sessions, newest first (`limit`, default 100) |
@@ -66,7 +67,7 @@ given in full.
 | POST | `/api/v1/servers/{server}/backup` | `{"passphrase"}` → one server's backup (its files and traffic history) |
 | POST | `/api/v1/servers/restore` | form upload: `file`, `passphrase`, `host` (empty: this machine), `replace` (`1`) → 201 the restored server; 409 when its id or port is taken |
 | POST | `/api/v1/backup` | `{"passphrase"}` → a backup file (`.tdbackup` encrypted, or `.tar.gz` without a passphrase); see the guide |
-| GET, PUT | `/api/v1/email` | email settings: `{"enabled","host","port","security":"starttls\|tls\|none","username","password","from","insecure_skip_verify","admins":[…],"notify":{"backup_failed","node_down","cert_expiry","usage_limit"}}`; GET never returns the password (`password_set`) and adds `last` (the last email's outcome); PUT with an empty password keeps it, `clear_password` removes it |
+| GET, PUT | `/api/v1/email` | email settings: `{"enabled","host","port","security":"starttls\|tls\|none","username","password","from","insecure_skip_verify","admins":[…],"notify":{"backup_failed","node_down","cert_expiry","usage_limit","reconnects"}}`; GET never returns the password (`password_set`) and adds `last` (the last email's outcome); PUT with an empty password keeps it, `clear_password` removes it |
 | POST | `/api/v1/email/test` | `{"to"}` (optional, default: the admins) → a test email; 502 with the SMTP error |
 | GET | `/api/v1/servers/{server}/history/uptime` | `?from=YYYY-MM-DD&to=YYYY-MM-DD` (both days included; by hour up to 3 days, by day beyond, at most 4 years), `?range=24h\|7d` (by hour), `?range=30d` (by day) or `?month=YYYY-MM` (a calendar month by day) → `{"from","to","step","starts":[…],"clients":[{"name","online","last_seen","sessions","online_seconds","buckets":[seconds per step]}],"server":[seconds the server was up per step],"server_seconds","tracked"}` (`tracked`: when the server's record begins; before it, unknown) |
 | GET | `/api/v1/servers/{server}/history/events` | `?from&to` (dates), `name`, `quiet=1` (fold reconnects within the online / offline quiet time), `offset`, `limit` (≤ 1000) → `{"total","events":[{"time","name","up","from","lasted","merged"}]}`, newest first |
@@ -89,7 +90,7 @@ given in full.
 | GET | `/api/v1/servers/{server}/cost` | → `{"priced","currency","price_in","price_out","month":{"in","out"},"cost","projected"}` (this month; the Overview page) |
 | POST | `/api/v1/servers/{server}/limits/clients/{name}/reset` | usage counts from zero for the rest of the period → as GET, applied |
 | POST | `/api/v1/servers/{server}/tools/{tool}` | `ping`, `traceroute`, `route`, `dns`, `tcp` or `http`, run in the server's network: `{"target","count","ports","kind","server","url"}` (as the tool needs) → `{"tool","ok","summary","output","truncated","duration_ms"}`; 400 for a bad target, 409 while another tool runs on the node |
-| GET, PUT | `/api/v1/telegram` | Telegram settings: `{"enabled","token","chats":[…],"notify":{"backup_failed","node_down","cert_expiry","usage_limit"}}`; GET never returns the token (`token_set`) and adds `last`; PUT with an empty token keeps it, `clear_token` removes it |
+| GET, PUT | `/api/v1/telegram` | Telegram settings: `{"enabled","token","chats":[…],"notify":{"backup_failed","node_down","cert_expiry","usage_limit","reconnects"}}`; GET never returns the token (`token_set`) and adds `last`; PUT with an empty token keeps it, `clear_token` removes it |
 | POST | `/api/v1/telegram/test` | `{"chat"}` (optional, default: the chats) → a test message; 502 with Telegram's error |
 | GET, PUT | `/api/v1/presence` | where clients' online / offline messages go: `{"email","chat","grace_minutes"}` (one address, one chat; empty: none) |
 | GET | `/api/v1/servers/{server}/notify` | clients with online / offline messages on: `{"<client>": true}` |
@@ -163,6 +164,7 @@ under `/v1/servers/{server}/` (`…` below); an unknown server is 404.
 | PUT | `…/certs/{name}/notes` | `{"notes"}` | cert; sets the display name (`#TD_NOTE:` in the ccd file, empty removes it) |
 | POST | `…/crl` | – | 204; regenerates `crl.pem` |
 | GET | `…/sessions` | – | connected clients + server traffic counters |
+| GET | `…/connlog` | – | connection attempts in the log lines OpenVPN still remembers: `{"events":[{"time","kind","name","address","detail"}]}`; `kind` as in the web API's `…/attempts`, or `connect` |
 | DELETE | `…/sessions/{client_id}` | – | 204; disconnects one session |
 | DELETE | `…/certs/{name}/sessions` | – | `{"killed":n}`; disconnects all sessions of a name |
 

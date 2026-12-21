@@ -178,6 +178,11 @@ api -X POST "$API/v1/servers/openvpn/certs/alice/revoke" >/dev/null
 connect "$WORK/alice.ovpn" "$WORK/client2.log" && fail "revoked alice still connected"
 grep -q "CRL CHECK FAILED\|certificate revoked" "$WORK/server.log" || fail "server did not reject by CRL"
 log "alice rejected by CRL"
+refused() { api "$API/v1/servers/openvpn/connlog" | grep -q '"kind":"revoked","name":"alice"'; }
+wait_for 10 refused || fail "her refusal is not in OpenVPN's recent log: $(api "$API/v1/servers/openvpn/connlog")"
+attempted() { webapi "$WEB/api/v1/servers/openvpn/attempts" | grep -q '"kind":"revoked","name":"alice","ip":"127.0.0.1"'; }
+wait_for 25 attempted || fail "her refusal is not among the failed attempts: $(webapi "$WEB/api/v1/servers/openvpn/attempts")"
+log "her refused attempt is listed in the web UI's failed attempts"
 
 log "unrevoke alice and connect again"
 api -X POST "$API/v1/servers/openvpn/certs/alice/unrevoke" >/dev/null

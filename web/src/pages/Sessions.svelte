@@ -5,6 +5,7 @@
   import { toast, currentServer } from '../lib/state.svelte.js';
   import { loadClientNames, clientName, clientTitle } from '../lib/names.svelte.js';
   import Pager from '../lib/Pager.svelte';
+  import FailedAttempts from '../lib/FailedAttempts.svelte';
   import { paginate, savedSize } from '../lib/pager.js';
 
   const kickable = $derived(!['wireguard', 'amneziawg'].includes(currentServer()?.type));
@@ -92,6 +93,8 @@
     </p>
   {/if}
 </section>
+
+{#if kickable}<FailedAttempts />{/if}
 
 {#if recent.length}
   <section class="panel recent">

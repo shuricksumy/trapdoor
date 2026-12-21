@@ -8,6 +8,7 @@
   import TodayTrace from '../lib/TodayTrace.svelte';
   import { setClientNames, clientName, clientTitle } from '../lib/names.svelte.js';
   import { crlAttention } from '../lib/crl.js';
+  import { looping, loopHint, times } from '../lib/attempts.js';
 
   let status = $state(null);
 
@@ -18,6 +19,7 @@
   let today = $state(null);
   let cost = $state(null); // this month's traffic cost (prices on the Limits page)
   let certs = $state([]);
+  let loops = $state([]); // clients that connect again and again (last 24 hours)
   let now = $state(new Date());
 
   async function refresh() {
@@ -31,6 +33,7 @@
     if (st.status === 'fulfilled') status = st.value;
     if (hs.status === 'fulfilled') history = hs.value;
     if (rep.status === 'fulfilled') today = rep.value;
+    api('/attempts?days=1').then((a) => (loops = a.loops), () => {});
     api('/cost').then((c) => (cost = c), () => {});
     if (cs.status === 'fulfilled') {
       certs = cs.value;
@@ -155,7 +158,7 @@
       <h2>Needs attention</h2>
       <a class="small" href="/clients?show=expiring">Clients</a>
     </div>
-    {#if attention.length === 0 && caDays >= 90 && crls.length === 0}
+    {#if attention.length === 0 && caDays >= 90 && crls.length === 0 && loops.length === 0}
       <p class="empty">No certificates expire in the next {settings.expiryWarnDays} days.</p>
     {:else}
       <ul class="list">
@@ -175,6 +178,12 @@
             {:else}
               <span class="muted small right">Expires {relative(c.next_update)} ({date(c.next_update)}). Every client stops working then.</span>
             {/if}
+          </li>
+        {/each}
+        {#each loops as l (l.name)}
+          <li>
+            <span class="pill warn" title={clientTitle(l.name)}>{clientName(l.name)}</span>
+            <span class="muted small right" title={loopHint(l)}>{looping(l) ? 'Keeps reconnecting' : 'Kept reconnecting'}: {times(l.count)} in the last 24 hours. <a href="/sessions">Why?</a></span>
           </li>
         {/each}
         {#each attention as { c, st } (c.serial)}

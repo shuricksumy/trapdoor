@@ -184,7 +184,7 @@ input:focus-visible, select:focus-visible { outline-offset: 0; }
 .panel-body { padding: var(--space-4) var(--space-5) var(--space-5); }
 
 /* Tables */
-.table-wrap { overflow-x: auto; }
+.table-wrap { position: relative; /* keeps hidden labels inside from widening the page */ overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: 10px var(--space-3); text-align: left; vertical-align: middle; }
 th {
