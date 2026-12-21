@@ -128,7 +128,7 @@
   }
 
   // List editing helpers
-  let add = $state({ dns: '' });
+  let add = $state({ dns: '', split_dns: '' });
   function addTo(key, pattern, msg) {
     const v = add[key].trim();
     if (!v) return;
@@ -140,6 +140,8 @@
     add[key] = '';
   }
   const ipRe = /^[0-9a-fA-F:.]+$/;
+  const domainRe = /^[A-Za-z0-9]([A-Za-z0-9-]*\.)*[A-Za-z0-9-]+$/;
+  const domainMsg = 'Enter a domain like example.com, without * or a leading dot';
   // What is set now, for the folded header.
   const cfgSummary = $derived(
     cfg?.settings
@@ -240,6 +242,23 @@
         <button type="button" class="btn small" onclick={() => addTo('dns', ipRe, 'Enter an IP address')}>Add</button>
       </div>
       <label class="field narrow"><span>Search domain</span><input bind:value={form.domain} placeholder="home.lan" /></label>
+      {#if cfg.settings.dns_lines?.length}
+        <p class="hint">DNS options are set in server.conf by hand: <code>{cfg.settings.dns_lines.join(' · ')}</code>. Clients with OpenVPN 2.6 or newer use these lines instead of the DNS servers and search domain above. They are kept as they are; change them on the server.conf tab.</p>
+      {:else}
+        <div class="split">
+          <span class="label">Split DNS domains (optional)</span>
+          {#if form.split_dns?.length}
+            <div class="chips">
+              {#each form.split_dns as d (d)}<span class="chip mono">{d}<button type="button" aria-label="Remove {d}" onclick={() => (form.split_dns = form.split_dns.filter((x) => x !== d))}>×</button></span>{/each}
+            </div>
+          {/if}
+          <div class="add">
+            <input bind:value={add.split_dns} placeholder="example.com" aria-label="Add a split DNS domain" onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), addTo('split_dns', domainRe, domainMsg))} />
+            <button type="button" class="btn small" onclick={() => addTo('split_dns', domainRe, domainMsg)}>Add</button>
+          </div>
+          <p class="hint">Only these domains and their subdomains use the DNS servers above; everything else uses the device's own DNS. Needs OpenVPN 2.6 or newer on the device (on Windows with the DCO driver).</p>
+        </div>
+      {/if}
     </section>
 
     <section>
@@ -389,6 +408,8 @@
   .settings section { display: grid; gap: var(--space-3); padding: var(--space-5); border-bottom: 1px solid var(--line); }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-3); }
   .narrow { max-width: 280px; }
+  .split { display: grid; gap: var(--space-2); }
+  .split .label { font-size: var(--step--1); font-weight: 500; color: var(--ink-2); }
   .check { display: flex; gap: var(--space-2); align-items: center; }
   .check input { height: auto; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }

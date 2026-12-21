@@ -582,12 +582,17 @@ type RenewResult struct {
 
 // ServerSettings are the form-level server.conf options.
 type ServerSettings struct {
-	Port           int      `json:"port"`
-	Proto          string   `json:"proto"` // udp, tcp, udp6, tcp6 or udp+tcp (OpenVPN 2.7)
-	Subnet         string   `json:"subnet"`
-	Topology       string   `json:"topology"`
-	DNS            []string `json:"dns"`
-	Domain         string   `json:"domain"`
+	Port     int      `json:"port"`
+	Proto    string   `json:"proto"` // udp, tcp, udp6, tcp6 or udp+tcp (OpenVPN 2.7)
+	Subnet   string   `json:"subnet"`
+	Topology string   `json:"topology"`
+	DNS      []string `json:"dns"`
+	Domain   string   `json:"domain"`
+	// SplitDNS: domains clients resolve only through the DNS servers above
+	// (OpenVPN 2.6+ clients). DNSLines: pushed "dns" lines set by hand; the
+	// form then leaves them alone.
+	SplitDNS       []string `json:"split_dns"`
+	DNSLines       []string `json:"dns_lines"`
 	FullTunnel     bool     `json:"full_tunnel"`
 	ClientToClient bool     `json:"client_to_client"`
 	DuplicateCN    bool     `json:"duplicate_cn"`

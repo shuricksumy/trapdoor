@@ -16,12 +16,18 @@ import (
 // Settings are the options the UI edits as a form. Everything else in
 // server.conf is kept as it is (and can be edited as raw text).
 type Settings struct {
-	Port           int      `json:"port"`
-	Proto          string   `json:"proto"`    // udp, tcp, udp6, tcp6 (tcp = tcp-server), udp+tcp
-	Subnet         string   `json:"subnet"`   // "server" line as CIDR, e.g. 10.8.0.0/24
-	Topology       string   `json:"topology"` // subnet, net30, p2p
-	DNS            []string `json:"dns"`      // push "dhcp-option DNS …"
-	Domain         string   `json:"domain"`   // push "dhcp-option DOMAIN …"
+	Port     int      `json:"port"`
+	Proto    string   `json:"proto"`    // udp, tcp, udp6, tcp6 (tcp = tcp-server), udp+tcp
+	Subnet   string   `json:"subnet"`   // "server" line as CIDR, e.g. 10.8.0.0/24
+	Topology string   `json:"topology"` // subnet, net30, p2p
+	DNS      []string `json:"dns"`      // push "dhcp-option DNS …"
+	Domain   string   `json:"domain"`   // push "dhcp-option DOMAIN …"
+	// SplitDNS: domains clients resolve only through the DNS servers above
+	// (push "dns …", OpenVPN 2.6+ clients); empty = off.
+	SplitDNS []string `json:"split_dns"`
+	// DNSLines are pushed "dns" lines that say something else than trapdoor
+	// writes: read-only here, and the form then leaves them alone.
+	DNSLines       []string `json:"dns_lines"`
 	FullTunnel     bool     `json:"full_tunnel"`
 	ClientToClient bool     `json:"client_to_client"`
 	DuplicateCN    bool     `json:"duplicate_cn"`
@@ -133,7 +139,8 @@ func Parse(raw string) Settings { return ParseDefault(raw, "net30") }
 // ParseDefault is Parse with the default topology of the OpenVPN that runs
 // the file: net30 before 2.7, subnet from 2.7 on.
 func ParseDefault(raw, defTopology string) Settings {
-	s := Settings{Topology: defTopology, DNS: []string{}, Routes: []string{}, PushRoutes: []string{}, Sockets: []string{}}
+	s := Settings{Topology: defTopology, DNS: []string{}, Routes: []string{}, PushRoutes: []string{}, Sockets: []string{},
+		SplitDNS: []string{}, DNSLines: []string{}}
 	lines := parseLines(raw)
 	for _, l := range lines {
 		switch {
@@ -180,6 +187,11 @@ func ParseDefault(raw, defTopology string) Settings {
 	} else if custom != nil {
 		s.Sockets = custom
 	}
+	if domains, custom := splitDNS(lines, s.DNS, s.Domain); domains != nil {
+		s.SplitDNS = domains
+	} else if custom != nil {
+		s.DNSLines = custom
+	}
 	return s
 }
 
@@ -213,6 +225,9 @@ func Validate(s Settings) error {
 	}
 	if s.Domain != "" && !domainRe.MatchString(s.Domain) {
 		return bad("domain %q is not valid", s.Domain)
+	}
+	if msg := validSplitDNS(s.DNS, s.SplitDNS); msg != "" {
+		return bad("%s", msg)
 	}
 	if s.MaxClients < 0 || s.MaxClients > 65535 {
 		return bad("max clients must be 0 (no limit) to 65535")
@@ -293,9 +308,19 @@ func Apply(raw string, s Settings) string {
 		{func(l line) bool { return l.push("redirect-gateway") }, one(s.FullTunnel, `push "redirect-gateway def1 bypass-dhcp"`)},
 		{func(l line) bool { return l.push("dhcp-option", "DNS") }, dns},
 		{func(l line) bool { return l.push("dhcp-option", "DOMAIN") }, one(s.Domain != "", fmt.Sprintf(`push "dhcp-option DOMAIN %s"`, s.Domain))},
-		{func(l line) bool { return l.name == "route" }, routes},
-		{func(l line) bool { return l.push("route") }, push},
 	}...)
+	// "dns" lines written by hand stay as they are.
+	cur := ParseDefault(raw, s.Topology)
+	if len(cur.DNSLines) == 0 {
+		address, domains, search := splitDNSLines(s)
+		rules = append(rules,
+			rule{func(l line) bool { return l.push("dns", "server", "0", "address") }, address},
+			rule{func(l line) bool { return l.push("dns", "server", "0", "resolve-domains") }, domains},
+			rule{func(l line) bool { return l.push("dns", "search-domains") }, search})
+	}
+	rules = append(rules,
+		rule{func(l line) bool { return l.name == "route" }, routes},
+		rule{func(l line) bool { return l.push("route") }, push})
 
 	out := make([]string, 0, len(lines)+8)
 	placed := make([]bool, len(rules))
