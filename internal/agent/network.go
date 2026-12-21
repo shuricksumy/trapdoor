@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 
 	"github.com/shuricksumy/trapdoor/internal/api"
 	"github.com/shuricksumy/trapdoor/internal/ccdnet"
@@ -30,7 +32,30 @@ func (s *Server) serverConf() (ccdnet.Server, error) {
 	if err != nil {
 		return ccdnet.Server{}, err
 	}
-	return ccdnet.ParseServerDefault(string(data), s.defaultTopology()), nil
+	srv := ccdnet.ParseServerDefault(string(data), s.defaultTopology())
+	srv.DCO = s.dco()
+	return srv, nil
+}
+
+// dco reports whether the running OpenVPN uses data channel offload, asked
+// over management at most every 30 seconds. With DCO, OpenVPN adds a kernel
+// route for each client's iroute, so server.conf needs no "route" lines.
+func (s *Server) dco() bool {
+	s.dcoMu.Lock()
+	defer s.dcoMu.Unlock()
+	if time.Since(s.dcoAt) < 30*time.Second {
+		return s.dcoOn
+	}
+	s.dcoOn = false
+	if !s.stopped() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if st, err := s.mgmt.Status(ctx); err == nil {
+			s.dcoOn = st.DCO
+		}
+	}
+	s.dcoAt = time.Now()
+	return s.dcoOn
 }
 
 // staticIPs returns the static address of every client with one.
@@ -79,6 +104,7 @@ func (s *Server) handleServerNetwork(w http.ResponseWriter, _ *http.Request) {
 		ClientConfigDir:  srv.ClientConfigDir,
 		PushesFullTunnel: srv.PushesFullTunnel,
 		Routes:           prefixes(srv.Routes),
+		DCO:              srv.DCO,
 		StaticIPs:        map[string]string{},
 	}
 	if srv.Subnet.IsValid() {

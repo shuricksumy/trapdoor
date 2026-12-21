@@ -95,3 +95,53 @@ func TestClientNetwork(t *testing.T) {
 		t.Errorf("after clear:\n%s", data)
 	}
 }
+
+// With DCO, OpenVPN adds the kernel route for each iroute itself, so a LAN
+// behind a client needs no "route" line and gets no warning.
+func TestClientNetworkDCO(t *testing.T) {
+	dir := t.TempDir()
+	p, err := pki.Init(filepath.Join(dir, "pki"), pki.InitOptions{}, pki.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf := "server 10.8.0.0 255.255.255.0\ntopology subnet\nclient-config-dir ccd\n"
+	if err := os.WriteFile(filepath.Join(dir, "server.conf"), []byte(conf), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := New(config.Agent{Token: "secret", OpenVPNDir: dir, CCDDir: filepath.Join(dir, "ccd")}, slog.New(slog.NewTextHandler(io.Discard, nil)), p)
+	fm := &fakeMgmt{dco: true}
+	s.mgmt = fm
+	srv := httptest.NewServer(serve(s))
+	t.Cleanup(srv.Close)
+	c := NewClient(srv.URL, "secret", 10*time.Second).Server(DefaultServerID)
+	ctx := context.Background()
+	if _, err := c.IssueCert(ctx, api.IssueCertRequest{Name: "router"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.SetClientNetwork(ctx, "router", api.ClientNetwork{LAN: []string{"192.168.60.0/24"}})
+	if err != nil || len(got.Warnings) != 0 {
+		t.Fatalf("set = %+v, %v (want no route warning with DCO)", got, err)
+	}
+	sn, err := c.ServerNetwork(ctx)
+	if err != nil || !sn.DCO {
+		t.Errorf("server network = %+v, %v (want dco)", sn, err)
+	}
+
+	// without DCO (asked again after the cache expires) the warning is back
+	fm.dco = false
+	s.dcoMu.Lock()
+	s.dcoAt = time.Time{}
+	s.dcoMu.Unlock()
+	got, err = c.SetClientNetwork(ctx, "router", api.ClientNetwork{LAN: []string{"192.168.60.0/24"}})
+	if err != nil || len(got.Warnings) != 1 || !strings.Contains(got.Warnings[0], "route 192.168.60.0 255.255.255.0") {
+		t.Errorf("set = %+v, %v (want the route warning)", got, err)
+	}
+	// management down: no DCO assumed
+	fm.dco, fm.down = true, true
+	s.dcoMu.Lock()
+	s.dcoAt = time.Time{}
+	s.dcoMu.Unlock()
+	if s.dco() {
+		t.Error("dco while management is down")
+	}
+}

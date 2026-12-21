@@ -87,8 +87,11 @@ func TestStatus(t *testing.T) {
 	if !strings.HasPrefix(st.Title, "OpenVPN 2.6.19") || st.Time.Unix() != 1795016741 {
 		t.Errorf("title/time: %q %v", st.Title, st.Time)
 	}
-	if len(st.Sessions) != 1 {
-		t.Fatalf("sessions = %+v", st.Sessions)
+	if len(st.Sessions) != 1 || st.DCO {
+		t.Fatalf("sessions = %+v, dco = %v", st.Sessions, st.DCO)
+	}
+	if on, _ := parseStatus([]string{"GLOBAL_STATS\tdco_enabled\t1\r"}); !on.DCO {
+		t.Error("dco_enabled 1 not parsed")
 	}
 	want := Session{
 		ClientID: 1, PeerID: 1, Name: "alice", RealAddress: "127.0.0.1:37299",

@@ -32,7 +32,7 @@ server). Below, `…` stands for that prefix.
 | GET | `…/certs/{name}/ovpn` | download the `.ovpn` profile |
 | PUT | `…/certs/{name}/notes` | display name: `{"notes"}` (empty removes it) |
 | DELETE | `…/certs/{name}/sessions`, `…/sessions/{client_id}` | disconnect |
-| GET | `…/network` | VPN subnet, topology, server routes, static addresses in use |
+| GET | `…/network` | VPN subnet, topology, server routes, `dco` (OpenVPN runs with data channel offload and routes each client's LAN itself), static addresses in use |
 | GET, PUT | `…/certs/{name}/network` | `{"static_ip","full_tunnel","routes":[cidr],"lan":[cidr]}`: the client's own settings; response adds `warnings` and `named` (`[{"name","as":"route"\|"lan"}]`, the named networks it is part of) |
 | GET | `…/network/clients` | every client's network: `[{"name", …client network}]` (own routes, `named`, `warnings`) |
 | GET | `…/named-networks` | `{"networks":[{"name","description","networks":[cidr],"via","clients":[name]}],"warnings"}` |

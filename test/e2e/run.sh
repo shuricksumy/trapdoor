@@ -282,6 +282,22 @@ curl -fsS -b "$JAR" -H "Origin: $WEB" -X DELETE "$WEB/api/v1/servers/openvpn/nam
 ! grep -q "192.168.124.0" "$WORK/ccd/alice" || fail "named route left in ccd/alice"
 log "alice got the named network's route next to her own; removing it takes it off"
 
+log "DCO: the agent reports what OpenVPN uses (with DCO a LAN behind a client needs no route line)"
+srv_dco=false
+grep -q "ovpn-dco device" "$WORK/server.log" && srv_dco=true
+curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/network" >"$WORK/srv-net.json" || fail "server network"
+grep -q "\"dco\":$srv_dco" "$WORK/srv-net.json" || fail "dco is not $srv_dco: $(cat "$WORK/srv-net.json")"
+curl -fsS -b "$JAR" -H "Origin: $WEB" -H "Content-Type: application/json" -X PUT \
+	-d '{"routes":[],"lan":["192.168.77.0/24"]}' "$WEB/api/v1/servers/openvpn/certs/carol/network" >"$WORK/carol-net.json" || fail "set carol's LAN"
+if [[ $srv_dco == true ]]; then
+	! grep -qF 'needs \"route' "$WORK/carol-net.json" || fail "route asked for with DCO: $(cat "$WORK/carol-net.json")"
+else
+	grep -qF 'needs \"route 192.168.77.0 255.255.255.0' "$WORK/carol-net.json" || fail "no route warning without DCO: $(cat "$WORK/carol-net.json")"
+fi
+curl -fsS -b "$JAR" -H "Origin: $WEB" -H "Content-Type: application/json" -X PUT \
+	-d '{"routes":[],"lan":[]}' "$WEB/api/v1/servers/openvpn/certs/carol/network" >/dev/null || fail "clear carol's LAN"
+log "dco is $srv_dco, as OpenVPN logged it, and the route warning follows it"
+
 log "access rules: alice in her own network namespace, filtered by real iptables (direct mode)"
 ip netns add twc
 ip link add twh type veth peer name twn

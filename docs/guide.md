@@ -308,7 +308,10 @@ Per client, in the UI (Clients → More → Network) or `PUT /api/v1/servers/ope
 
 Addresses are checked against `server` / `topology` in `server.conf` and against the other
 clients' static addresses. A LAN behind a client also needs `route <net> <mask>` in
-`server.conf`: the Network page offers to add it. `server.conf` needs
+`server.conf`: the Network page offers to add it. Not with DCO (data channel offload, the
+`ovpn-dco` kernel module, on by default since OpenVPN 2.6 where the module is loaded): OpenVPN
+then adds a kernel route for each client's `iroute` itself, and trapdoor sees that in
+OpenVPN's status (`dco_enabled`) and does not ask for one. `server.conf` needs
 `client-config-dir ccd`. Changes apply when the client reconnects (the UI offers to reconnect
 it). The 2FA lines and any other lines in the file are kept; openvpn-ui's files are read as they are.
 
@@ -342,7 +345,7 @@ Everything about routing is on one page (menu → Network), the same for every s
   with who reaches it ("every client", names, or "nobody yet"), and the internet (which
   clients send all traffic through the VPN). A LAN behind a client without a server `route`
   is orange with *needs route* (not with `client-to-client`: OpenVPN then carries client
-  traffic to it without one). Click a client or a network to edit it. On phones the
+  traffic to it without one; not with DCO, where OpenVPN adds the route itself). Click a client or a network to edit it. On phones the
   networks are a list.
 - **Needs attention**, each with a button: a LAN behind a client without a server route
   (*Add the route* writes `route <net> <mask>` into `server.conf`, checked and backed up like

@@ -16,10 +16,17 @@ type Server struct {
 	ClientConfigDir  bool
 	PushesFullTunnel bool // push "redirect-gateway ..." for everyone
 	ClientToClient   bool // OpenVPN routes client-to-client traffic itself
+	// DCO is set by the caller when OpenVPN runs with data channel offload:
+	// it then adds a kernel route for every iroute, no "route" line needed.
+	DCO bool
 }
 
 // ServerIP is the server's own VPN address (first host).
 func (s Server) ServerIP() netip.Addr { return s.Subnet.Addr().Next() }
+
+// NeedsRoute reports whether p, a network behind a client, still needs a
+// "route" line: not with DCO, where OpenVPN adds the kernel route itself.
+func (s Server) NeedsRoute(p netip.Prefix) bool { return !s.DCO && !s.HasRoute(p) }
 
 // HasRoute reports whether a "route" line covers p.
 func (s Server) HasRoute(p netip.Prefix) bool {

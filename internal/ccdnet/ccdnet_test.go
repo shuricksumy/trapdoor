@@ -129,6 +129,12 @@ func TestValidate(t *testing.T) {
 	if w, _ := Validate("alice", Net{LAN: []netip.Prefix{mustPrefix("192.168.50.0/24")}}, srv, used); len(w) != 0 {
 		t.Errorf("covered LAN warned: %v", w)
 	}
+	// with DCO OpenVPN adds the kernel route for each iroute itself
+	dco := srv
+	dco.DCO = true
+	if w, _ := Validate("alice", Net{LAN: []netip.Prefix{mustPrefix("192.168.60.0/24")}}, dco, used); len(w) != 0 {
+		t.Errorf("DCO: route warning = %v", w)
+	}
 }
 
 func TestParsePrefix(t *testing.T) {

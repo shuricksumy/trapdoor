@@ -3,7 +3,7 @@
 // them, and what is only half set up.
 //
 // input: {
-//   srv:     GET /network (subnet, server_ip, pushes_full_tunnel, routes, client_lans)
+//   srv:     GET /network (subnet, server_ip, pushes_full_tunnel, routes, dco, client_lans)
 //   clients: GET /network/clients ([{ name, static_ip, full_tunnel, routes, lan, named }])
 //   nets:    named networks ([{ name, description, networks, via, clients }])
 //   pushed:  routes server.conf pushes to every client
@@ -77,8 +77,9 @@ export function buildMap({ srv, clients = [], nets = [], pushed = [], online = n
 
   for (const n of networks) {
     n.reachedBy = reachedBy(n.cidrs, n.via);
-    // a LAN behind a client needs a server.conf "route" so the server sends it into the VPN
-    const missing = n.via ? n.cidrs.filter((x) => !anyCovers(routes, x)) : [];
+    // a LAN behind a client needs a server.conf "route" so the server sends it into the VPN,
+    // except with DCO: OpenVPN then adds the kernel route for each iroute itself
+    const missing = n.via && !srv?.dco ? n.cidrs.filter((x) => !anyCovers(routes, x)) : [];
     n.missingRoute = c2c ? [] : missing;
     // with client-to-client: clients reach it, the server itself does not
     n.serverOnly = c2c ? missing : [];
