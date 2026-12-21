@@ -439,7 +439,8 @@ func (c *checker) openvpnGateway(sn api.ServerNetwork, set api.ServerSettings) (
 		if !in(t, lans) {
 			continue
 		}
-		if !in(t, sn.Routes) {
+		// with DCO OpenVPN adds the kernel route for each iroute itself
+		if !sn.DCO && !in(t, sn.Routes) {
 			c.add("On the server", stepBad, "It is behind client "+n+", but the server has no route to that network, so it never sends it there.", CheckFix{"Network page", "/network"})
 			return n, true
 		}
@@ -448,7 +449,11 @@ func (c *checker) openvpnGateway(sn api.ServerNetwork, set api.ServerSettings) (
 			c.add("On the server", stepBad, "It is behind client "+n+", which is not connected now, so nothing gets there.", clientsPage(n))
 			return n, true
 		}
-		c.add("On the server", stepOK, "It is behind client "+n+", which is connected (VPN address "+addr+"). That device must also forward the traffic and send the answers back through the VPN.")
+		how := ""
+		if sn.DCO && !in(t, sn.Routes) {
+			how = " OpenVPN (DCO) routes that network to it."
+		}
+		c.add("On the server", stepOK, "It is behind client "+n+", which is connected (VPN address "+addr+")."+how+" That device must also forward the traffic and send the answers back through the VPN.")
 		return n, false
 	}
 	c.add("On the server", stepInfo, "It is reached through the server's own network: a network the server is in, or the internet.")

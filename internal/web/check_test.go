@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -146,6 +147,16 @@ func TestCheckClient(t *testing.T) {
 		t.Errorf("last tool: %s", got)
 	}
 	ag.ping = true
+
+	// with DCO OpenVPN adds the route for an iroute itself: no route line needed
+	routes := ag.sn.Routes
+	ag.sn.Routes, ag.sn.DCO = nil, true
+	dc := check("phone", "?target=192.168.111.1")
+	expect(dc, stepOK, "Nothing wrong")
+	if !slices.ContainsFunc(dc.Steps, func(s CheckStep) bool { return strings.Contains(s.Text, "OpenVPN (DCO) routes") }) {
+		t.Errorf("DCO steps: %+v", dc.Steps)
+	}
+	ag.sn.Routes, ag.sn.DCO = routes, false
 
 	// the gateway is offline, the server lacks its route, the client lacks one
 	ag.sessions = ag.sessions[:1]

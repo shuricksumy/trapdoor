@@ -282,6 +282,16 @@ curl -fsS -b "$JAR" -H "Origin: $WEB" -X DELETE "$WEB/api/v1/servers/openvpn/nam
 ! grep -q "192.168.124.0" "$WORK/ccd/alice" || fail "named route left in ccd/alice"
 log "alice got the named network's route next to her own; removing it takes it off"
 
+log "DCO: the agent reports what OpenVPN's status says (with DCO a LAN behind a client needs no route line)"
+exec 3<>/dev/tcp/127.0.0.1/12080
+printf 'status 3\r\nquit\r\n' >&3
+mgmt_dco=false
+timeout 5 cat <&3 | grep -q $'^GLOBAL_STATS\tdco_enabled\t1' && mgmt_dco=true
+exec 3<&-
+curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/network" >"$WORK/srv-net.json" || fail "server network"
+grep -q "\"dco\":$mgmt_dco" "$WORK/srv-net.json" || fail "dco is not $mgmt_dco: $(cat "$WORK/srv-net.json")"
+log "dco is $mgmt_dco, as in OpenVPN's status"
+
 log "access rules: alice in her own network namespace, filtered by real iptables (direct mode)"
 ip netns add twc
 ip link add twh type veth peer name twn

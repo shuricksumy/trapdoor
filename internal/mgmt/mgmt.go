@@ -56,6 +56,9 @@ type Status struct {
 	Title    string    `json:"title"`
 	Time     time.Time `json:"time"`
 	Sessions []Session `json:"sessions"`
+	// DCO is "GLOBAL_STATS dco_enabled 1": the kernel module (ovpn-dco)
+	// carries the traffic and OpenVPN adds a kernel route for each iroute.
+	DCO bool `json:"dco"`
 }
 
 // LoadStats is the result of "load-stats".
@@ -277,6 +280,10 @@ func parseStatus(lines []string) (Status, error) {
 		case "TIME":
 			if len(f) > 2 {
 				st.Time = unix(f[2])
+			}
+		case "GLOBAL_STATS":
+			if len(f) > 2 && f[1] == "dco_enabled" {
+				st.DCO = strings.TrimSpace(f[2]) == "1"
 			}
 		case "HEADER":
 			if len(f) > 1 && f[1] == "CLIENT_LIST" {

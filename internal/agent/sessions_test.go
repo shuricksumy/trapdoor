@@ -23,6 +23,7 @@ type fakeMgmt struct {
 	down   bool
 	killed []string
 	sigs   []string
+	dco    bool
 }
 
 func (f *fakeMgmt) err() error {
@@ -33,7 +34,7 @@ func (f *fakeMgmt) err() error {
 }
 
 func (f *fakeMgmt) Status(context.Context) (mgmt.Status, error) {
-	return mgmt.Status{Sessions: []mgmt.Session{{ClientID: 3, Name: "alice", BytesSent: 10}}}, f.err()
+	return mgmt.Status{Sessions: []mgmt.Session{{ClientID: 3, Name: "alice", BytesSent: 10}}, DCO: f.dco}, f.err()
 }
 func (f *fakeMgmt) LoadStats(context.Context) (mgmt.LoadStats, error) {
 	return mgmt.LoadStats{Clients: 1, BytesIn: 5, BytesOut: 10}, f.err()

@@ -63,6 +63,10 @@ type Server struct {
 	shapeOnce sync.Once
 	shape     *shaper // use shaper()
 
+	dcoMu sync.Mutex // see dco()
+	dcoAt time.Time
+	dcoOn bool
+
 	restartMu   sync.Mutex
 	restartWait time.Duration // tests shorten it
 }

@@ -100,6 +100,15 @@ test('normalize and overlaps', () => {
   assert.ok(!overlaps('10.8.0.0/24', '10.9.0.0/24'));
 });
 
+test('DCO: OpenVPN routes a LAN behind a client itself, no route line needed', () => {
+  const m = buildMap({ srv: { ...srv, routes: [], dco: true }, clients });
+  const office = byKey(m)['lan:192.168.50.0/24'];
+  assert.equal(office.ok, true);
+  assert.deepEqual(office.missingRoute, []);
+  assert.deepEqual(office.serverOnly, []);
+  assert.ok(!m.problems.some((p) => p.kind === 'route'));
+});
+
 test('client-to-client: a LAN without a server route is fine for clients, noted for the server', () => {
   const m = buildMap({ srv, clients, c2c: true });
   const office = byKey(m)['lan:192.168.50.0/24'];

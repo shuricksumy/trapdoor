@@ -591,6 +591,7 @@ type ServerNetwork struct {
 	ClientConfigDir  bool                `json:"client_config_dir"`
 	PushesFullTunnel bool                `json:"pushes_full_tunnel"`
 	Routes           []string            `json:"routes"`      // server-side "route" lines
+	DCO              bool                `json:"dco"`         // OpenVPN adds a route for each iroute itself
 	StaticIPs        map[string]string   `json:"static_ips"`  // client → static address
 	ClientLANs       map[string][]string `json:"client_lans"` // client → networks behind it (iroute)
 }

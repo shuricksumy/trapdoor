@@ -212,7 +212,7 @@ func Validate(name string, n Net, srv Server, used map[string]netip.Addr) (warni
 		if srv.Subnet.IsValid() && p.Overlaps(srv.Subnet) {
 			return nil, bad("%s overlaps the VPN subnet %s", p, srv.Subnet)
 		}
-		if !srv.HasRoute(p) {
+		if srv.NeedsRoute(p) {
 			warnings = append(warnings, fmt.Sprintf("server.conf needs \"route %s %s\" so the server sends traffic for %s to the VPN", p.Addr(), maskString(p.Bits()), p))
 		}
 	}
