@@ -8,6 +8,7 @@
   import { placeMenu } from '../lib/menu.js';
   import SendProfile from '../lib/SendProfile.svelte';
   import Pager from '../lib/Pager.svelte';
+  import CheckClient from '../lib/CheckClient.svelte';
   import { paginate, savedSize } from '../lib/pager.js';
   import { setClientNames } from '../lib/names.svelte.js';
 
@@ -246,6 +247,7 @@
       toast(e.message, 'bad');
     }
   }
+  let checking = $state({ open: false, name: '' });
 </script>
 
 <header class="head">
@@ -301,6 +303,7 @@
                 <details class="menu" ontoggle={placeMenu}>
                   <summary class="btn small ghost" aria-label="More actions for {p.name}">More</summary>
                   <div class="menu-list">
+                    <button onclick={(e) => { e.currentTarget.closest('details').open = false; checking = { open: true, name: p.name, label: p.notes || p.name }; }}>Check this client</button>
                     {#if !p.disabled}
                       <a class="menu-item" href={apiURL(`/peers/${encodeURIComponent(p.name)}/conf`)} download="{p.name}.conf">Download config</a>
                       {#if !p.own_key}<button onclick={(e) => { e.currentTarget.closest('details').open = false; emailConfig(p.name); }}>Email the config</button>{/if}
@@ -319,6 +322,8 @@
     <Pager bind:page bind:size info={shown} label="Pages of clients" />
   {/if}
 </section>
+
+<CheckClient bind:open={checking.open} name={checking.name} label={checking.label} />
 
 <Dialog bind:open={formOpen} title={mode === 'edit' ? `Edit ${editing}` : 'Add clients'}>
   <form id="peerform" class="form" onsubmit={submit}>

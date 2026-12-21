@@ -12,6 +12,7 @@ for the HTTP API, [api.md](api.md).
 - [Client network settings](#client-network-settings)
 - [Access rules](#access-rules)
 - [Traffic history](#traffic-history)
+- [Check this client](#check-this-client)
 - [Failed attempts](#failed-attempts)
 - [WireGuard servers](#wireguard-servers)
 - [AmneziaWG servers](#amneziawg-servers)
@@ -803,6 +804,28 @@ with `-100`); a channel: `@name`, with the bot as an admin there. Each kind of n
 can be turned on or off separately from email. *Save and send a test* checks it. The token is
 kept in the web database, never shown again, and never written to the log (errors leave it
 out). The web process needs to reach `api.telegram.org`.
+
+## Check this client
+
+Clients → *More* → **Check this client** (every server type) answers "why can't this device
+connect?" or "why can't it reach that address?" in one sentence, followed by every step checked:
+
+- **Client**: the certificate is valid, revoked or expiring, and how it logs in (WireGuard: on,
+  off or past its end date).
+- **Server**: running, OpenVPN answering, and no expired CA or revocation list (either one
+  rejects every client).
+- **Connection**: online since when and from where; if not, its last refused attempt and why
+  (from the [failed attempts](#failed-attempts)), when it was last online, or that no attempt
+  reached the server at all. A client that [keeps reconnecting](#failed-attempts) is flagged.
+- With **an address it should reach** (and optionally a TCP port):
+  - **On the device**: whether the client sends it through the VPN (VPN network, full tunnel,
+    its own routes, a named network, routes for every client; WireGuard: its allowed IPs);
+  - **On the server**: the VPN server, another client's VPN address, a network behind a client
+    (which must be connected, and the server needs its `route`), or the server's own network;
+  - **Access rules**: which rule allows or blocks it, first match wins, as on the node;
+  - **Answer**: the server pings it, or opens the port. Some devices do not answer ping.
+- Each problem links to the page that fixes it. What happens on the device itself (its own
+  network, firewall or settings) cannot be seen from the server.
 
 ## Failed attempts
 

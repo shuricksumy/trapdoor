@@ -158,6 +158,17 @@ PIDS+=($LIVE)
 wait_for 15 online alice || fail "alice not in /v1/sessions"
 ping -c 3 -i 0.3 -W 1 10.99.0.1 >/dev/null 2>&1 || true # some traffic through the tunnel
 sleep 6 # let the web process record at least one poll
+webapi "$WEB/api/v1/servers/openvpn/check/alice?target=10.99.0.1" >"$WORK/check.json" || fail "check alice"
+python3 - "$WORK/check.json" <<'PY' || fail "check alice: $(cat "$WORK/check.json")"
+import json, sys
+c = json.load(open(sys.argv[1]))
+steps = {s["title"]: s for s in c["steps"]}
+assert steps["Connection"]["status"] == "ok" and "Online: connected" in steps["Connection"]["text"], steps
+assert "VPN server's own address" in steps["On the server"]["text"], steps
+assert steps["Answer"]["status"] == "ok", steps
+PY
+webapi "$WEB/api/v1/servers/openvpn/check/nobody" | grep -q '"status":"bad"' || fail "check of an unknown client"
+log "Check this client: alice is online and reaches the server's VPN address"
 api "$API/v1/info" | grep -q '"openvpn_version":"OpenVPN 2' || fail "no openvpn_version in /v1/info"
 api -X DELETE "$API/v1/servers/openvpn/certs/alice/sessions" | grep -q '"killed":1' || fail "kick did not kill 1 session"
 wait_for 5 offline alice || fail "alice still online after kick"

@@ -127,7 +127,7 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
 - [x] Split DNS: domains that clients resolve only through the VPN's DNS (`--dns resolve-domains`, #157)
 - [x] Failed connection attempts (OpenVPN) with the reason, and a warning for clients that keep
       reconnecting
-- [ ] *Check this client*: did it try to connect, was it accepted, which routes and access rules
+- [x] *Check this client*: did it try to connect, was it accepted, which routes and access rules
       apply, does the target answer, with a plain answer at the end
 - [ ] easyrsa `vars` in the native PKI: certificate name fields (`EASYRSA_DN` org mode:
       country, province, city, org, email, OU), key type and size, digest, CA / certificate /

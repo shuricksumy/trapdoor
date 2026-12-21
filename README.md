@@ -101,6 +101,8 @@ same two-factor logins.
   client)
 - **Two-factor login** per client with an authenticator app (QR code) and/or a static password
 - **Connected now**: live sessions with traffic, disconnect a device
+- **Check this client**: why a device cannot connect, or cannot reach an address, step by step
+  with a link to the fix ([how](docs/guide.md#check-this-client))
 - **Failed attempts**: who was turned away and why (wrong password, revoked or expired
   certificate, old profile), and clients that keep reconnecting
   ([how](docs/guide.md#failed-attempts))
