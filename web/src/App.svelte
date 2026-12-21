@@ -6,6 +6,7 @@
   // Pages that do not belong to the selected server.
   const serverFree = ['/servers', '/servers/new', '/nodes', '/hosts', '/account', '/admins', '/backups', '/notifications', '/audit'];
   import ThemeSwitch from './lib/ThemeSwitch.svelte';
+  import TabBar from './lib/TabBar.svelte';
   import Login from './pages/Login.svelte';
   import Dashboard from './pages/Dashboard.svelte';
   import Certificates from './pages/Certificates.svelte';
@@ -51,6 +52,8 @@
     pages.find((p) => p.path === '/tools'),
     { path: '/server', label: 'Server', icon: pages.find((p) => p.path === '/server').icon, component: WireGuardServer },
   ];
+
+  const gear = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z';
 
   // WireGuard and AmneziaWG servers share their pages.
   const isWG = $derived(['wireguard', 'amneziawg'].includes(currentServer()?.type));
@@ -186,6 +189,8 @@
       </div>
     </nav>
 
+    <TabBar pages={navPages} {gear} />
+
     <main class:readonly={readOnly()}>
       {#if readOnly()}<div class="banner readonly-note" role="status">Read-only account: you can look around; only admins can change things.</div>{/if}
       {#if !serverFree.includes(route.path)}
@@ -222,7 +227,7 @@
         </div>
         <!-- The way to the Admin area: servers, nodes, admins, backups, notifications. -->
         <a class="manage" href="/servers" title="Servers, nodes, admins, backups and notifications">
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d={gear} fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>Manage</span>
         </a>
       </div>
@@ -368,35 +373,20 @@
   }
   .toast.bad { background: var(--bad); color: #fff; }
 
-  /* Phones: the rail becomes a bottom tab bar */
+  /* Phones: a bottom tab bar (TabBar) instead of the rail */
   @media (max-width: 760px) {
-    .shell { grid-template-columns: 1fr; background: none; }
-    .rail {
-      position: fixed;
-      inset: auto 0 0 0;
-      height: auto;
-      flex-direction: row;
-      padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
-      border-top: 1px solid var(--line);
-      background: var(--surface);
-      z-index: 40;
-    }
-    .brand, .about, .rail-foot :global(.theme) { display: none; }
-    /* Up to 7 items: equal columns that may shrink; the account stays visible. */
-    ul { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); flex: 1; min-width: 0; }
-    ul a, .who {
-      flex-direction: column;
-      gap: 2px;
-      padding: 6px 2px;
-      font-size: 10px;
-      letter-spacing: -0.2px;
-      justify-content: center;
-      min-width: 0;
-    }
-    ul a span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .rail-foot { margin: 0; flex-shrink: 0; }
-    .who span:not(.avatar) { display: none; }
-    main { padding: var(--space-5) var(--space-4) 96px; }
-    .toasts { left: var(--space-4); right: var(--space-4); bottom: 84px; }
+    .shell { grid-template-columns: minmax(0, 1fr); background: none; }
+    .rail { display: none; }
+    main { padding: var(--space-4) var(--space-4) calc(84px + env(safe-area-inset-bottom)); }
+    .toasts { left: var(--space-4); right: var(--space-4); bottom: calc(72px + env(safe-area-inset-bottom)); }
+    /* The server and Manage in one row, where it runs below them */
+    .server-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); margin-bottom: var(--space-4); padding: var(--space-2); }
+    .server-pick { display: contents; }
+    .server-switch { min-width: 0; }
+    .server-switch > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .server-switch select { width: 100%; }
+    .manage { grid-column: 2; grid-row: 1; height: 36px; }
+    .server-bar:has(.server-switch) .where-chip { grid-column: 1 / -1; padding: 0 var(--space-1); border: 0; background: none; }
+    .where-chip { justify-self: start; align-self: center; }
   }
 </style>
