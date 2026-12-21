@@ -126,7 +126,7 @@ func TestObfuscation31(t *testing.T) {
 	}
 	// Small S values are fine without header protection.
 	x := o
-	x.HeaderProtectionKey, x.S1 = "", 5
+	x.HeaderProtectionKey, x.S1, x.S2 = "", 5, 6 // not the random S2: 5 + 56 is refused
 	if err := ValidateObfuscation(x); err != nil {
 		t.Errorf("no header protection: %v", err)
 	}
