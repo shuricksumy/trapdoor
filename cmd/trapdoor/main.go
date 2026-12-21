@@ -241,6 +241,7 @@ func runWeb(ctx context.Context, log *slog.Logger) error {
 	go srv.RunBackups(ctx)
 	go srv.WatchNodes(ctx)
 	go srv.WatchPresence(ctx)
+	go srv.WatchAttempts(ctx)
 	go srv.WatchLimits(ctx)
 	log.Info("listening", "addr", cfg.Listen, "agent", cfg.AgentURL, "db", cfg.DBPath,
 		"tz", cfg.Location.String(), "version", version.Version)

@@ -160,6 +160,13 @@ func (c *Client) Sessions(ctx context.Context) (api.Sessions, error) {
 	return out, err
 }
 
+// ConnLog returns the connection attempts in OpenVPN's recent log.
+func (c *Client) ConnLog(ctx context.Context) (api.ConnLog, error) {
+	var out api.ConnLog
+	err := c.doJSON(ctx, http.MethodGet, c.path("/connlog"), nil, &out)
+	return out, err
+}
+
 // KillSession disconnects one session by client ID.
 func (c *Client) KillSession(ctx context.Context, clientID int64) error {
 	return c.doJSON(ctx, http.MethodDelete, c.path("/sessions/"+strconv.FormatInt(clientID, 10)), nil, nil)

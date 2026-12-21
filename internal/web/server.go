@@ -39,6 +39,7 @@ func (a clientAgent) Server(id string) AgentClient { return a.Client.Server(id) 
 type AgentClient interface {
 	ServerInfo(ctx context.Context) (api.ServerInfo, error)
 	Sessions(ctx context.Context) (api.Sessions, error)
+	ConnLog(ctx context.Context) (api.ConnLog, error)
 	ListCerts(ctx context.Context) ([]api.Cert, error)
 	GetCert(ctx context.Context, name string) (api.Cert, error)
 	IssueCert(ctx context.Context, req api.IssueCertRequest) (api.Cert, error)
@@ -156,6 +157,7 @@ type Server struct {
 	nodes    nodeWatch
 	mailWG   sync.WaitGroup // emails being sent (tests wait for them)
 	presence presenceWatch
+	attempts attemptWatch
 	limitsMu sync.Mutex // the "limits" setting
 }
 
@@ -197,6 +199,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerEmailRoutes(api)
 	s.registerTelegramRoutes(api)
 	s.registerPresenceRoutes(api)
+	s.registerAttemptRoutes(api)
 	s.registerLimitRoutes(api)
 	s.registerAdminRoutes(api)
 	s.registerAuditRoutes(api)

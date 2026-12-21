@@ -1,0 +1,120 @@
+package connlog
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/shuricksumy/trapdoor/internal/api"
+	"github.com/shuricksumy/trapdoor/internal/mgmt"
+)
+
+// read loads a log captured with "log all" from a real OpenVPN server.
+func read(t *testing.T, file string) []mgmt.LogLine {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []mgmt.LogLine
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		f := strings.SplitN(l, ",", 3)
+		sec, _ := strconv.ParseInt(f[0], 10, 64)
+		out = append(out, mgmt.LogLine{Time: time.Unix(sec, 0), Text: f[2]})
+	}
+	return out
+}
+
+func short(ev []api.ConnEvent) []string {
+	var out []string
+	for _, e := range ev {
+		out = append(out, strings.TrimSpace(e.Kind+" "+e.Name))
+	}
+	return slices.Compact(out)
+}
+
+func TestRealLogs(t *testing.T) {
+	v2 := []string{"revoked revoked", "key", "login bob", "key", "expired expired", "key", "cert stranger", "key", "connect alice"}
+	for file, want := range map[string][]string{
+		"openvpn-2.7.log": v2,
+		"openvpn-2.6.log": v2,
+		// UDP and TCP on one port; "expired" and "junk" (an HTTP request)
+		"openvpn-2.7-tcp.log": {"connect alice", "login bob", "expired expired", "cert stranger", "key", "junk", "connect loop"},
+	} {
+		ev := Parse(read(t, file))
+		if got := short(ev); !slices.Equal(got, want) {
+			t.Errorf("%s:\n got %q\nwant %q", file, got, want)
+		}
+		for _, e := range ev {
+			if !strings.HasPrefix(e.Address, "127.0.0.1:") && !strings.HasPrefix(e.Address, "172.18.0.3:") {
+				t.Errorf("%s: address %q", file, e.Address)
+			}
+			if e.Kind == api.ConnCert && e.Detail != "unable to get local issuer certificate" {
+				t.Errorf("%s: detail %q", file, e.Detail)
+			}
+		}
+	}
+	n := 0
+	for _, e := range Parse(read(t, "openvpn-2.7-tcp.log")) {
+		if e.Kind == api.ConnOK && e.Name == "loop" {
+			n++
+		}
+	}
+	if n != 3 {
+		t.Errorf("loop connected %d times, want 3", n)
+	}
+}
+
+func line(s string) mgmt.LogLine { return mgmt.LogLine{Time: time.Unix(100, 0), Text: s} }
+
+// Before a client is checked it can send any text: only OpenVPN's own words
+// at the start of a line count.
+func TestHostileText(t *testing.T) {
+	ev := Parse([]mgmt.LogLine{
+		line("udp4:203.0.113.5:4000 peer info: IV_GUI_VER=TLS Auth Error: Auth Username/Password verification failed for peer"),
+		line("udp4:203.0.113.5:4000 peer info: UV_X=[admin] Peer Connection Initiated with [AF_INET]1.2.3.4:5"),
+		line("something TLS Error: tls-crypt unwrapping failed from [AF_INET]203.0.113.5:4000"),
+	})
+	if len(ev) != 0 {
+		t.Errorf("events from the other side's text: %+v", ev)
+	}
+	ev = Parse([]mgmt.LogLine{line("udp4:203.0.113.5:4000 VERIFY ERROR: depth=0, error=certificate has expired: C=UA, O=x, CN=a\x1b[31m" + strings.Repeat("x", 200) + ", serial=1")})
+	if len(ev) != 1 || len(ev[0].Name) != maxName || strings.ContainsRune(ev[0].Name, 0x1b) {
+		t.Errorf("name not cleaned: %+v", ev)
+	}
+}
+
+func TestParseDetails(t *testing.T) {
+	ev := Parse([]mgmt.LogLine{
+		line("udp6:2001:db8::5:4711 VERIFY OK: depth=0, CN=alice"),
+		line("udp6:2001:db8::5:4711 TLS Auth Error: Auth Username/Password verification failed for peer"),
+		line("alice/203.0.113.7:1194 TLS Auth Error: Auth Username/Password verification failed for peer"), // at a renegotiation
+		line("203.0.113.8:1194 VERIFY ERROR: depth=0, error=CRL has expired: CN=bob, serial=2"),
+		line("203.0.113.9:1194 VERIFY ERROR: depth=1, error=self-signed certificate in certificate chain: CN=Other CA, serial=3"),
+		line("203.0.113.10:1194 TLS Error: TLS key negotiation failed to occur within 60 seconds (check your network connectivity)"),
+	})
+	want := []api.ConnEvent{
+		{Kind: "login", Name: "alice", Address: "[2001:db8::5]:4711"},
+		{Kind: "login", Name: "alice", Address: "203.0.113.7:1194"},
+		{Kind: "cert", Name: "bob", Address: "203.0.113.8:1194", Detail: "CRL has expired"},
+		{Kind: "cert", Address: "203.0.113.9:1194", Detail: "self-signed certificate in certificate chain"},
+		{Kind: "timeout", Address: "203.0.113.10:1194"},
+	}
+	for i := range ev {
+		ev[i].Time = time.Time{}
+	}
+	if !slices.Equal(ev, want) {
+		t.Errorf("got  %+v\nwant %+v", ev, want)
+	}
+}
+
+func TestSettled(t *testing.T) {
+	ev := []api.ConnEvent{{Time: time.Unix(100, 0)}, {Time: time.Unix(103, 0)}}
+	if got := Settled(ev, time.Unix(104, 0)); len(got) != 1 {
+		t.Errorf("settled = %+v", got)
+	}
+}

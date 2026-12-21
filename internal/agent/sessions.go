@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/shuricksumy/trapdoor/internal/api"
+	"github.com/shuricksumy/trapdoor/internal/connlog"
 	"github.com/shuricksumy/trapdoor/internal/httpx"
 	"github.com/shuricksumy/trapdoor/internal/mgmt"
 	"github.com/shuricksumy/trapdoor/internal/pki"
@@ -21,10 +22,12 @@ type Management interface {
 	KillClient(ctx context.Context, clientID int64) error
 	KillName(ctx context.Context, name string) (int, error)
 	Signal(ctx context.Context, sig string) error
+	Log(ctx context.Context) ([]mgmt.LogLine, error)
 }
 
 func (s *Server) registerSessionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /sessions", s.handleSessions)
+	mux.HandleFunc("GET /connlog", s.handleConnLog)
 	mux.HandleFunc("DELETE /sessions/{id}", s.handleKillSession)
 	mux.HandleFunc("DELETE /certs/{name}/sessions", s.handleKillName)
 }
@@ -57,6 +60,20 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// handleConnLog returns the connection attempts in OpenVPN's recent log.
+func (s *Server) handleConnLog(w http.ResponseWriter, r *http.Request) {
+	if s.stopped() {
+		httpx.WriteJSON(w, http.StatusOK, api.ConnLog{Events: []api.ConnEvent{}})
+		return
+	}
+	lines, err := s.mgmt.Log(r.Context())
+	if err != nil {
+		s.mgmtError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, api.ConnLog{Events: connlog.Settled(connlog.Parse(lines), time.Now())})
 }
 
 func (s *Server) handleKillSession(w http.ResponseWriter, r *http.Request) {

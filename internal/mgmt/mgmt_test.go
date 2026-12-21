@@ -171,3 +171,11 @@ func TestUnavailable(t *testing.T) {
 		t.Errorf("err = %v, want ErrUnavailable", err)
 	}
 }
+
+func TestLog(t *testing.T) {
+	addr := fakeServer(t, "", map[string]string{"log all": "1797883536,N,TLS Error: a, b\r\n1797883537,,second\r\nnot a log line\r\nEND\r\n"})
+	got, err := (&Client{Addr: addr}).Log(context.Background())
+	if err != nil || len(got) != 2 || got[0].Text != "TLS Error: a, b" || got[0].Time.Unix() != 1797883536 || got[1].Text != "second" {
+		t.Fatalf("log = %+v, %v", got, err)
+	}
+}

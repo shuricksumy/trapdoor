@@ -12,6 +12,7 @@ for the HTTP API, [api.md](api.md).
 - [Client network settings](#client-network-settings)
 - [Access rules](#access-rules)
 - [Traffic history](#traffic-history)
+- [Failed attempts](#failed-attempts)
 - [WireGuard servers](#wireguard-servers)
 - [AmneziaWG servers](#amneziawg-servers)
 - [Admin login and security](#admin-login-and-security)
@@ -779,7 +780,8 @@ the settings.
 - a scheduled backup failed (with the error);
 - a node has not answered for 5 minutes, and again when it is back;
 - certificates (client, server, and a CA within 90 days) enter the expiry warning window
-  (`TD_EXPIRY_WARN_DAYS`): one email per certificate, checked at start and once a day.
+  (`TD_EXPIRY_WARN_DAYS`): one email per certificate, checked at start and once a day;
+- an OpenVPN client [keeps reconnecting](#failed-attempts), once a day per client.
 
 **Clients**: *Email* on a WireGuard / AmneziaWG client (also in *Show config*) and *Email the
 profile* in an OpenVPN client's *More* menu send the client its `.conf` (with its QR code as
@@ -801,6 +803,35 @@ with `-100`); a channel: `@name`, with the bot as an admin there. Each kind of n
 can be turned on or off separately from email. *Save and send a test* checks it. The token is
 kept in the web database, never shown again, and never written to the log (errors leave it
 out). The web process needs to reach `api.telegram.org`.
+
+## Failed attempts
+
+Menu → *Connected* → *Failed attempts* (OpenVPN): who tried to connect and was turned away, why,
+from which address, how often and when. It answers "why can't this device connect?" without
+reading the container's log:
+
+| Shown | Meaning |
+| --- | --- |
+| Wrong password or code | the certificate is right, the password or authenticator code is not |
+| Certificate revoked / expired | restore or renew the client and send the new profile |
+| Certificate not accepted | a profile of another server or an earlier CA |
+| Revocation list expired | the CRL ended, so OpenVPN rejects everybody |
+| Wrong TLS key | an old profile, one of another server, or a scanner |
+| Connection not finished | the device started, but the answers did not get through |
+| Not OpenVPN | something else knocked on the port, usually a scanner |
+
+- Attempts with a client's name are listed; *Show unknown devices too* adds the rest, which on
+  a public address are mostly scanners.
+- A device that is neither here nor under *Connected* never reached the server: check the
+  address, port and network on its side.
+- **Keeps reconnecting**: a client that connects 20 times or more within an hour is flagged here,
+  on the Overview's *Needs attention*, and by email / Telegram (once a day per client). Usually
+  its profile is used on two devices, which push each other out: give each its own client.
+- Nothing to set up: every 15 seconds trapdoor reads the last 250 log lines OpenVPN keeps for its
+  management interface. In a burst of attempts some can be missed. They are counted per hour and
+  kept for 90 days, at most 5,000 rows of refused attempts per server.
+- With `mute` in `server.conf` OpenVPN leaves out repeated lines, so some attempts may be missing.
+- WireGuard and AmneziaWG do not answer or log unknown devices, so there is nothing to list.
 
 ## Uptime
 

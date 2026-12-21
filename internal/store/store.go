@@ -182,6 +182,21 @@ var migrations = []string{
 		target   TEXT    NOT NULL DEFAULT ''
 	);
 	CREATE INDEX IF NOT EXISTS audit_time ON audit (time);`,
+
+	// 13: connection attempts to the OpenVPN servers, counted per hour
+	`CREATE TABLE IF NOT EXISTS attempts (
+		server   TEXT    NOT NULL,
+		hour     INTEGER NOT NULL, -- unix seconds, start of the UTC hour
+		kind     TEXT    NOT NULL, -- connect | login | revoked | expired | cert | key | timeout | junk
+		name     TEXT    NOT NULL DEFAULT '',
+		ip       TEXT    NOT NULL DEFAULT '',
+		detail   TEXT    NOT NULL DEFAULT '',
+		count    INTEGER NOT NULL,
+		first_at INTEGER NOT NULL,
+		last_at  INTEGER NOT NULL,
+		UNIQUE (server, hour, kind, name, ip)
+	);
+	CREATE INDEX IF NOT EXISTS attempts_last ON attempts (server, last_at);`,
 }
 
 // addColumns are added before a migration's SQL runs (only the missing

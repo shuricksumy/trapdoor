@@ -101,6 +101,9 @@ same two-factor logins.
   client)
 - **Two-factor login** per client with an authenticator app (QR code) and/or a static password
 - **Connected now**: live sessions with traffic, disconnect a device
+- **Failed attempts**: who was turned away and why (wrong password, revoked or expired
+  certificate, old profile), and clients that keep reconnecting
+  ([how](docs/guide.md#failed-attempts))
 - **Traffic history** per client and for the whole server: any date range, by day, month or
   year, CSV export
 - **Network per client**: fixed VPN address, routes, networks behind a client (site-to-site),
