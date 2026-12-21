@@ -200,6 +200,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerTelegramRoutes(api)
 	s.registerPresenceRoutes(api)
 	s.registerAttemptRoutes(api)
+	s.registerCheckRoutes(api)
 	s.registerLimitRoutes(api)
 	s.registerAdminRoutes(api)
 	s.registerAuditRoutes(api)

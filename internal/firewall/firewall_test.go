@@ -2,6 +2,7 @@ package firewall
 
 import (
 	"errors"
+	"fmt"
 	"net/netip"
 	"strings"
 	"testing"
@@ -81,5 +82,39 @@ COMMIT
 	allow := Render(Policy{Enabled: true, Default: Allow, Rules: []Rule{{Client: "x", Proto: ProtoTCP, Action: Deny}}}, Clients{IPs: map[string]netip.Addr{"x": netip.MustParseAddr("10.8.0.5")}})
 	if !strings.Contains(allow.Rules, "-A TD-FWD -s 10.8.0.5/32 -p tcp -j REJECT --reject-with tcp-reset\n-A TD-FWD -j RETURN") {
 		t.Errorf("allow default:\n%s", allow.Rules)
+	}
+}
+
+func TestDecide(t *testing.T) {
+	p := Policy{Enabled: true, Default: Deny, Rules: []Rule{
+		{Client: "anna", To: "192.168.1.20", Action: Allow},
+		{To: "192.168.1.0/24", Proto: ProtoTCP, Ports: "80,443,8000-8100", Action: Allow},
+		{To: "192.168.1.0/24", Action: Deny, Note: "home"},
+		{To: "10.8.0.0/24", Action: Allow},
+	}}
+	ip := netip.MustParseAddr
+	for _, c := range []struct {
+		client string
+		hasIP  bool
+		dst    string
+		port   int
+		want   Decision
+	}{
+		{"anna", true, "192.168.1.20", 0, Decision{Allowed: true, Rule: 1}},
+		{"anna", false, "192.168.1.20", 0, Decision{Rule: 3, Some: []int{2}, Inactive: []int{1}}},
+		{"bob", true, "192.168.1.30", 0, Decision{Rule: 3, Some: []int{2}}},
+		{"bob", true, "192.168.1.30", 8050, Decision{Allowed: true, Rule: 2}},
+		{"bob", true, "192.168.1.30", 22, Decision{Rule: 3}},
+		{"bob", true, "10.8.0.7", 0, Decision{Allowed: true, Rule: 4}},
+		{"bob", true, "1.1.1.1", 0, Decision{}},
+	} {
+		got := Decide(p, c.client, c.hasIP, ip(c.dst), c.port)
+		if fmt.Sprint(got) != fmt.Sprint(c.want) {
+			t.Errorf("%s → %s:%d = %+v, want %+v", c.client, c.dst, c.port, got, c.want)
+		}
+	}
+	p.Enabled = false
+	if !Decide(p, "bob", true, ip("1.1.1.1"), 0).Allowed {
+		t.Error("rules off must allow")
 	}
 }

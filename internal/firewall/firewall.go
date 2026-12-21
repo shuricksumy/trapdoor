@@ -252,3 +252,76 @@ func RenderChain(chain string, p Policy, c Clients) Result {
 	res.Rules = b.String()
 	return res
 }
+
+// Decision is what the rules do with traffic from one client to one address.
+type Decision struct {
+	Allowed bool
+	Rule    int // the deciding rule (1-based); 0: the default
+	// Some: rules before it that decide only some protocols or ports.
+	Some []int
+	// Inactive: rules for this client that do nothing, since it has no fixed
+	// VPN address.
+	Inactive []int
+}
+
+// Decide applies the rules like the chain does, first match wins. port 0
+// means any traffic: rules for a protocol or ports then decide only part of
+// it (Some). With a port, traffic is TCP to it.
+func Decide(p Policy, client string, hasIP bool, dst netip.Addr, port int) Decision {
+	var d Decision
+	if !p.Enabled {
+		d.Allowed = true
+		return d
+	}
+	for i, r := range p.Rules {
+		if r.Client != "" && r.Client != client {
+			continue
+		}
+		if r.To != "" {
+			pre, err := parseTo(r.To)
+			if err != nil || !pre.Contains(dst) {
+				continue
+			}
+		}
+		if r.Client != "" && !hasIP {
+			d.Inactive = append(d.Inactive, i+1)
+			continue
+		}
+		if r.Proto != "" && r.Proto != ProtoAny {
+			if port == 0 || (r.Proto != ProtoTCP && r.Proto != ProtoTCPUDP) || !portIn(r.Ports, port) {
+				if port == 0 {
+					d.Some = append(d.Some, i+1)
+				}
+				continue
+			}
+		}
+		d.Allowed, d.Rule = r.Action == Allow, i+1
+		return d
+	}
+	d.Allowed = p.Default != Deny
+	return d
+}
+
+// portIn: port is in "22", "80,443" or "8000-8100" (empty: every port).
+func portIn(ports string, port int) bool {
+	if strings.TrimSpace(ports) == "" {
+		return true
+	}
+	for _, part := range strings.Split(ports, ",") {
+		lo, hi, ok := strings.Cut(strings.TrimSpace(part), "-")
+		a, err := strconv.Atoi(strings.TrimSpace(lo))
+		if err != nil {
+			continue
+		}
+		b := a
+		if ok {
+			if b, err = strconv.Atoi(strings.TrimSpace(hi)); err != nil {
+				continue
+			}
+		}
+		if port >= a && port <= b {
+			return true
+		}
+	}
+	return false
+}

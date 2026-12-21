@@ -11,6 +11,7 @@
   import SendProfile from '../lib/SendProfile.svelte';
   import Lifetime from '../lib/Lifetime.svelte';
   import Pager from '../lib/Pager.svelte';
+  import CheckClient from '../lib/CheckClient.svelte';
   import { paginate, savedSize } from '../lib/pager.js';
 
   let twoFactor = $state({ open: false, name: '' });
@@ -256,6 +257,7 @@
       button: 'Renew',
     },
   };
+  let checking = $state({ open: false, name: '' });
 </script>
 
 <header class="head">
@@ -363,6 +365,7 @@
                   <details class="menu" ontoggle={placeMenu}>
                     <summary class="btn small ghost" aria-label="More actions for {c.name}">More</summary>
                     <div class="menu-list">
+                      <button onclick={(e) => { e.currentTarget.closest('details').open = false; checking = { open: true, name: c.name, label: c.notes || c.name }; }}>Check this client</button>
                       {#if online.has(c.name)}
                         <button onclick={() => act('disconnect', c.name)}>Disconnect</button>
                       {/if}
@@ -394,6 +397,8 @@
   <input type="checkbox" bind:checked={showHistory} />
   Show replaced certificates
 </label>
+
+<CheckClient bind:open={checking.open} name={checking.name} label={checking.label} />
 
 <Dialog bind:open={createOpen} title="New client">
   <form id="create" class="form" onsubmit={create}>
