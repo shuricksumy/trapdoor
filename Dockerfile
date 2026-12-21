@@ -28,7 +28,7 @@ FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df0
 ARG TARGETOS TARGETARCH
 # Renovate opens a PR (built and smoke-tested by CI) for each new release.
 # renovate: datasource=github-tags depName=amnezia-vpn/amneziawg-go
-ARG AMNEZIAWG_GO_VERSION=v3.1.20261116
+ARG AMNEZIAWG_GO_VERSION=v3.1.20261221
 RUN apk add --no-cache git \
  && git clone --depth 1 --branch "$AMNEZIAWG_GO_VERSION" https://github.com/amnezia-vpn/amneziawg-go /src
 WORKDIR /src
