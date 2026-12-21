@@ -420,11 +420,11 @@ func (c *checker) openvpnGateway(sn api.ServerNetwork, set api.ServerSettings) (
 				owner = n
 			}
 		}
-		switch {
-		case owner == "":
+		switch owner {
+		case "":
 			c.add("On the server", stepBad, "No client has the VPN address "+t.String()+" now.")
 			return "", true
-		case owner == c.name:
+		case c.name:
 			c.add("On the server", stepInfo, "It is this client's own VPN address.")
 			return "", true
 		}
