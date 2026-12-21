@@ -213,6 +213,34 @@ guest Wi-Fi): a client tries UDP and switches to TCP after 10 seconds.
   addresses) are shown on the Settings tab and left alone: port and protocol are then edited on
   the server.conf tab.
 
+### Split DNS
+
+By default clients ask the *DNS for clients* servers for every name, and Windows also asks the
+DNS of its other networks and takes the first answer. A name that exists both inside and on
+the internet (e.g. `mail.example.com`) can then resolve to the public address, past the VPN.
+
+**Split DNS domains** (Server → DNS for clients) lists domains that clients look up only on
+the VPN's DNS servers, with their subdomains; everything else uses the device's own DNS.
+Empty (the default) changes nothing. With `example.com` in the list, trapdoor adds:
+
+```
+push "dns server 0 address 10.8.0.1"
+push "dns server 0 resolve-domains example.com"
+push "dns search-domains corp.example.com"
+```
+
+- The addresses are the DNS servers of the form (up to 8), the search domain is the form's.
+  The `dhcp-option` lines stay for older clients.
+- It applies to every client of the server that knows OpenVPN's `--dns` option (2.6 or newer);
+  those use it instead of `dhcp-option`. Older ones log the unknown option and use the DNS
+  servers for everything, as before. Other apps and systems may support only a part of it.
+- **Windows:** with OpenVPN 2.6 or newer and the DCO driver, the client makes name resolution
+  policy (NRPT) rules for the domains. With the old tap-windows6 driver the list is ignored.
+- `push "dns …"` lines written by hand that say something else (DNSSEC, DNS-over-TLS, a second
+  server, other addresses) are shown on the Settings tab and left alone; edit them on the
+  server.conf tab.
+- Clients get it at their next connection; their profiles do not change.
+
 ## OpenVPN 2.7
 
 The Docker image runs OpenVPN 2.7 (from Alpine). Configs written for 2.6 keep working,

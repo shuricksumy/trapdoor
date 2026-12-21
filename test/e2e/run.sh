@@ -410,6 +410,7 @@ import json, sys
 c = json.load(open(sys.argv[1]))
 s = c["settings"]
 s["dns"] = ["9.9.9.9"]
+s["split_dns"] = ["example.com", "example.net"]
 s["push_routes"] = ["192.168.77.0/24"]
 s["routes"] = s.get("routes", []) + ["192.168.78.0/24"]  # Network → Routing: into the VPN
 print(json.dumps({"base_version": c["version"], "settings": s}))
@@ -423,8 +424,10 @@ grep -q '"ok":true' "$WORK/restart.json" || fail "restart: $(cat "$WORK/restart.
 connect "$WORK/alice.ovpn" "$WORK/client-pushed.log" || fail "alice could not connect after restart"
 grep -q "dhcp-option DNS 9.9.9.9" "$WORK/client-pushed.log" || fail "DNS not pushed"
 grep -q "192.168.77.0" "$WORK/client-pushed.log" || fail "route not pushed"
+grep -q "dns server 0 address 9.9.9.9,dns server 0 resolve-domains example.com example.net" "$WORK/client-pushed.log" || fail "split DNS not pushed"
+webj "$WEB/api/v1/servers/openvpn/server/config" | grep -q '"split_dns":\["example.com","example.net"\]' || fail "split DNS not read back from server.conf"
 ip route show 192.168.78.0/24 | grep -q "dev tun" || fail "no kernel route into the VPN for 192.168.78.0/24: $(ip route)"
-log "OpenVPN restarted with the new config; alice got DNS 9.9.9.9 and 192.168.77.0/24; the server routes 192.168.78.0/24 into the tunnel"
+log "OpenVPN restarted with the new config; alice got DNS 9.9.9.9 (split DNS for example.com, example.net) and 192.168.77.0/24; the server routes 192.168.78.0/24 into the tunnel"
 # Network → Routing's switches, rendered without saving (a full tunnel would move this host's default route)
 python3 - "$WORK/sc-saved.json" >"$WORK/sc-switches.json" <<'PY'
 import json, sys

@@ -124,6 +124,7 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
 - [x] Several admins and read-only accounts; Admin area (accounts, servers, nodes, backups,
       notifications, audit log)
 - [x] UDP and TCP on one port (OpenVPN 2.7 multi-socket): profiles fall back to TCP (#119)
+- [x] Split DNS: domains that clients resolve only through the VPN's DNS (`--dns resolve-domains`, #157)
 - [ ] easyrsa `vars` in the native PKI: certificate name fields (`EASYRSA_DN` org mode:
       country, province, city, org, email, OU), key type and size, digest, CA / certificate /
       CRL lifetimes, read from `<pki>/vars` (or `TD_EASYRSA_VARS`), so new certificates match
