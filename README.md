@@ -109,8 +109,11 @@ same two-factor logins.
   blocked; a diagram with a switch per destination
 - **UDP and TCP on one port** (OpenVPN 2.7): profiles try UDP and fall back to TCP where UDP is
   blocked ([how](docs/guide.md#udp-and-tcp-on-one-port))
+- **Split DNS**: domains that clients look up only on the VPN's DNS servers
+  ([how](docs/guide.md#split-dns))
 - **Server settings** in a form or as raw `server.conf`, checked by OpenVPN before saving,
   with a preview of the changes, backups and restart with automatic rollback
+- **Profile template** (`client-template.txt`) edited in the UI, with a check and backups
 
 **WireGuard and AmneziaWG**
 
