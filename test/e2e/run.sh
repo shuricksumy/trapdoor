@@ -207,7 +207,8 @@ for s in json.load(sys.stdin)["servers"]:
             print("expired" if end < datetime.datetime.now(datetime.timezone.utc) else "valid"); sys.exit()
 print("missing")'
 }
-[[ $(crl_state) == expired ]] || fail "/v1/info does not show the expired CRL: $(crl_state)"
+crl_is() { [[ $(crl_state) == "$1" ]]; } # a function, so wait_for asks again each time
+crl_is expired || fail "/v1/info does not show the expired CRL: $(crl_state)"
 connect "$WORK/alice.ovpn" "$WORK/client-crl.log" && fail "alice connected with an expired CRL"
 grep -q "CRL has expired" "$WORK/server.log" || fail "server did not reject by the expired CRL"
 kill "$AGENT"; wait "$AGENT" 2>/dev/null || true
@@ -215,7 +216,7 @@ kill "$AGENT"; wait "$AGENT" 2>/dev/null || true
 AGENT=$!
 PIDS+=($AGENT)
 for _ in $(seq 50); do curl -fs "$API/healthz" >/dev/null 2>&1 && break; sleep 0.1; done
-wait_for 10 test "$(crl_state)" = valid || fail "the agent did not renew the CRL: $(crl_state)"
+wait_for 10 crl_is valid || fail "the agent did not renew the CRL: $(crl_state)"
 grep -q "CRL renewed before its end" "$WORK/agent.log" || fail "no renewal in the agent log"
 connect "$WORK/alice.ovpn" "$WORK/client-crl2.log" || fail "alice could not connect after the CRL was renewed"
 log "the expired CRL locked everyone out; the agent renewed it and alice is back"
