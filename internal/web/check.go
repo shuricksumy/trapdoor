@@ -576,6 +576,13 @@ func (c *checker) wireguard() error {
 		return nil
 	}
 	t := c.target
+	if strings.TrimSuffix(p.Address, "/32") == t.String() {
+		// the server reaches the client itself through the tunnel; the
+		// access rules filter traffic from clients, not this
+		c.add("On the server", stepInfo, "It is this client's own VPN address: the server reaches it through the tunnel, so an answer means the tunnel works both ways.")
+		c.reach()
+		return nil
+	}
 	if in(t, p.LAN) {
 		c.add("On the device", stepInfo, t.String()+" is in the network behind this client itself, so its traffic does not go through the VPN.")
 		return nil

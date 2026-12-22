@@ -192,6 +192,16 @@ func TestCheckClient(t *testing.T) {
 	ag.peers[0].AllowedIPs = []string{"10.9.0.0/24", "192.168.5.0/24"}
 	ag.peers[0].Connected, ag.peers[0].LastHandshake, ag.peers[0].Endpoint = true, now.Add(-time.Minute), "198.51.100.4:51820"
 	expect(check("laptop", "?target=192.168.5.10"), stepOK, "Nothing wrong")
+	// its own VPN address: the server pings it through the tunnel
+	own := check("laptop", "?target=10.9.0.2")
+	expect(own, stepOK, "Nothing wrong")
+	if !slices.ContainsFunc(own.Steps, func(s CheckStep) bool { return strings.Contains(s.Text, "this client's own VPN address") }) ||
+		slices.ContainsFunc(own.Steps, func(s CheckStep) bool { return strings.Contains(s.Text, "server's own network") }) {
+		t.Errorf("own address steps: %+v", own.Steps)
+	}
+	ag.ping = false
+	expect(check("laptop", "?target=10.9.0.2"), stepWarn, "no answer to ping")
+	ag.ping = true
 	ag.peers[1].Connected = false
 	expect(check("laptop", "?target=192.168.5.10"), stepBad, "behind client nas, which is not connected")
 	ag.peers[0].Disabled = true
