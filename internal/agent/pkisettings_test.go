@@ -57,7 +57,7 @@ func TestPKISettings(t *testing.T) {
 		info.Settings.CertDays != 825 || len(info.Problems) != 1 || len(info.Unused) != 1 {
 		t.Fatalf("with vars: %+v, %v", info, err)
 	}
-	if got := info.CAEnd.Sub(time.Now()).Hours() / 24; got < 998 || got > 1001 {
+	if got := time.Until(*info.CAEnd).Hours() / 24; got < 998 || got > 1001 {
 		t.Errorf("CA ends in %.0f days", got)
 	}
 

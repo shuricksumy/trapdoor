@@ -271,8 +271,8 @@ p = lambda s: datetime.datetime.strptime(s, "%b %d %H:%M:%S %Y %Z")
 print((p(d["nextUpdate"]) - p(d["lastUpdate"])).days)')
 [[ $crl_days == 90 ]] || fail "the CRL was not renewed with 90 days: $crl_days"
 curl -fsS -b "$JAR" -H "Origin: $WEB" -H "Content-Type: application/json" -d '{"name":"dave"}' "$WEB/api/v1/servers/openvpn/certs" >/dev/null || fail "issue dave"
-subject=$(openssl x509 -in "$WORK/pki/issued/dave.crt" -noout -subject)
-[[ $subject == *"C = US, O = E2E Test, CN = dave, emailAddress = pki@example.com" ]] || fail "dave's subject: $subject"
+subject=$(openssl x509 -in "$WORK/pki/issued/dave.crt" -noout -subject -nameopt RFC2253)
+[[ $subject == "subject=emailAddress=pki@example.com,CN=dave,O=E2E Test,C=US" ]] || fail "dave's subject: $subject"
 openssl x509 -in "$WORK/pki/issued/dave.crt" -noout -checkend $((399 * 86400)) >/dev/null || fail "dave shorter than 400 days"
 ! openssl x509 -in "$WORK/pki/issued/dave.crt" -noout -checkend $((401 * 86400)) >/dev/null || fail "dave longer than 400 days"
 grep -q "/C=US/O=E2E Test/CN=dave/emailAddress=pki@example.com" "$WORK/pki/index.txt" || fail "index.txt: $(tail -1 "$WORK/pki/index.txt")"
