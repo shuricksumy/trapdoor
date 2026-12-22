@@ -115,6 +115,7 @@ func (s *Server) routes() http.Handler {
 	s.registerServerConfigRoutes(mux)
 	s.registerClientTemplateRoutes(mux)
 	s.registerSetupRoutes(mux)
+	s.registerPKISettingsRoutes(mux)
 	s.registerFirewallRoutes(mux)
 	s.registerControlRoutes(mux)
 	registerScripts(mux, s.scripts)

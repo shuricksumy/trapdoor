@@ -285,6 +285,20 @@ func (c *Client) SaveClientTemplate(ctx context.Context, u api.ClientTemplateUpd
 	return out, err
 }
 
+// PKISettings returns the certificate settings (<pki>/vars).
+func (c *Client) PKISettings(ctx context.Context) (api.PKISettingsInfo, error) {
+	var out api.PKISettingsInfo
+	err := c.doJSON(ctx, http.MethodGet, c.path("/pki/settings"), nil, &out)
+	return out, err
+}
+
+// SetPKISettings saves the certificate settings; the CA lifetime stays.
+func (c *Client) SetPKISettings(ctx context.Context, p api.PKISettings) (api.PKISettingsInfo, error) {
+	var out api.PKISettingsInfo
+	err := c.doJSON(ctx, http.MethodPut, c.path("/pki/settings"), p, &out)
+	return out, err
+}
+
 // ClientTemplateBackups lists saved earlier client-template.txt versions.
 func (c *Client) ClientTemplateBackups(ctx context.Context) ([]api.ConfigBackup, error) {
 	var out []api.ConfigBackup

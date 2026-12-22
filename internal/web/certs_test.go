@@ -134,6 +134,39 @@ func TestClientTemplatePassthrough(t *testing.T) {
 	}
 }
 
+// A lifetime kept in the database by an earlier version moves into the
+// PKI's vars file; the certificate settings are passed through.
+func TestCertDaysMoveToVars(t *testing.T) {
+	e := newTestEnv(t, token)
+	bearer := header("Authorization", "Bearer "+token)
+	ctx := context.Background()
+	if err := e.col.DB.SetSetting(ctx, settingCertDays, map[string]int{"openvpn": 1000, "other": 5}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := e.do(http.MethodGet, "/api/v1/servers/openvpn/cert-defaults", "", bearer); !strings.Contains(rec.Body.String(), `"validity_days":1000`) {
+		t.Fatalf("cert-defaults: %s", rec.Body)
+	}
+	m := map[string]int{}
+	if _, err := e.col.DB.Setting(ctx, settingCertDays, &m); err != nil || len(m) != 1 || m["other"] != 5 {
+		t.Errorf("database after the move: %v %v", m, err)
+	}
+	info := decode[api.PKISettingsInfo](t, e.do(http.MethodGet, "/api/v1/servers/openvpn/pki/settings", "", bearer))
+	if info.InFile.CertDays != 1000 || !info.Exists || !info.HasCA {
+		t.Errorf("pki settings: %+v", info)
+	}
+	c := decode[api.Cert](t, e.do(http.MethodPost, "/api/v1/servers/openvpn/certs", `{"name":"m1"}`, bearer))
+	if n := int(time.Until(c.NotAfter).Hours()/24 + 0.5); n < 999 || n > 1001 {
+		t.Errorf("lifetime %d days", n)
+	}
+	rec := e.do(http.MethodPut, "/api/v1/servers/openvpn/pki/settings", `{"cert_days":1000,"crl_days":365,"dn":"org","org":"Example"}`, bearer)
+	if info := decode[api.PKISettingsInfo](t, rec); rec.Code != http.StatusOK || info.Settings.CRLDays != 365 || info.InFile.Org != "Example" {
+		t.Errorf("save: %d %+v", rec.Code, info)
+	}
+	if rec := e.do(http.MethodPut, "/api/v1/servers/openvpn/pki/settings", `{"crl_days":3}`, bearer); rec.Code != http.StatusBadRequest {
+		t.Errorf("bad CRL days: %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestCertDefaults(t *testing.T) {
 	e := newTestEnv(t, token)
 	bearer := header("Authorization", "Bearer "+token)

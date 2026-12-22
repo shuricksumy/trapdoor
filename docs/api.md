@@ -53,7 +53,9 @@ server). Below, `…` stands for that prefix.
 | GET, PUT | `…/settings` | WireGuard server settings and client defaults |
 | GET, PUT, DELETE | `…/peers/{name}` | get / `{"disabled"?,"lan"?,"address"?,"psk"?,"settings"?:{notes,dns,allowed_ips,mtu,keepalive,expires_at}}` / delete |
 | GET, PUT | `…/scripts` | presets and own scripts: `{"dns_redirect","block_dot","isolate","up","down"}`; GET adds `editable` (`TD_SCRIPTS=on`), `supported`, `iface`, `files`, `state` (`ok`, `error` + `message`, `pending`, `inactive`); PUT 403 when `up` / `down` change on a node without `TD_SCRIPTS=on` |
-| GET, PUT | `…/cert-defaults` | OpenVPN: `{"validity_days"}` for new and renewed client certificates when a request has none (0 = 825 days) |
+| GET, PUT | `…/cert-defaults` | OpenVPN: `{"validity_days"}` for new and renewed client certificates when a request has none (0 = 825 days); kept as `EASYRSA_CERT_EXPIRE` in `<pki>/vars` |
+| GET | `…/pki/settings` | OpenVPN certificate settings from `<pki>/vars`: `{"settings","defaults","in_file","file","exists","problems","unused","has_ca","ca_name","ca_not_after"}`; `settings` and the others are `{"ca_days","cert_days","crl_days","dn":"cn_only"\|"org","country","province","city","org","ou","email"}` |
+| PUT | `…/pki/settings` | the same object as `settings`; 0 / empty = the default. `ca_days` is kept once the CA exists. Renews the CRL with the new lifetime; returns as GET |
 | GET | `…/peers/{name}/conf` | download the client's WireGuard configuration |
 
 ### Servers, settings and the rest
@@ -149,11 +151,12 @@ under `/v1/servers/{server}/` (`…` below); an unknown server is 404.
 | POST | `/v1/servers/restore[?replace=1]` | that tar | 201 server info; 409 for a used id or port |
 | GET | `/v1/backup` | – | tar of the agent's directories (`openvpn/`, `wireguard/`, `amneziawg/`, and `pki/`, `ccd/`, `openvpn-servers/` when they are elsewhere) |
 | GET | `…/info` | – | id, type, name, dirs, `pki_ready`, CA, OpenVPN version; `crls`: each CRL of `crl-verify` (`path`, `issuer`, `this_update`, `next_update`, `own`, `error`) |
-| GET | `…/setup` | – | `needed`, `has_pki`, defaults, container-fixed port/proto |
+| GET | `…/setup` | – | `needed`, `has_pki`, defaults (with `pki`: the settings from `<pki>/vars` or the built-in ones), container-fixed port/proto |
 | GET / PUT | `…/firewall` | access rules `{enabled, default, rules[]}` | rules, generated iptables text, `applied`, warnings, `client_to_client` (OpenVPN passes traffic between clients itself) |
 | POST | `…/firewall/addresses` | `{"names":[...]}` | gives clients fixed VPN addresses |
 | GET / PUT | `…/shaping` | speeds now `{"default":{"down","up","prio"},"clients":{"name":{"down","up","block","prio"}},"link_down","link_up"}` (kbit/s, 0 = unlimited; `prio` `high` / `low` / empty, with a link speed) | the speeds, generated `tc` script, `addresses` matched, `applied`, `waiting` (interface down), `error`; 409 with `TD_FIREWALL=off` |
-| POST | `…/setup` | wizard answers (`public_host`, `port`, `proto`, `subnet`, `dns`, `tls`, …) | creates PKI, keys, `server.conf`; 409 when it exists |
+| POST | `…/setup` | wizard answers (`public_host`, `port`, `proto`, `subnet`, `dns`, `tls`, …, `pki` (certificate settings, written to `<pki>/vars`), `server_cert_days`) | creates PKI, keys, `server.conf`; 409 when it exists; 400 when a certificate would outlive a new CA |
+| GET, PUT | `…/pki/settings` | PUT: certificate settings | `<pki>/vars` as the web API's `…/pki/settings`; PUT: 409 without a CA, 400 for invalid values |
 | GET | `…/certs` | – | all entries (history included; `current` marks the newest per name) |
 | POST | `…/certs` | `{"name","kind"?,"passphrase"?,"validity_days"?,"notes"?}` | 201 cert (`notes`: display name) |
 | GET | `…/certs/{name}` | – | current cert |

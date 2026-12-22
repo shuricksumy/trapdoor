@@ -258,6 +258,32 @@ curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/certs/carol/ovpn" >"$WORK/carol
 connect "$WORK/carol.ovpn" "$WORK/client7.log" || fail "carol could not connect"
 grep -q '"action":"cert.issue"\|action=cert.issue' "$WORK/web.log" || fail "no audit log line"
 
+log "certificate settings (Server page): org names and a 90-day CRL in pki/vars, used for dave"
+curl -fsS -b "$JAR" -H "Origin: $WEB" -H "Content-Type: application/json" -X PUT \
+	-d '{"cert_days":400,"crl_days":90,"dn":"org","country":"us","org":"E2E Test","email":"pki@example.com"}' \
+	"$WEB/api/v1/servers/openvpn/pki/settings" >"$WORK/pki-settings.json" || fail "save certificate settings"
+grep -q '"crl_days":90' "$WORK/pki-settings.json" || fail "settings: $(cat "$WORK/pki-settings.json")"
+grep -q '^set_var EASYRSA_REQ_ORG      "E2E Test"$' "$WORK/pki/vars" || fail "vars: $(cat "$WORK/pki/vars")"
+crl_days=$(openssl crl -in "$WORK/pki/crl.pem" -noout -lastupdate -nextupdate | python3 -c '
+import sys, datetime
+d = dict(l.strip().split("=", 1) for l in sys.stdin)
+p = lambda s: datetime.datetime.strptime(s, "%b %d %H:%M:%S %Y %Z")
+print((p(d["nextUpdate"]) - p(d["lastUpdate"])).days)')
+[[ $crl_days == 90 ]] || fail "the CRL was not renewed with 90 days: $crl_days"
+curl -fsS -b "$JAR" -H "Origin: $WEB" -H "Content-Type: application/json" -d '{"name":"dave"}' "$WEB/api/v1/servers/openvpn/certs" >/dev/null || fail "issue dave"
+subject=$(openssl x509 -in "$WORK/pki/issued/dave.crt" -noout -subject -nameopt RFC2253)
+[[ $subject == "subject=emailAddress=pki@example.com,CN=dave,O=E2E Test,C=US" ]] || fail "dave's subject: $subject"
+openssl x509 -in "$WORK/pki/issued/dave.crt" -noout -checkend $((399 * 86400)) >/dev/null || fail "dave shorter than 400 days"
+! openssl x509 -in "$WORK/pki/issued/dave.crt" -noout -checkend $((401 * 86400)) >/dev/null || fail "dave longer than 400 days"
+grep -q "/C=US/O=E2E Test/CN=dave/emailAddress=pki@example.com" "$WORK/pki/index.txt" || fail "index.txt: $(tail -1 "$WORK/pki/index.txt")"
+api "$API/v1/servers/openvpn/certs" | grep -q '"name":"dave"' || fail "dave not listed"
+curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/certs/dave/ovpn" >"$WORK/dave.ovpn" || fail "dave's profile"
+connect "$WORK/dave.ovpn" "$WORK/client-dave.log" || fail "dave could not connect with the organization in his certificate"
+grep -q "dave" "$WORK/server.log" || fail "the server did not see dave"
+curl -fsS -b "$JAR" -H "Origin: $WEB" -H "Content-Type: application/json" -X PUT \
+	-d '{"dn":"cn_only"}' "$WEB/api/v1/servers/openvpn/pki/settings" >/dev/null || fail "reset certificate settings"
+log "dave got the organization, 400 days and a 90-day CRL from the settings, and connected"
+
 log "routing: static VPN address and a pushed route for alice (web API)"
 curl -fsS -b "$JAR" -H "Origin: $WEB" -H "Content-Type: application/json" -X PUT \
 	-d '{"static_ip":"10.99.0.50","routes":["192.168.123.0/24"],"lan":[],"full_tunnel":false}' \

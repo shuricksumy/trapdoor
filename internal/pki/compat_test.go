@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 type easyrsa struct {
@@ -189,5 +190,83 @@ func TestCompatTrapdoorToEasyRSA(t *testing.T) {
 	}
 	if ok, out := verifyWithCRL(t, e.pki, filepath.Join(e.pki, "issued/frank.crt")); !ok {
 		t.Errorf("frank after unrevoke: %s", out)
+	}
+}
+
+// easyrsa reads the vars file trapdoor writes, and both make the same
+// certificates and CRL from it.
+func TestCompatVars(t *testing.T) {
+	e := newEasyRSA(t)
+	s, err := Init(e.pki, InitOptions{CommonName: "Vars CA"}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := Vars{CertDays: 400, CRLDays: 90, DN: DNOrg, Country: "US", Province: "California", City: "San Francisco",
+		Org: "Example Ltd", OU: "VPN", Email: "pki@example.com"}
+	if err := WriteVars(e.pki, v); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Issue(ctx(), IssueRequest{Name: "native"}); err != nil {
+		t.Fatal(err)
+	}
+	e.run("build-client-full", "viaeasyrsa", "nopass")
+
+	field := func(name, opt string) string {
+		out := mustOpenSSL(t, "x509", "-in", filepath.Join(e.pki, "issued", name+".crt"), "-noout", opt, "-nameopt", "RFC2253")
+		return strings.TrimSpace(strings.ReplaceAll(out, name, "NAME"))
+	}
+	if a, b := field("native", "-subject"), field("viaeasyrsa", "-subject"); a != b {
+		t.Errorf("subjects differ:\ntrapdoor %s\neasyrsa  %s", a, b)
+	}
+	for _, name := range []string{"native", "viaeasyrsa"} {
+		path := filepath.Join(e.pki, "issued", name+".crt")
+		if _, err := openssl(t, "x509", "-in", path, "-noout", "-checkend", "34473600"); err != nil { // 399 days
+			t.Errorf("%s: shorter than 400 days", name)
+		}
+		if _, err := openssl(t, "x509", "-in", path, "-noout", "-checkend", "34732800"); err == nil { // 402 days
+			t.Errorf("%s: longer than 400 days", name)
+		}
+	}
+	// index.txt: the same subject format from both
+	idx := string(mustRead(t, filepath.Join(e.pki, "index.txt")))
+	var subjects []string
+	for _, line := range strings.Split(strings.TrimSpace(idx), "\n") {
+		f := strings.Split(line, "\t")
+		subjects = append(subjects, strings.NewReplacer("native", "NAME", "viaeasyrsa", "NAME").Replace(f[len(f)-1]))
+	}
+	if len(subjects) != 2 || subjects[0] != subjects[1] {
+		t.Errorf("index.txt subjects: %q", subjects)
+	}
+	if st := statusOf(t, s, "viaeasyrsa"); st != StatusValid {
+		t.Errorf("easyrsa's certificate in trapdoor: %s", st)
+	}
+
+	// easyrsa's CRL and trapdoor's both last EASYRSA_CRL_DAYS
+	crlDays := func() string {
+		out := mustOpenSSL(t, "crl", "-in", filepath.Join(e.pki, "crl.pem"), "-noout", "-lastupdate", "-nextupdate")
+		var last, next time.Time
+		for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+			k, val, _ := strings.Cut(l, "=")
+			d, err := time.Parse("Jan _2 15:04:05 2006 MST", strings.TrimSpace(val))
+			if err != nil {
+				t.Fatalf("CRL date %q: %v", val, err)
+			}
+			if k == "lastUpdate" {
+				last = d
+			} else {
+				next = d
+			}
+		}
+		return next.Sub(last).Round(time.Hour).String()
+	}
+	e.run("gen-crl")
+	if got := crlDays(); got != "2160h0m0s" {
+		t.Errorf("easyrsa CRL: %s", got)
+	}
+	if err := s.GenCRL(ctx()); err != nil {
+		t.Fatal(err)
+	}
+	if got := crlDays(); got != "2160h0m0s" {
+		t.Errorf("trapdoor CRL: %s", got)
 	}
 }
