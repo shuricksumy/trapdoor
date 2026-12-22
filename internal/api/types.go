@@ -719,6 +719,40 @@ type SetupRequest struct {
 	KeyType        string   `json:"key_type"` // ec256, ec384, rsa2048, rsa3072, rsa4096
 	TLS            string   `json:"tls"`      // tls-crypt-v2, tls-crypt, tls-auth, none
 	TwoFactor      bool     `json:"two_factor"`
+	// PKI are the certificate settings, written to <pki>/vars; nil keeps
+	// the file as it is. CADays is only used when setup creates the CA.
+	PKI *PKISettings `json:"pki,omitempty"`
+	// ServerCertDays is the server certificate's lifetime; 0 means PKI.CertDays.
+	ServerCertDays int `json:"server_cert_days,omitempty"`
+}
+
+// PKISettings are the certificate settings of an OpenVPN server's PKI, kept
+// in easyrsa's format in <pki>/vars. Zero values mean the built-in default.
+type PKISettings struct {
+	CADays   int    `json:"ca_days"`   // lifetime of a new CA (EASYRSA_CA_EXPIRE)
+	CertDays int    `json:"cert_days"` // default lifetime of new certificates (EASYRSA_CERT_EXPIRE)
+	CRLDays  int    `json:"crl_days"`  // lifetime of each new crl.pem (EASYRSA_CRL_DAYS)
+	DN       string `json:"dn"`        // cn_only or org (EASYRSA_DN)
+	Country  string `json:"country"`   // the name fields of new certificates in org mode
+	Province string `json:"province"`
+	City     string `json:"city"`
+	Org      string `json:"org"`
+	OU       string `json:"ou"`
+	Email    string `json:"email"`
+}
+
+// PKISettingsInfo is GET …/pki/settings.
+type PKISettingsInfo struct {
+	Settings PKISettings `json:"settings"` // what is used: the vars file, else the defaults
+	Defaults PKISettings `json:"defaults"` // built-in
+	InFile   PKISettings `json:"in_file"`  // what the vars file sets (zero: not set)
+	File     string      `json:"file"`     // the vars file
+	Exists   bool        `json:"exists"`
+	Problems []string    `json:"problems"` // lines in the file that are not used
+	Unused   []string    `json:"unused"`   // EASYRSA_ settings trapdoor does not use
+	HasCA    bool        `json:"has_ca"`
+	CAName   string      `json:"ca_name,omitempty"`
+	CAEnd    *time.Time  `json:"ca_not_after,omitempty"`
 }
 
 // SetupStatus tells whether the server still needs to be set up.

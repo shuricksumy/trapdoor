@@ -9,6 +9,7 @@ for the HTTP API, [api.md](api.md).
 - [Server configuration](#server-configuration)
 - [OpenVPN 2.7](#openvpn-27)
 - [Expiring certificates](#expiring-certificates)
+- [Certificate settings (easyrsa vars)](#certificate-settings-easyrsa-vars)
 - [Client network settings](#client-network-settings)
 - [Access rules](#access-rules)
 - [Traffic history](#traffic-history)
@@ -28,7 +29,9 @@ login, then creates the certificate authority (EC P-256 by default; P-384 and RS
 "Certificates and encryption"), the `server` certificate, the control channel key
 (tls-crypt-v2 by default), `server.conf` and `client-template.txt`, and waits for OpenVPN to
 start. Nothing is overwritten: an existing PKI is reused, and the setup refuses when
-`server.conf` exists.
+`server.conf` exists. "Certificates and encryption" also sets how long the CA, the server
+certificate, client certificates and the CRL are valid, and whether certificates carry an
+organization: see [Certificate settings](#certificate-settings-easyrsa-vars).
 
 In Docker OpenVPN listens on 1194 inside the container; `VPN_PORT` / `VPN_PROTO` in `.env`
 set what is published and what client profiles use. `VPN_NAT_SUBNET=auto` (default)
@@ -268,9 +271,11 @@ Overview shows the running OpenVPN version.
 A client certificate is valid for 825 days unless chosen otherwise. *New client* offers 30
 days to 10 years or *Until a date…* (e.g. a guest until Sunday: the certificate's end is the
 client's end date). Each OpenVPN server can have its own lifetime for new and renewed
-certificates (*Use this for new clients and renewals on this server* in *New client*, or
-`PUT /api/v1/servers/{server}/cert-defaults {"validity_days": 3650}`); the renew dialogs
-start with it.
+certificates (*Use this for new clients and renewals on this server* in *New client*, Server
+→ *Certificate settings*, or `PUT /api/v1/servers/{server}/cert-defaults {"validity_days": 3650}`);
+the renew dialogs start with it. It is kept as `EASYRSA_CERT_EXPIRE` in the PKI's
+[vars file](#certificate-settings-easyrsa-vars). No certificate outlives the CA: a longer
+lifetime ends with the CA.
 
 - Client certificates expiring within `TD_EXPIRY_WARN_DAYS` (default 30) are flagged in the UI
   and logged by the web process at start and once a day; the CA is flagged 90 days ahead
@@ -294,6 +299,44 @@ start with it.
 Long tables (Clients, Connected → recently disconnected, Traffic → by client, Limits, the
 Network page's clients) show 15 rows per page; *Rows* under a table switches to 25, 50 or 100,
 and the browser remembers it for every table.
+
+## Certificate settings (easyrsa vars)
+
+How long certificates are valid and what names they carry, per OpenVPN server: in the setup
+("Certificates and encryption") and later on Server → **Certificate settings**.
+
+| Setting | Default | vars line | Can change later |
+|---|---|---|---|
+| CA valid for | 3650 days (max. 30 years) | `EASYRSA_CA_EXPIRE` | no: only when the CA is created |
+| Server certificate valid for | as client certificates | (setup only) | renew it with another lifetime |
+| Client certificates valid for | 825 days (max. 3650) | `EASYRSA_CERT_EXPIRE` | yes, for new and renewed ones |
+| CRL valid for | 3650 days (40 to 3650) | `EASYRSA_CRL_DAYS` | yes, the CRL is renewed right away |
+| Names in certificates | client name only | `EASYRSA_DN` (`cn_only` / `org`) | yes, for new certificates |
+| Country, state or province, city, organization, unit, email | empty | `EASYRSA_REQ_COUNTRY`, `_PROVINCE`, `_CITY`, `_ORG`, `_OU`, `_EMAIL` | yes |
+
+The CA lifetime matters most: it cannot change without a new CA, which means a new profile
+for every device. With "Client name and organization" a certificate's subject is
+`/C=US/O=Example Ltd/CN=alice/emailAddress=…`, in easyrsa's order; OpenVPN still only uses
+the client name, so 2FA, the ccd files and the access rules do not change.
+
+**Where it is kept.** trapdoor does not need easyrsa: its own PKI signs certificates. The
+settings are kept in the PKI folder as `vars` (e.g. `easy-rsa/pki/vars`), the file easyrsa
+reads, so trapdoor and easyrsa on the same folder make the same certificates. CI checks that
+against easyrsa 3.2. The file is read as data, never run: only plain
+`set_var EASYRSA_X value` lines count, the first one of a key wins (as in easyrsa), and
+anything else (shell code, `if` blocks, keys trapdoor does not use such as `EASYRSA_ALGO`) is
+kept as it is. The Server page lists values that are not used (e.g. `$DAYS` or a country
+that is not two letters) and the keys only easyrsa uses. Saving changes only trapdoor's lines
+and keeps the previous file as `vars.bak`; it is in every backup with the PKI.
+
+- No `vars` file (the PKI from an older trapdoor or from openvpn-ui without one): the
+  defaults apply, the same as before. The first save creates it.
+- A `vars` file from easyrsa or openvpn-ui is used as it is: new certificates get its
+  lifetime and names, as easyrsa would make them. A lifetime set in the web UI before 0.13
+  (kept in the database) moves into the file the first time the server is used.
+- Changes apply to certificates issued or renewed from then on, without a restart; existing
+  certificates keep their dates and names.
+- `GET` / `PUT /api/v1/servers/{server}/pki/settings` ([api.md](api.md)).
 
 ## Client network settings
 

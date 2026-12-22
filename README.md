@@ -95,6 +95,10 @@ same two-factor logins.
 
 - **Setup** that creates the certificate authority, keys and `server.conf` with modern
   defaults (tls-crypt-v2, AES-GCM, TLS 1.2+) ([what it asks](docs/guide.md#setup))
+- **Certificate settings**: how long the CA, server and client certificates and the CRL are
+  valid, and organization names, in the setup and on the Server page; kept in easyrsa's
+  `vars` file, so easyrsa on the same folder makes the same certificates
+  ([how](docs/guide.md#certificate-settings-easyrsa-vars))
 - **Clients**: create, download the `.ovpn` profile, revoke, restore, renew (also in bulk),
   optional key passphrase; a display name ("Anna's phone") shown on every page; warnings
   before certificates expire; the CRL renewed before it ends (an expired CRL locks out every

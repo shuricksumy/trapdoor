@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/elliptic"
 	"errors"
@@ -50,6 +51,10 @@ func (s *Server) setupStatus(ctx context.Context) api.SetupStatus {
 	if st.CAName != "" {
 		st.Defaults.CAName = st.CAName
 	}
+	if info, err := s.pkiSettings(ctx); err == nil {
+		st.Defaults.PKI = &info.Settings
+		st.Defaults.ServerCertDays = info.Settings.CertDays
+	}
 	return st
 }
 
@@ -82,6 +87,10 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := setup.Validate(req); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.checkSetupPKI(req); err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -119,7 +128,13 @@ func (s *Server) runSetup(ctx context.Context, req setup.Request) (api.SetupResu
 		return fail(http.StatusInternalServerError, "create %s: %v", dir, err)
 	}
 
-	// 1. Certificate authority: reuse an existing one.
+	// 1. Certificate settings (<pki>/vars), then the certificate authority:
+	// reuse an existing one.
+	if req.PKI != nil {
+		if err := s.writePKISettings(*req.PKI); err != nil {
+			return fail(http.StatusInternalServerError, "write the certificate settings: %v", err)
+		}
+	}
 	p := s.PKI()
 	if p == nil {
 		kt, err := keyType(req.KeyType)
@@ -145,7 +160,7 @@ func (s *Server) runSetup(ctx context.Context, req setup.Request) (api.SetupResu
 			// A client or a revoked/expired certificate has the name.
 			return fail(http.StatusConflict, "a %s certificate named %q exists; delete it first", c.Status, serverCertName)
 		}
-		if _, err := p.Issue(ctx, pki.IssueRequest{Name: serverCertName, Kind: pki.KindServer}); err != nil {
+		if _, err := p.Issue(ctx, pki.IssueRequest{Name: serverCertName, Kind: pki.KindServer, Validity: time.Duration(req.ServerCertDays) * 24 * time.Hour}); err != nil {
 			return fail(http.StatusInternalServerError, "issue the server certificate: %v", err)
 		}
 	default:
@@ -364,4 +379,31 @@ func nobodyGroup() string {
 		return "nobody"
 	}
 	return "nogroup"
+}
+
+// checkSetupPKI checks the certificate settings of a setup request: valid
+// values, and no certificate that would outlive a new CA.
+func (s *Server) checkSetupPKI(req setup.Request) error {
+	if req.ServerCertDays < 0 || req.ServerCertDays > pki.MaxCertDays {
+		return fmt.Errorf("the server certificate lifetime must be 1 to %d days", pki.MaxCertDays)
+	}
+	if req.PKI == nil {
+		return nil
+	}
+	if err := toVars(*req.PKI).Validate(); err != nil {
+		return err
+	}
+	if s.PKI() != nil {
+		return nil // the CA exists: certificates end with it at the latest
+	}
+	ca := cmp.Or(req.PKI.CADays, pkiDefaults().CADays)
+	for _, c := range []struct {
+		what string
+		n    int
+	}{{"the server certificate", req.ServerCertDays}, {"client certificates", req.PKI.CertDays}} {
+		if c.n > ca {
+			return fmt.Errorf("%s (%d days) cannot be valid longer than the CA (%d days)", c.what, c.n, ca)
+		}
+	}
+	return nil
 }

@@ -9,6 +9,7 @@
   import ServerBackup from '../lib/ServerBackup.svelte';
   import ServerScripts from '../lib/ServerScripts.svelte';
   import ClientTemplate from '../lib/ClientTemplate.svelte';
+  import PKISettings from '../lib/PKISettings.svelte';
   import { where } from '../lib/location.js';
 
   let cfg = $state(null); // last loaded server config
@@ -309,6 +310,8 @@
 </Fold>
 
 <ClientTemplate />
+
+<PKISettings />
 
 <ServerScripts />
 

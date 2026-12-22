@@ -3,6 +3,8 @@
   import { api } from '../lib/api.js';
   import { navigate, settings, toast, servers, currentServer } from '../lib/state.svelte.js';
   import { nodeTitle } from '../lib/location.js';
+  import PKIFields from '../lib/PKIFields.svelte';
+  import { body as pkiBody, span } from '../lib/pkiSettings.js';
 
   let status = $state(null);
   let loadError = $state('');
@@ -13,6 +15,7 @@
   let result = $state(null);
   let running = $state(false);
   let samePort = $state(true);
+  let pkiProblems = $state([]);
 
   const ipv4 = /^(\d{1,3}\.){3}\d{1,3}$/;
   const host = /^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$|^[0-9a-fA-F:]+$/;
@@ -36,7 +39,7 @@
   });
   const hostOk = $derived(f && host.test(f.public_host.trim()));
   const subnetOk = $derived(f && /^(\d{1,3}\.){3}\d{1,3}\/\d{1,2}$/.test(f.subnet));
-  const canSubmit = $derived(f && hostOk && subnetOk && !busy);
+  const canSubmit = $derived(f && hostOk && subnetOk && !busy && pkiProblems.length === 0);
 
   const tlsLabel = {
     'tls-crypt-v2': 'tls-crypt-v2, a key per client',
@@ -64,6 +67,10 @@
     error = '';
     try {
       const body = { ...f, public_host: f.public_host.trim(), public_port: samePort ? f.port : Number(f.public_port), port: Number(f.port) };
+      if (f.pki) {
+        body.pki = pkiBody(f.pki);
+        body.server_cert_days = Number(f.server_cert_days) || 0;
+      }
       result = await api('/setup', { method: 'POST', body });
       running = result.running;
       settings.setupNeeded = false;
@@ -225,6 +232,11 @@
             </label>
           </div>
           {#if f.tls === 'none'}<p class="banner warn">Without control channel protection the server answers anyone who probes the port.</p>{/if}
+          {#if f.pki}
+            <h3>Certificate lifetimes and names</h3>
+            <PKIFields bind:s={f.pki} bind:serverDays={f.server_cert_days} caEditable={!status.has_pki} bind:problems={pkiProblems} />
+            <p class="hint">Saved in easyrsa’s <span class="mono">vars</span> file in the PKI folder; change everything but the CA lifetime later on the Server page.</p>
+          {/if}
         </details>
       </section>
 
@@ -244,6 +256,7 @@ proto {f.proto}{f.two_factor ? '\nauth-user-pass' : ''}</pre>
         <dt>DNS</dt><dd>{f.dns.length ? f.dns.join(', ') : 'Their own'}</dd>
         <dt>Login</dt><dd>{f.two_factor ? 'Certificate + code' : 'Certificate'}</dd>
         <dt>Keys</dt><dd>{keyLabel[f.key_type]}, {f.tls}</dd>
+        {#if f.pki}<dt>Certificates</dt><dd>{status.has_pki ? 'existing CA' : `CA ${span(f.pki.ca_days)}`}; server {f.server_cert_days} days, clients {f.pki.cert_days} days</dd>{/if}
       </dl>
       <p class="hint">Nothing is written until you create the server.</p>
     </aside>
@@ -272,6 +285,7 @@ proto {f.proto}{f.two_factor ? '\nauth-user-pass' : ''}</pre>
   .advanced summary { cursor: pointer; color: var(--ink-2); font-weight: 500; }
   .advanced[open] summary { margin-bottom: var(--space-3); }
   .advanced .banner { margin-top: var(--space-3); }
+  .advanced h3 { margin: var(--space-4) 0 var(--space-3); font-size: var(--step-0); }
   .submit { display: flex; justify-content: flex-end; }
   input[aria-invalid='true'] { border-color: var(--bad); }
 

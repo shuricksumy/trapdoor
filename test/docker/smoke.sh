@@ -79,7 +79,7 @@ grep -q '"needed":true' "$WORK/setup-status.json" || fail "setup not needed: $(c
 grep -q '"fixed_port":1194' "$WORK/setup-status.json" || fail "no fixed port: $(cat "$WORK/setup-status.json")"
 grep -q '"public_port":11194' "$WORK/setup-status.json" || fail "public port not from VPN_PORT"
 api -H "Content-Type: application/json" -m 90 \
-	-d '{"public_host":"127.0.0.1","public_port":11194,"subnet":"10.77.0.0/24","dns":["10.77.0.1"]}' \
+	-d '{"public_host":"127.0.0.1","public_port":11194,"subnet":"10.77.0.0/24","dns":["10.77.0.1"],"server_cert_days":3650,"pki":{"ca_days":7300,"cert_days":400,"crl_days":180,"dn":"org","country":"US","org":"Smoke Test"}}' \
 	"$WEB/api/v1/servers/openvpn/setup" >"$WORK/setup.json" || fail "setup failed"
 grep -q '"running":true' "$WORK/setup.json" || fail "OpenVPN not running after setup: $(cat "$WORK/setup.json")"
 vpnlog "NAT 10.77.0.0/255.255.255.0" || fail "NAT not derived from server.conf"
@@ -87,6 +87,14 @@ sudo grep -q "^remote 127.0.0.1 11194$" "$WORK/openvpn/client-template.txt" || f
 code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
 	-d '{"public_host":"127.0.0.1"}' "$WEB/api/v1/servers/openvpn/setup")
 [[ $code == 409 ]] || fail "second setup answered $code, want 409"
+
+log "certificate settings from the setup: <pki>/vars, a 20-year CA, a 10-year server certificate, org names"
+PKI=$WORK/openvpn/easy-rsa/pki
+sudo grep -q '^set_var EASYRSA_CA_EXPIRE    "7300"$' "$PKI/vars" || fail "vars: $(sudo cat "$PKI/vars")"
+sudo openssl x509 -in "$PKI/ca.crt" -noout -subject | grep -q "O *= *Smoke Test" || fail "CA subject: $(sudo openssl x509 -in "$PKI/ca.crt" -noout -subject)"
+sudo openssl x509 -in "$PKI/ca.crt" -noout -checkend $((7290 * 86400)) >/dev/null || fail "CA shorter than 20 years"
+sudo openssl x509 -in "$PKI/issued/server.crt" -noout -checkend $((3640 * 86400)) >/dev/null || fail "server certificate shorter than 10 years"
+sudo openssl crl -in "$PKI/crl.pem" -noout -nextupdate >/dev/null || fail "no CRL"
 
 log "agent reaches OpenVPN's management interface (shared network namespace)"
 for _ in $(seq 60); do api "$WEB/api/v1/status" | grep -q '"openvpn_version":"OpenVPN' && break; sleep 1; done
@@ -105,6 +113,8 @@ sudo openvpn --config "$WORK/alice.ovpn" >"$WORK/client.log" 2>&1 &
 CLIENT_PID=$!
 for _ in $(seq 30); do grep -q "Initialization Sequence Completed" "$WORK/client.log" 2>/dev/null && break; sleep 1; done
 grep -q "Initialization Sequence Completed" "$WORK/client.log" || fail "alice could not connect"
+sudo openssl x509 -in "$PKI/issued/alice.crt" -noout -subject | grep -q "C *= *US, O *= *Smoke Test, CN *= *alice" || fail "alice subject: $(sudo openssl x509 -in "$PKI/issued/alice.crt" -noout -subject)"
+! sudo openssl x509 -in "$PKI/issued/alice.crt" -noout -checkend $((401 * 86400)) >/dev/null || fail "alice longer than 400 days"
 for _ in $(seq 15); do curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/sessions" | grep -q '"name":"alice"' && break; sleep 1; done
 curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/sessions" | grep -q '"name":"alice"' || fail "alice not in live sessions"
 ping -c 2 -W 2 10.77.0.1 >/dev/null || fail "no traffic through the tunnel"

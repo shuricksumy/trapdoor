@@ -74,6 +74,8 @@ type AgentClient interface {
 	ClientTemplate(ctx context.Context) (api.ClientTemplate, error)
 	CheckClientTemplate(ctx context.Context, u api.ClientTemplateUpdate) (api.ConfigCheck, error)
 	SaveClientTemplate(ctx context.Context, u api.ClientTemplateUpdate) (api.ClientTemplate, error)
+	PKISettings(ctx context.Context) (api.PKISettingsInfo, error)
+	SetPKISettings(ctx context.Context, p api.PKISettings) (api.PKISettingsInfo, error)
 	ClientTemplateBackups(ctx context.Context) ([]api.ConfigBackup, error)
 	ClientTemplateBackup(ctx context.Context, name string) (string, error)
 	SetupStatus(ctx context.Context) (api.SetupStatus, error)

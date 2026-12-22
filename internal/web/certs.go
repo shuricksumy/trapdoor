@@ -18,6 +18,8 @@ func (s *Server) registerCertRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/servers/{server}/certs/renew", s.handleRenewMany)
 	mux.HandleFunc("GET /api/v1/servers/{server}/cert-defaults", s.handleGetCertDefaults)
 	mux.HandleFunc("PUT /api/v1/servers/{server}/cert-defaults", s.handleSetCertDefaults)
+	mux.HandleFunc("GET /api/v1/servers/{server}/pki/settings", s.handleGetPKISettings)
+	mux.HandleFunc("PUT /api/v1/servers/{server}/pki/settings", s.handleSetPKISettings)
 	mux.HandleFunc("GET /api/v1/servers/{server}/certs/{name}", s.handleGetCert)
 	mux.HandleFunc("DELETE /api/v1/servers/{server}/certs/{name}", s.handleRemoveCert)
 	mux.HandleFunc("POST /api/v1/servers/{server}/certs/{name}/revoke", s.handleRevokeCert)
@@ -404,27 +406,66 @@ func (s *Server) handleKillSession(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// settingCertDays holds each OpenVPN server's lifetime for new and renewed
-// client certificates (server id → days).
+// settingCertDays held each OpenVPN server's lifetime for new and renewed
+// client certificates (server id → days) before it moved to the agent's
+// <pki>/vars (EASYRSA_CERT_EXPIRE). Only nodes with an older agent use it.
 const settingCertDays = "openvpn.cert_days"
 
-// certDays is the server's lifetime for new certificates; 0 = the agent's
-// default (825 days).
-func (s *Server) certDays(r *http.Request) int {
+func (s *Server) legacyCertDays(r *http.Request) (map[string]int, int) {
 	m := map[string]int{}
 	_, _ = s.Stats.DB.Setting(r.Context(), settingCertDays, &m)
-	return m[r.PathValue("server")]
+	return m, m[r.PathValue("server")]
+}
+
+// certDays is the lifetime to put into a request that has none: 0, as the
+// agent applies its default from <pki>/vars itself. A value still kept in
+// the database moves into vars the first time; with an agent that is too
+// old for that, the database value is used as before.
+func (s *Server) certDays(r *http.Request) int {
+	m, days := s.legacyCertDays(r)
+	if days == 0 {
+		return 0
+	}
+	b := s.agent(r)
+	info, err := b.PKISettings(r.Context())
+	if err != nil || !info.HasCA {
+		return days
+	}
+	set := info.InFile
+	set.CertDays = days
+	if _, err := b.SetPKISettings(r.Context(), set); err != nil {
+		return days
+	}
+	delete(m, r.PathValue("server"))
+	if err := s.Stats.DB.SetSetting(r.Context(), settingCertDays, m); err != nil {
+		s.Log.Warn("cert days: could not drop the old setting", "err", err)
+	}
+	s.Log.Info("cert days moved to the PKI's vars file", "server", r.PathValue("server"), "days", days)
+	return 0
 }
 
 // CertDefaults is GET / PUT /api/v1/servers/{server}/cert-defaults.
 type CertDefaults struct {
 	// ValidityDays for new and renewed client certificates (1-3650); 0 =
-	// the default, 825.
+	// the default, 825. Kept as EASYRSA_CERT_EXPIRE in <pki>/vars.
 	ValidityDays int `json:"validity_days"`
 }
 
 func (s *Server) handleGetCertDefaults(w http.ResponseWriter, r *http.Request) {
-	httpx.WriteJSON(w, http.StatusOK, CertDefaults{ValidityDays: s.certDays(r)})
+	if days := s.certDays(r); days != 0 {
+		httpx.WriteJSON(w, http.StatusOK, CertDefaults{ValidityDays: days})
+		return
+	}
+	info, err := s.agent(r).PKISettings(r.Context())
+	if agent.IsStatus(err, http.StatusNotFound) {
+		httpx.WriteJSON(w, http.StatusOK, CertDefaults{})
+		return
+	}
+	if err != nil {
+		s.agentError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, CertDefaults{ValidityDays: info.InFile.CertDays})
 }
 
 func (s *Server) handleSetCertDefaults(w http.ResponseWriter, r *http.Request) {
@@ -436,20 +477,62 @@ func (s *Server) handleSetCertDefaults(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "validity_days: 1-3650 (0: the default, 825)")
 		return
 	}
-	m := map[string]int{}
-	if _, err := s.Stats.DB.Setting(r.Context(), settingCertDays, &m); err != nil {
-		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+	b := s.agent(r)
+	info, err := b.PKISettings(r.Context())
+	switch {
+	case agent.IsStatus(err, http.StatusNotFound):
+		// an older agent: keep it in the database
+		m, _ := s.legacyCertDays(r)
+		if req.ValidityDays == 0 {
+			delete(m, r.PathValue("server"))
+		} else {
+			m[r.PathValue("server")] = req.ValidityDays
+		}
+		if err := s.Stats.DB.SetSetting(r.Context(), settingCertDays, m); err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	case err != nil:
+		s.agentError(w, err)
 		return
-	}
-	if req.ValidityDays == 0 {
-		delete(m, r.PathValue("server"))
-	} else {
-		m[r.PathValue("server")] = req.ValidityDays
-	}
-	if err := s.Stats.DB.SetSetting(r.Context(), settingCertDays, m); err != nil {
-		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
-		return
+	default:
+		set := info.InFile
+		set.CertDays = req.ValidityDays
+		if _, err := b.SetPKISettings(r.Context(), set); err != nil {
+			s.agentError(w, err)
+			return
+		}
+		if m, old := s.legacyCertDays(r); old != 0 {
+			delete(m, r.PathValue("server"))
+			_ = s.Stats.DB.SetSetting(r.Context(), settingCertDays, m)
+		}
 	}
 	s.audit(r, "cert.defaults", fmt.Sprint(req.ValidityDays))
 	httpx.WriteJSON(w, http.StatusOK, req)
+}
+
+// Certificate settings of an OpenVPN server's PKI (<pki>/vars).
+
+func (s *Server) handleGetPKISettings(w http.ResponseWriter, r *http.Request) {
+	s.certDays(r) // moves an old database value into vars first
+	info, err := s.agent(r).PKISettings(r.Context())
+	if err != nil {
+		s.agentError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, info)
+}
+
+func (s *Server) handleSetPKISettings(w http.ResponseWriter, r *http.Request) {
+	var req api.PKISettings
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	info, err := s.agent(r).SetPKISettings(r.Context(), req)
+	if err != nil {
+		s.agentError(w, err)
+		return
+	}
+	s.audit(r, "pki.settings", fmt.Sprintf("cert_days=%d crl_days=%d dn=%s", req.CertDays, req.CRLDays, req.DN))
+	httpx.WriteJSON(w, http.StatusOK, info)
 }

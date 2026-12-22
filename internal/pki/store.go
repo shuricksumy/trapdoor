@@ -1,11 +1,11 @@
 package pki
 
 import (
+	"cmp"
 	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -29,8 +29,11 @@ const (
 
 // Options configure a Store.
 type Options struct {
-	CertValidity time.Duration // default DefaultCertValidity
-	CRLValidity  time.Duration // default DefaultCRLValidity
+	// CertValidity and CRLValidity override <pki>/vars (EASYRSA_CERT_EXPIRE,
+	// EASYRSA_CRL_DAYS); without either, DefaultCertValidity and
+	// DefaultCRLValidity.
+	CertValidity time.Duration
+	CRLValidity  time.Duration
 	// CAPassphrase unlocks an encrypted ca.key.
 	CAPassphrase string
 	// CRLCopies are extra paths that get a copy of crl.pem after every
@@ -44,7 +47,7 @@ type Options struct {
 type InitOptions struct {
 	CommonName string        // CA common name, default "trapdoor CA"
 	KeyType    KeyType       // default DefaultKeyType
-	Validity   time.Duration // default DefaultCAValidity
+	Validity   time.Duration // default EASYRSA_CA_EXPIRE from <pki>/vars, else DefaultCAValidity
 }
 
 // Store is the native Go PKI on an easyrsa-compatible directory.
@@ -85,8 +88,9 @@ func Init(dir string, init InitOptions, opts Options) (*Store, error) {
 	if init.KeyType.Algo == "" {
 		init.KeyType = DefaultKeyType
 	}
+	vars := s.vars()
 	if init.Validity == 0 {
-		init.Validity = DefaultCAValidity
+		init.Validity = cmp.Or(days(vars.CADays), DefaultCAValidity)
 	}
 
 	for _, d := range []string{
@@ -111,9 +115,10 @@ func Init(dir string, init InitOptions, opts Options) (*Store, error) {
 		return nil, err
 	}
 	now := s.now()
+	subject, _ := vars.subject(init.CommonName)
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: init.CommonName},
+		Subject:               subject,
 		NotBefore:             now,
 		NotAfter:              now.Add(init.Validity),
 		IsCA:                  true,
@@ -156,16 +161,25 @@ func Init(dir string, init InitOptions, opts Options) (*Store, error) {
 }
 
 func newStore(dir string, opts Options) *Store {
-	if opts.CertValidity == 0 {
-		opts.CertValidity = DefaultCertValidity
-	}
-	if opts.CRLValidity == 0 {
-		opts.CRLValidity = DefaultCRLValidity
-	}
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
 	return &Store{dir: dir, opts: opts}
+}
+
+// vars reads <pki>/vars on every use, so changes apply without a restart.
+// Values that cannot be used are left out (ReadVars reports them).
+func (s *Store) vars() Vars {
+	v, _, _, _, _ := ReadVars(s.dir)
+	return v
+}
+
+// Validity returns the default lifetime of new certificates and of the CRL:
+// the Options, else <pki>/vars, else the built-in defaults.
+func (s *Store) Validity() (cert, crl time.Duration) {
+	v := s.vars()
+	return cmp.Or(s.opts.CertValidity, days(v.CertDays), DefaultCertValidity),
+		cmp.Or(s.opts.CRLValidity, days(v.CRLDays), DefaultCRLValidity)
 }
 
 // Dir returns the PKI directory.
@@ -286,8 +300,9 @@ func (s *Store) Issue(_ context.Context, req IssueRequest) (Cert, error) {
 		if err != nil {
 			return err
 		}
+		subject, _ := s.vars().subject(name)
 		csrDER, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
-			Subject:            pkix.Name{CommonName: name},
+			Subject:            subject,
 			SignatureAlgorithm: signatureAlgorithm(key.Public()),
 		}, key)
 		if err != nil {
@@ -297,7 +312,7 @@ func (s *Store) Issue(_ context.Context, req IssueRequest) (Cert, error) {
 		if err != nil {
 			return err
 		}
-		cert, certPEM, err := s.sign(caCert, caKey, name, req.Kind, key.Public(), req.Validity)
+		cert, certPEM, idxSubject, err := s.sign(caCert, caKey, name, req.Kind, key.Public(), req.Validity)
 		if err != nil {
 			return err
 		}
@@ -314,7 +329,7 @@ func (s *Store) Issue(_ context.Context, req IssueRequest) (Cert, error) {
 			return err
 		}
 
-		e := indexEntry{Status: 'V', NotAfter: cert.NotAfter, Serial: serial, File: "unknown", Subject: "/CN=" + name}
+		e := indexEntry{Status: 'V', NotAfter: cert.NotAfter, Serial: serial, File: "unknown", Subject: idxSubject}
 		entries = append(entries, e)
 		if err := s.writeIndex(entries); err != nil {
 			return err
@@ -427,7 +442,7 @@ func (s *Store) Renew(_ context.Context, name string, validity time.Duration) (C
 			kind = KindServer
 		}
 
-		cert, certPEM, err := s.sign(caCert, caKey, name, kind, old.PublicKey, validity)
+		cert, certPEM, idxSubject, err := s.sign(caCert, caKey, name, kind, old.PublicKey, validity)
 		if err != nil {
 			return err
 		}
@@ -449,7 +464,7 @@ func (s *Store) Renew(_ context.Context, name string, validity time.Duration) (C
 		if err := s.writeIssued(name, serial, certPEM); err != nil {
 			return err
 		}
-		e := indexEntry{Status: 'V', NotAfter: cert.NotAfter, Serial: serial, File: "unknown", Subject: "/CN=" + name}
+		e := indexEntry{Status: 'V', NotAfter: cert.NotAfter, Serial: serial, File: "unknown", Subject: idxSubject}
 		entries = append(entries, e)
 		if err := s.writeIndex(entries); err != nil {
 			return err
@@ -597,6 +612,7 @@ func (s *Store) genCRL(entries []indexEntry) error {
 	}
 
 	now := s.now()
+	_, crlValidity := s.Validity()
 	number := big.NewInt(now.Unix())
 	// The CRL number must grow; use the clock, or previous+1 if that is higher.
 	if data, err := os.ReadFile(s.path("crl.pem")); err == nil {
@@ -619,7 +635,7 @@ func (s *Store) genCRL(entries []indexEntry) error {
 	der, err := x509.CreateRevocationList(rand.Reader, &x509.RevocationList{
 		Number:                    number,
 		ThisUpdate:                now,
-		NextUpdate:                now.Add(s.opts.CRLValidity),
+		NextUpdate:                now.Add(crlValidity),
 		RevokedCertificateEntries: revoked,
 		SignatureAlgorithm:        signatureAlgorithm(caCert.PublicKey),
 	}, issuer, caKey)
@@ -641,24 +657,32 @@ func (s *Store) genCRL(entries []indexEntry) error {
 	return nil
 }
 
-func (s *Store) sign(caCert *x509.Certificate, caKey crypto.Signer, name string, kind Kind, pub crypto.PublicKey, validity time.Duration) (*x509.Certificate, []byte, error) {
+// sign issues a certificate with the subject from <pki>/vars and returns it
+// with its index.txt subject. It never outlives the CA: a longer validity
+// ends with the CA.
+func (s *Store) sign(caCert *x509.Certificate, caKey crypto.Signer, name string, kind Kind, pub crypto.PublicKey, validity time.Duration) (*x509.Certificate, []byte, string, error) {
 	if validity == 0 {
-		validity = s.opts.CertValidity
+		validity, _ = s.Validity()
 	}
 	serial, err := newSerial()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	ski, err := subjectKeyID(pub)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	now := s.now()
+	notAfter := now.Add(validity)
+	if notAfter.After(caCert.NotAfter) {
+		notAfter = caCert.NotAfter
+	}
+	subject, idxSubject := s.vars().subject(name)
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: name},
+		Subject:               subject,
 		NotBefore:             now,
-		NotAfter:              now.Add(validity),
+		NotAfter:              notAfter,
 		BasicConstraintsValid: true,
 		SubjectKeyId:          ski,
 		SignatureAlgorithm:    signatureAlgorithm(caCert.PublicKey),
@@ -674,13 +698,13 @@ func (s *Store) sign(caCert *x509.Certificate, caKey crypto.Signer, name string,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, caCert, pub, caKey)
 	if err != nil {
-		return nil, nil, fmt.Errorf("sign %s: %w", name, err)
+		return nil, nil, "", fmt.Errorf("sign %s: %w", name, err)
 	}
 	cert, err := x509.ParseCertificate(der)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
-	return cert, encodeCert(der), nil
+	return cert, encodeCert(der), idxSubject, nil
 }
 
 // markRevoked sets e to revoked now with an optional openssl reason string.

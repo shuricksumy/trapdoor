@@ -129,10 +129,13 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
       reconnecting
 - [x] *Check this client*: did it try to connect, was it accepted, which routes and access rules
       apply, does the target answer, with a plain answer at the end
-- [ ] easyrsa `vars` in the native PKI: certificate name fields (`EASYRSA_DN` org mode:
-      country, province, city, org, email, OU), key type and size, digest, CA / certificate /
-      CRL lifetimes, read from `<pki>/vars` (or `TD_EASYRSA_VARS`), so new certificates match
-      what easyrsa and openvpn-ui made; shown on the Server page
+- [x] easyrsa `vars` in the native PKI: CA / certificate / CRL lifetimes and the name fields
+      (`EASYRSA_DN` org mode: country, province, city, org, OU, email) from `<pki>/vars`, set in
+      the setup and on the Server page, so new certificates match what easyrsa and openvpn-ui
+      made (checked against easyrsa 3.2 in CI) (#170)
+- [ ] easyrsa `vars`, the rest: key type and size (`EASYRSA_ALGO`, `_CURVE`, `_KEY_SIZE`) and
+      digest (`EASYRSA_DIGEST`) for new keys; a `vars` file outside the PKI folder
+      (`TD_EASYRSA_VARS`, openvpn-ui keeps it next to easyrsa)
 - [ ] ~~Optional easyrsa backend for the PKI interface~~ deferred: the native PKI already writes
       easyrsa's layout (checked against easyrsa 3.2 in CI) and easyrsa can be used next to it;
       a backend would only add hardware-held CA keys (HSM / PKCS#11) at the cost of a shell and

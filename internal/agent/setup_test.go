@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/x509"
 	"io"
 	"log/slog"
 	"net/http/httptest"
@@ -43,7 +44,8 @@ func TestSetup(t *testing.T) {
 	}
 
 	res, err := c.Setup(ctx, api.SetupRequest{PublicHost: "vpn.example.com", PublicPort: 443, Proto: "tcp",
-		DNS: []string{"1.1.1.1"}, FullTunnel: true, TwoFactor: true, KeyType: "ec384"})
+		DNS: []string{"1.1.1.1"}, FullTunnel: true, TwoFactor: true, KeyType: "ec384",
+		PKI: &api.PKISettings{CADays: 3000, CertDays: 500, CRLDays: 200, DN: "org", Org: "Example"}, ServerCertDays: 2000})
 	if err != nil {
 		t.Fatalf("setup: %v", err)
 	}
@@ -59,6 +61,19 @@ func TestSetup(t *testing.T) {
 	}
 	if s.PKI() == nil {
 		t.Fatal("PKI not switched on")
+	}
+	// the certificate settings went to <pki>/vars and were used
+	if vars, _ := os.ReadFile(filepath.Join(cfg.PKIDir, "vars")); !strings.Contains(string(vars), `set_var EASYRSA_CA_EXPIRE    "3000"`) {
+		t.Errorf("vars:\n%s", vars)
+	}
+	for f, days := range map[string]time.Duration{"ca.crt": 3000, "issued/server.crt": 2000} {
+		c, err := x509.ParseCertificate(pemBlock(t, filepath.Join(cfg.PKIDir, f)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.NotAfter.Sub(c.NotBefore) != days*24*time.Hour || len(c.Subject.Organization) != 1 || c.Subject.Organization[0] != "Example" {
+			t.Errorf("%s: %v %s", f, c.NotAfter.Sub(c.NotBefore), c.Subject)
+		}
 	}
 	// The server certificate is not a client, and a client profile builds.
 	if _, err := c.IssueCert(ctx, api.IssueCertRequest{Name: "alice"}); err != nil {
