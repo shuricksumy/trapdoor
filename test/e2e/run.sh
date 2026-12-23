@@ -223,7 +223,8 @@ sleep 3 # connlog leaves out the last 2 seconds
 api "$API/v1/servers/openvpn/connlog" >"$WORK/connlog.json"
 for want in '"kind":"connect","name":"alice","address":"127.0.0.1:[0-9]*","detail":"OpenVPN 2\.[0-9.]* on linux"' \
 	'"kind":"duplicate","name":"alice"' '"kind":"cipher","name":"alice","address":"127.0.0.1:[0-9]*","detail":"AES-128-CBC"'; do
-	grep -q "$want" "$WORK/connlog.json" || fail "not in the connlog: $want: $(cat "$WORK/connlog.json")"
+	grep -q "$want" "$WORK/connlog.json" || fail "not in the connlog: $want: $(cat "$WORK/connlog.json")
+server.log: $(grep -i "cipher\|MULTI: new" "$WORK/server.log" | tail -20)"
 done
 recorded() { webapi "$WEB/api/v1/servers/openvpn/attempts" | grep -q '"kind":"cipher","name":"alice"' &&
 	webapi "$WEB/api/v1/servers/openvpn/attempts" | grep -q '"kind":"duplicate","name":"alice"'; }

@@ -177,12 +177,15 @@ func TestParsePatterns(t *testing.T) {
 		line("udp4:203.0.113.6:4001 TLS Error: TLS handshake failed"),
 		line("carol/udp4:203.0.113.5:4000 MULTI: bad source address from client [192.0.2.1], packet dropped"),
 		line("carol/udp4:203.0.113.5:4000 [carol] Inactivity timeout (--ping-restart), restarting"),
+		line("dave/203.0.113.11:5000 [dave] Peer Connection Initiated with [AF_INET]203.0.113.11:5000"),
+		line("dave/203.0.113.11:5000 PUSH: No common cipher between server and client. Server data-ciphers: 'AES-256-GCM', client supports cipher 'BF-CBC'"),
 	})
 	want := []api.ConnEvent{
 		{Kind: "connect", Name: "carol", Address: "203.0.113.5:4000", Detail: "OpenVPN 3.10.4 on ios, net.openvpn.connect.ios 3.4.2-5440script"},
 		{Kind: "tls", Address: "203.0.113.6:4001", Detail: "unsupported protocol"},
 		{Kind: "source", Name: "carol", Address: "203.0.113.5:4000", Detail: "192.0.2.1"},
 		{Kind: "lost", Name: "carol", Address: "203.0.113.5:4000"},
+		{Kind: "cipher", Name: "dave", Address: "203.0.113.11:5000", Detail: "BF-CBC"},
 	}
 	for i := range ev {
 		ev[i].Time = time.Time{}

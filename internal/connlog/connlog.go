@@ -33,7 +33,8 @@ var (
 	// "MULTI: new connection by client 'alice' will cause previous active sessions by this client to be dropped. ..."
 	reDuplicate = regexp.MustCompile(`^MULTI: new connection by client '(.*)' will cause previous active sessions`)
 	// "PUSH: No common cipher between server and client. Server data-ciphers: '…', client supported ciphers 'AES-128-CBC'"
-	reNoCipher = regexp.MustCompile(`^PUSH: No common cipher between server and client\..*client supported ciphers '([^']*)'`)
+	// ("client supports cipher '…'" from a client that sends no IV_CIPHERS)
+	reNoCipher = regexp.MustCompile(`^PUSH: No common cipher between server and client\..*client (?:supported ciphers|supports cipher) '([^']*)'`)
 	// "OpenSSL: error:0A0000C1:SSL routines::no shared cipher:"
 	reOpenSSL = regexp.MustCompile(`^OpenSSL: error:[0-9A-Fa-f]+:[^:]*:[^:]*:([^:]+)`)
 	// "[bob] Inactivity timeout (--ping-restart), restarting"
@@ -63,12 +64,15 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 	last := "" // the address of the last line that had one
 	for _, l := range lines {
 		name, addr, msg := split(l.Text)
-		if addr == "" && last != "" && open[last] != nil {
-			// A few lines about the client being set up carry no address;
-			// they follow its "Peer Connection Initiated" line.
-			a := open[last]
-			if m := reDuplicate.FindStringSubmatch(msg); m != nil {
-				out = append(out, api.ConnEvent{Time: l.Time, Kind: api.ConnDuplicate, Name: clean(m[1]), Address: last})
+		// A few lines about the client being set up may carry no address;
+		// they follow its "Peer Connection Initiated" line.
+		at := addr
+		if at == "" {
+			at = last
+		}
+		if a := open[at]; a != nil {
+			if m := reDuplicate.FindStringSubmatch(msg); m != nil && addr == "" {
+				out = append(out, api.ConnEvent{Time: l.Time, Kind: api.ConnDuplicate, Name: clean(m[1]), Address: at})
 				continue
 			}
 			if m := reNoCipher.FindStringSubmatch(msg); m != nil {
@@ -77,7 +81,7 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 					out[a.ok-1].Kind, out[a.ok-1].Detail = api.ConnCipher, detail
 					a.ok = 0
 				} else {
-					out = append(out, api.ConnEvent{Time: l.Time, Kind: api.ConnCipher, Name: a.name, Address: last, Detail: detail})
+					out = append(out, api.ConnEvent{Time: l.Time, Kind: api.ConnCipher, Name: a.name, Address: at, Detail: detail})
 				}
 				continue
 			}
