@@ -200,24 +200,31 @@ api -X POST "$API/v1/servers/openvpn/certs/alice/unrevoke" >/dev/null
 connect "$WORK/alice.ovpn" "$WORK/client3.log" || fail "unrevoked alice could not connect"
 
 log "OpenVPN's log tells more: the device, a profile used twice, no cipher in common"
-wait_for 15 offline alice || fail "alice still online"
+# Every management command adds lines to the 250 OpenVPN remembers: poll
+# slowly here and read the log once, or the lines to find roll out.
+slowly() { # slowly <seconds> <command...>
+	local n=$1; shift
+	for _ in $(seq "$n"); do "$@" && return 0; sleep 1; done
+	return 1
+}
+slowly 15 offline alice || fail "alice still online"
 openvpn --config "$WORK/alice.ovpn" >"$WORK/first.log" 2>&1 &
 FIRST=$!
 PIDS+=($FIRST)
-wait_for 15 online alice || fail "first alice not online"
+slowly 15 online alice || fail "first alice not online"
 connect "$WORK/alice.ovpn" "$WORK/second.log" || fail "second alice could not connect"
 kill "$FIRST" 2>/dev/null || true
-wait_for 15 offline alice || fail "alice still online after both left"
+slowly 15 offline alice || fail "alice still online after both left"
 sleep 6 # the web process records her disconnect before the next attempt
 sed 's/^cipher .*//' "$WORK/alice.ovpn" >"$WORK/alice-cbc.ovpn"
 echo "data-ciphers AES-128-CBC" >>"$WORK/alice-cbc.ovpn"
 connect "$WORK/alice-cbc.ovpn" "$WORK/client-cbc.log" && fail "a client without a common cipher connected"
-logged() { api "$API/v1/servers/openvpn/connlog" | grep -q "$1"; }
-wait_for 10 logged '"kind":"connect","name":"alice","address":"127.0.0.1:[0-9]*","detail":"OpenVPN 2\.[0-9.]* on linux"' ||
-	fail "no device in the connect: $(api "$API/v1/servers/openvpn/connlog")"
-wait_for 10 logged '"kind":"duplicate","name":"alice"' || fail "no duplicate: $(api "$API/v1/servers/openvpn/connlog")"
-wait_for 10 logged '"kind":"cipher","name":"alice","address":"127.0.0.1:[0-9]*","detail":"AES-128-CBC"' ||
-	fail "no cipher: $(api "$API/v1/servers/openvpn/connlog")"
+sleep 3 # connlog leaves out the last 2 seconds
+api "$API/v1/servers/openvpn/connlog" >"$WORK/connlog.json"
+for want in '"kind":"connect","name":"alice","address":"127.0.0.1:[0-9]*","detail":"OpenVPN 2\.[0-9.]* on linux"' \
+	'"kind":"duplicate","name":"alice"' '"kind":"cipher","name":"alice","address":"127.0.0.1:[0-9]*","detail":"AES-128-CBC"'; do
+	grep -q "$want" "$WORK/connlog.json" || fail "not in the connlog: $want: $(cat "$WORK/connlog.json")"
+done
 recorded() { webapi "$WEB/api/v1/servers/openvpn/attempts" | grep -q '"kind":"cipher","name":"alice"' &&
 	webapi "$WEB/api/v1/servers/openvpn/attempts" | grep -q '"kind":"duplicate","name":"alice"'; }
 wait_for 25 recorded || fail "not among the failed attempts: $(webapi "$WEB/api/v1/servers/openvpn/attempts")"
