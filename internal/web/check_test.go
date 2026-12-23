@@ -182,6 +182,12 @@ func TestCheckClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(check("router", ""), stepBad, "no data cipher in common. Update the app on the device, or add its cipher to data-ciphers in server.conf (the device offers AES-128-CBC)")
+	// OpenVPN keeps the refused client a few seconds: a short session ends after the attempt
+	if _, err := db.ExecContext(ctx, `INSERT INTO sessions (agent, name, client_id, real_address, connected_at, last_seen, disconnected_at)
+		VALUES ('openvpn', 'router', 1, '198.51.100.7:4000', ?1, ?1, ?2)`, now.Add(-5*time.Minute).Unix(), now.Add(-5*time.Minute+4*time.Second).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	expect(check("router", ""), stepBad, "no data cipher in common")
 	list = []store.Attempt{at(4, "duplicate", "198.51.100.8", ""), at(3, "duplicate", "198.51.100.7", ""), at(2, "source", "198.51.100.7", "192.168.77.5")}
 	for i := range 12 {
 		list = append(list, at(100+i, "lost", "198.51.100.7", ""))

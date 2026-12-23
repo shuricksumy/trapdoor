@@ -229,6 +229,8 @@ done
 recorded() { webapi "$WEB/api/v1/servers/openvpn/attempts" | grep -q '"kind":"cipher","name":"alice"' &&
 	webapi "$WEB/api/v1/servers/openvpn/attempts" | grep -q '"kind":"duplicate","name":"alice"'; }
 wait_for 25 recorded || fail "not among the failed attempts: $(webapi "$WEB/api/v1/servers/openvpn/attempts")"
+slowly 15 offline alice || fail "the refused alice stays online" # OpenVPN drops her after a few seconds
+sleep 6 # and the web process records that
 webapi "$WEB/api/v1/servers/openvpn/check/alice" >"$WORK/check2.json" || fail "check alice"
 python3 - "$WORK/check2.json" <<'PY' || fail "check alice: $(cat "$WORK/check2.json")"
 import json, sys

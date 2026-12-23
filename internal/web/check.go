@@ -324,7 +324,13 @@ func (c *checker) openvpnConnection() {
 	var refused *store.AttemptRow
 	if failed, err := db.FailedAttempts(c.ctx, c.id, c.now.Add(-7*24*time.Hour)); err == nil {
 		for i, a := range failed {
-			if a.Name == c.name && refusedWords[a.Kind] != "" && a.Last.After(last) && (refused == nil || a.Last.After(refused.Last)) {
+			after := last
+			if a.Kind == api.ConnCipher {
+				// OpenVPN keeps the refused client for a few seconds, which
+				// ends as a short session after the attempt
+				after = last.Add(-time.Minute)
+			}
+			if a.Name == c.name && refusedWords[a.Kind] != "" && a.Last.After(after) && (refused == nil || a.Last.After(refused.Last)) {
 				refused = &failed[i]
 			}
 		}
