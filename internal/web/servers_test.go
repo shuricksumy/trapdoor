@@ -134,7 +134,9 @@ func TestServersOpenVPNSummary(t *testing.T) {
 	post("/api/v1/servers/openvpn/certs", `{"name":"tablet","validity_days":10}`)
 	var connects []store.Attempt
 	for i := range 20 {
-		connects = append(connects, store.Attempt{Time: now.Add(-time.Duration(i+1) * time.Second), Kind: "connect", Name: "tv", IP: "203.0.113.4"})
+		// all in the last full hour: a loop counts within one hour
+		at := now.Truncate(time.Hour).Add(-time.Hour + time.Duration(i)*time.Minute)
+		connects = append(connects, store.Attempt{Time: at, Kind: "connect", Name: "tv", IP: "203.0.113.4"})
 	}
 	if err := e.col.DB.AddAttempts(context.Background(), "openvpn", connects, now); err != nil {
 		t.Fatal(err)
