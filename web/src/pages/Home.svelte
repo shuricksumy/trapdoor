@@ -64,8 +64,10 @@
   {/if}
 </section>
 
+<div class="nodes">
 {#each groups as g (g.node.key)}
-  <section class="node" aria-label="{g.node.machine} › node {g.node.name}">
+  <!-- Nodes sit side by side, each as wide as its cards need, and wrap. -->
+  <section class="node" style="--n: {Math.max(1, g.items.length)}" aria-label="{g.node.machine} › node {g.node.name}">
     <h2 class="where">
       <span class="faint">{g.node.machine}</span> › <span>node {g.node.name}</span>
       {#if g.node.error}<span class="bad small">not answering</span>{/if}
@@ -99,6 +101,7 @@
     {/if}
   </section>
 {/each}
+</div>
 
 <style>
   .page-head { margin-bottom: var(--space-5); }
@@ -129,7 +132,13 @@
   .dot.warn { background: var(--warn); }
   .dot.bad { background: var(--bad); }
 
-  .node { margin-bottom: var(--space-5); }
+  .nodes { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-4); }
+  .node {
+    --card: 230px;
+    flex: var(--n) 1 calc(var(--n) * var(--card) + (var(--n) - 1) * var(--space-4));
+    max-width: calc(var(--n) * 340px + (var(--n) - 1) * var(--space-4));
+    min-width: 0;
+  }
   .where { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-3); font-size: var(--step-0); font-weight: 600; }
   .where .bad { color: var(--bad); font-weight: 500; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-4); }
@@ -162,6 +171,8 @@
     .summary > div:nth-child(3) { padding-left: 0; border-left: 0; }
     .summary > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
     .list { padding: var(--space-2) var(--space-4) var(--space-3); }
+    .nodes { display: grid; gap: var(--space-5); }
+    .node { max-width: none; }
     .cards { grid-template-columns: 1fr 1fr; gap: var(--space-3); }
     .card { padding: var(--space-3); }
   }
