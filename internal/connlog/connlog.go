@@ -30,6 +30,19 @@ var (
 	reCN          = regexp.MustCompile(`(?:^|[,/]\s*)CN=([^,/]*)`)
 	// lines about a packet that has no client yet end with its address
 	reFrom = regexp.MustCompile(` from \[AF_INET6?\](\S+)$`)
+	// "MULTI: new connection by client 'alice' will cause previous active sessions by this client to be dropped. ..."
+	reDuplicate = regexp.MustCompile(`^MULTI: new connection by client '(.*)' will cause previous active sessions`)
+	// "PUSH: No common cipher between server and client. Server data-ciphers: '…', client supported ciphers 'AES-128-CBC'"
+	// ("client supports cipher '…'" from a client that sends no IV_CIPHERS)
+	reNoCipher = regexp.MustCompile(`^PUSH: No common cipher between server and client\..*client (?:supported ciphers|supports cipher) '([^']*)'`)
+	// "OpenSSL: error:0A0000C1:SSL routines::no shared cipher:"
+	reOpenSSL = regexp.MustCompile(`^OpenSSL: error:[0-9A-Fa-f]+:[^:]*:[^:]*:([^:]+)`)
+	// "[bob] Inactivity timeout (--ping-restart), restarting"
+	reLost = regexp.MustCompile(`^\[(.*)\] Inactivity timeout \(--ping-restart\)`)
+	// "MULTI: bad source address from client [192.168.77.5], packet dropped"
+	reSource = regexp.MustCompile(`^MULTI: bad source address from client \[([0-9a-fA-F.:]+)\]`)
+	// "peer info: IV_VER=2.7.10"
+	rePeerInfo = regexp.MustCompile(`^peer info: (IV_VER|IV_PLAT|IV_GUI_VER)=(.*)$`)
 )
 
 // Parse returns the attempts in the log, oldest first. A line belongs to an
@@ -37,13 +50,42 @@ var (
 // lines (names, peer info) come from the other side.
 func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 	type attempt struct {
-		name   string
-		failed int // index in out + 1 of its failed login
+		name    string
+		failed  int // index in out + 1 of its failed login
+		ok      int // index in out + 1 of its connect
+		verify  bool
+		openssl string // OpenSSL's last reason
+		ver     string // peer info
+		plat    string
+		gui     string
 	}
 	open := map[string]*attempt{} // by address and port
 	var out []api.ConnEvent
+	last := "" // the address of the last line that had one
 	for _, l := range lines {
 		name, addr, msg := split(l.Text)
+		// A few lines about the client being set up may carry no address;
+		// they follow its "Peer Connection Initiated" line.
+		at := addr
+		if at == "" {
+			at = last
+		}
+		if a := open[at]; a != nil {
+			if m := reDuplicate.FindStringSubmatch(msg); m != nil && addr == "" {
+				out = append(out, api.ConnEvent{Time: l.Time, Kind: api.ConnDuplicate, Name: clean(m[1]), Address: at})
+				continue
+			}
+			if m := reNoCipher.FindStringSubmatch(msg); m != nil {
+				detail := clean(m[1])
+				if a.ok > 0 { // it was counted as connected a moment ago
+					out[a.ok-1].Kind, out[a.ok-1].Detail = api.ConnCipher, detail
+					a.ok = 0
+				} else {
+					out = append(out, api.ConnEvent{Time: l.Time, Kind: api.ConnCipher, Name: a.name, Address: at, Detail: detail})
+				}
+				continue
+			}
+		}
 		if addr == "" {
 			m := reFrom.FindStringSubmatch(msg)
 			if m == nil || !wrongKey(msg) {
@@ -62,6 +104,7 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 		if name != "" {
 			a.name = name
 		}
+		last = addr
 		add := func(kind, name, detail string) {
 			out = append(out, api.ConnEvent{Time: l.Time, Kind: kind, Name: name, Address: addr, Detail: detail})
 		}
@@ -77,6 +120,11 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 		switch {
 		case strings.HasPrefix(msg, "TLS: Initial packet from "), strings.HasPrefix(msg, "SIGTERM["), strings.HasPrefix(msg, "SIGUSR1["):
 			delete(open, addr) // the port may be used again
+		case strings.HasPrefix(msg, "TLS Error: TLS handshake failed"):
+			// after a refused certificate it only repeats that
+			if !a.verify && a.openssl != "" {
+				add(api.ConnTLS, a.name, a.openssl)
+			}
 		case strings.HasPrefix(msg, "TLS Auth Error: Auth Username/Password verification failed"):
 			add(api.ConnLogin, a.name, "")
 			a.failed = len(out)
@@ -87,7 +135,26 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 		case wrongKey(msg) && reFrom.MatchString(msg):
 			add(api.ConnKey, "", "")
 		default:
-			if m := reVerifyOK.FindStringSubmatch(msg); m != nil {
+			if m := rePeerInfo.FindStringSubmatch(msg); m != nil {
+				v := peerValue(m[2])
+				switch m[1] {
+				case "IV_VER":
+					a.ver = v
+				case "IV_PLAT":
+					a.plat = v
+				case "IV_GUI_VER":
+					a.gui = strings.ReplaceAll(v, "_", " ")
+				}
+			} else if m := reOpenSSL.FindStringSubmatch(msg); m != nil {
+				a.openssl = clean(m[1])
+			} else if m := reLost.FindStringSubmatch(msg); m != nil {
+				named(m[1])
+				add(api.ConnLost, a.name, "")
+			} else if m := reSource.FindStringSubmatch(msg); m != nil {
+				if ip, err := netip.ParseAddr(m[1]); err == nil {
+					add(api.ConnSource, a.name, ip.String())
+				}
+			} else if m := reVerifyOK.FindStringSubmatch(msg); m != nil {
 				named(commonName(m[1]))
 			} else if m := reAuthFailed.FindStringSubmatch(msg); m != nil {
 				named(m[1])
@@ -99,6 +166,7 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 				case "certificate has expired":
 					kind = api.ConnExpired
 				}
+				a.verify = true
 				cn := ""
 				if m[1] == "0" { // otherwise it is a CA's name
 					cn = clean(commonName(m[3]))
@@ -107,13 +175,48 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 			} else if m := reInitiated.FindStringSubmatch(msg); m != nil {
 				named(m[1])
 				if a.failed == 0 { // OpenVPN logs it for a refused login too
-					add(api.ConnOK, a.name, "")
+					add(api.ConnOK, a.name, device(a.ver, a.plat, a.gui))
+					a.ok = len(out)
 				}
 			}
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Time.Before(out[j].Time) })
 	return out
+}
+
+// device describes the client as it reports itself: "OpenVPN 2.6.12 on ios,
+// OpenVPN Connect 3.4". The values come from the device: kept short and plain.
+func device(ver, plat, gui string) string {
+	if ver == "" && plat == "" && gui == "" {
+		return ""
+	}
+	s := "OpenVPN"
+	if ver != "" {
+		s += " " + ver
+	}
+	if plat != "" {
+		s += " on " + plat
+	}
+	if gui != "" {
+		s += ", " + gui
+	}
+	return s
+}
+
+// peerValue keeps letters, digits and a few separators, at most 40 of them.
+func peerValue(v string) string {
+	v = strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', strings.ContainsRune("._-+ ", r):
+			return r
+		}
+		return -1
+	}, v)
+	if len(v) > 40 {
+		v = v[:40]
+	}
+	return strings.TrimSpace(v)
 }
 
 // wrongKey: the packet does not fit the tls-crypt / tls-auth key.

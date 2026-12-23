@@ -1,0 +1,500 @@
+1798017922,I,Note: --cipher is not set. OpenVPN versions before 2.5 defaulted to BF-CBC as fallback when cipher negotiation failed in this case. If you need this fallback please add '--data-ciphers-fallback BF-CBC' to your configuration and/or add BF-CBC to --data-ciphers. E.g. --data-ciphers DEFAULT:BF-CBC
+1798017922,,Note: Kernel support for ovpn interfaces missing, disabling data channel offload. Use Linux 6.16.0 or newer with ovpn support or use ovpn-backports for interface support.
+1798017922,W,WARNING: Using --management on a TCP port WITHOUT passwords is STRONGLY discouraged and considered insecure
+1798017922,I,OpenVPN 2.7.10 aarch64-alpine-linux-musl [SSL (OpenSSL)] [LZO] [LZ4] [EPOLL] [PKCS11] [MH/PKTINFO] [AEAD] [DCO]
+1798017922,I,library versions: OpenSSL 3.5.10 1 Dec 2026, LZO 2.10
+1798017922,I,DCO version: N/A
+1798017922,,MANAGEMENT: TCP Socket listening on [AF_INET][undef]:7505
+1798017922,,net_route_v4_best_gw query: dst 0.0.0.0
+1798017922,,net_route_v4_best_gw result: via 172.19.0.1 dev eth0
+1798017922,I,CRL: loaded 1 CRLs from file /lab/pki/crl.pem
+1798017922,,net_route_v4_best_gw query: dst 0.0.0.0
+1798017922,,net_route_v4_best_gw result: via 172.19.0.1 dev eth0
+1798017922,,ROUTE_GATEWAY 172.19.0.1/255.255.0.0 IFACE=eth0 HWADDR=d6:75:c1:a8:fc:fc
+1798017922,,net_route_v4_best_gw query: dst 0.0.0.0
+1798017922,,net_route_v4_best_gw result: via 172.19.0.1 dev eth0
+1798017922,I,TUN/TAP device tun0 opened
+1798017922,I,tun/tap device [tun0] opened
+1798017922,I,net_iface_mtu_set: mtu 1500 for tun0
+1798017922,I,net_iface_up: set tun0 up
+1798017922,I,net_addr_v4_add: 10.8.0.1/24 dev tun0
+1798017922,,net_route_v4_add: 192.168.50.0/24 via 10.8.0.2 dev [NULL] table 0 metric -1
+1798017922,W,Could not determine IPv4/IPv6 protocol. Using AF_INET
+1798017922,,Socket Buffers: R=[212992->212992] S=[212992->212992]
+1798017922,I,UDPv4 link local (bound): [AF_INET][undef]:1194
+1798017922,I,UDPv4 link remote: [AF_UNSPEC]
+1798017922,,MULTI: multi_init called, r=4096 v=4096
+1798017922,,IFCONFIG POOL IPv4: base=10.8.0.2 size=253
+1798017922,,MULTI IO: MULTI_IO INIT maxclients=1024 maxevents=1029
+1798017922,I,Initialization Sequence Completed
+1798017925,,MANAGEMENT: Client connected from [AF_INET]172.19.0.1:61236
+1798017925,D,MANAGEMENT: CMD 'log all'
+1798017925,,MANAGEMENT: Client disconnected
+1798017934,,udp4:172.19.0.3:60875 VERIFY OK: depth=1, CN=Lab CA
+1798017934,,udp4:172.19.0.3:60875 VERIFY OK: depth=0, CN=alice
+1798017934,I,udp4:172.19.0.3:60875 peer info: IV_VER=2.7.10
+1798017934,I,udp4:172.19.0.3:60875 peer info: IV_PLAT=linux
+1798017934,I,udp4:172.19.0.3:60875 peer info: IV_TCPNL=1
+1798017934,I,udp4:172.19.0.3:60875 peer info: IV_MTU=1600
+1798017934,I,udp4:172.19.0.3:60875 peer info: IV_NCP=2
+1798017934,I,udp4:172.19.0.3:60875 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798017934,I,udp4:172.19.0.3:60875 peer info: IV_PROTO=8094
+1798017934,I,udp4:172.19.0.3:60875 peer info: IV_LZO_STUB=1
+1798017934,I,udp4:172.19.0.3:60875 peer info: IV_COMP_STUB=1
+1798017934,I,udp4:172.19.0.3:60875 peer info: IV_COMP_STUBv2=1
+1798017934,,udp4:172.19.0.3:60875 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798017934,,udp4:172.19.0.3:60875 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798017934,,udp4:172.19.0.3:60875 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798017934,I,udp4:172.19.0.3:60875 [alice] Peer Connection Initiated with [AF_INET]172.19.0.3:60875
+1798017934,I,alice/udp4:172.19.0.3:60875 MULTI_sva: pool returned IPv4=10.8.0.2, IPv6=(Not enabled)
+1798017934,,alice/udp4:172.19.0.3:60875 OPTIONS IMPORT: reading client specific options from: /lab/ccd/alice
+1798017934,,alice/udp4:172.19.0.3:60875 MULTI: Learn: 10.8.0.2 -> alice/udp4:172.19.0.3:60875
+1798017934,,alice/udp4:172.19.0.3:60875 MULTI: primary virtual IP for alice/udp4:172.19.0.3:60875: 10.8.0.2
+1798017934,,alice/udp4:172.19.0.3:60875 MULTI: internal route 192.168.50.0/24 -> alice/udp4:172.19.0.3:60875
+1798017934,,alice/udp4:172.19.0.3:60875 MULTI: Learn: 192.168.50.0/24 -> alice/udp4:172.19.0.3:60875
+1798017934,,alice/udp4:172.19.0.3:60875 SENT CONTROL [alice]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.2 255.255.255.0,peer-id 0,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798017934,,udp4:172.19.0.4:50394 VERIFY OK: depth=1, CN=Lab CA
+1798017934,,udp4:172.19.0.4:50394 VERIFY OK: depth=0, CN=bob
+1798017934,I,udp4:172.19.0.4:50394 peer info: IV_VER=2.7.10
+1798017934,I,udp4:172.19.0.4:50394 peer info: IV_PLAT=linux
+1798017934,I,udp4:172.19.0.4:50394 peer info: IV_TCPNL=1
+1798017934,I,udp4:172.19.0.4:50394 peer info: IV_MTU=1600
+1798017934,I,udp4:172.19.0.4:50394 peer info: IV_NCP=2
+1798017934,I,udp4:172.19.0.4:50394 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798017934,I,udp4:172.19.0.4:50394 peer info: IV_PROTO=8094
+1798017934,I,udp4:172.19.0.4:50394 peer info: IV_LZO_STUB=1
+1798017934,I,udp4:172.19.0.4:50394 peer info: IV_COMP_STUB=1
+1798017934,I,udp4:172.19.0.4:50394 peer info: IV_COMP_STUBv2=1
+1798017934,,udp4:172.19.0.4:50394 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798017934,,udp4:172.19.0.4:50394 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798017934,,udp4:172.19.0.4:50394 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798017934,I,udp4:172.19.0.4:50394 [bob] Peer Connection Initiated with [AF_INET]172.19.0.4:50394
+1798017934,I,bob/udp4:172.19.0.4:50394 MULTI_sva: pool returned IPv4=10.8.0.3, IPv6=(Not enabled)
+1798017934,,bob/udp4:172.19.0.4:50394 MULTI: Learn: 10.8.0.3 -> bob/udp4:172.19.0.4:50394
+1798017934,,bob/udp4:172.19.0.4:50394 MULTI: primary virtual IP for bob/udp4:172.19.0.4:50394: 10.8.0.3
+1798017934,,bob/udp4:172.19.0.4:50394 SENT CONTROL [bob]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.3 255.255.255.0,peer-id 1,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798017935,,bob/udp4:172.19.0.4:50394 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798017935,,bob/udp4:172.19.0.4:50394 Timers: ping 2, ping-restart 16
+1798017935,,bob/udp4:172.19.0.4:50394 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798017935,,alice/udp4:172.19.0.3:60875 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798017935,,alice/udp4:172.19.0.3:60875 Timers: ping 2, ping-restart 16
+1798017935,,alice/udp4:172.19.0.3:60875 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798017937,,alice/udp4:172.19.0.3:60875 MULTI: Learn: 192.168.50.5 -> alice/udp4:172.19.0.3:60875
+1798017938,,MANAGEMENT: Client connected from [AF_INET]172.19.0.1:64714
+1798017938,D,MANAGEMENT: CMD 'verb 4'
+1798017938,,MANAGEMENT: Client disconnected
+1798017938,,bob/udp4:172.19.0.4:50394 MULTI: bad source address from client [192.168.77.5], packet dropped
+1798017939,,bob/udp4:172.19.0.4:50394 MULTI: bad source address from client [192.168.77.5], packet dropped
+1798017940,,bob/udp4:172.19.0.4:50394 MULTI: bad source address from client [192.168.77.5], packet dropped
+1798017941,,MANAGEMENT: Client connected from [AF_INET]172.19.0.1:64716
+1798017941,D,MANAGEMENT: CMD 'verb 3'
+1798017941,,MANAGEMENT: Client disconnected
+1798017942,,udp4:172.19.0.5:40973 VERIFY OK: depth=1, CN=Lab CA
+1798017942,,udp4:172.19.0.5:40973 VERIFY OK: depth=0, CN=alice
+1798017942,I,udp4:172.19.0.5:40973 peer info: IV_VER=2.7.10
+1798017942,I,udp4:172.19.0.5:40973 peer info: IV_PLAT=linux
+1798017942,I,udp4:172.19.0.5:40973 peer info: IV_TCPNL=1
+1798017942,I,udp4:172.19.0.5:40973 peer info: IV_MTU=1600
+1798017942,I,udp4:172.19.0.5:40973 peer info: IV_NCP=2
+1798017942,I,udp4:172.19.0.5:40973 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798017942,I,udp4:172.19.0.5:40973 peer info: IV_PROTO=8094
+1798017942,I,udp4:172.19.0.5:40973 peer info: IV_LZO_STUB=1
+1798017942,I,udp4:172.19.0.5:40973 peer info: IV_COMP_STUB=1
+1798017942,I,udp4:172.19.0.5:40973 peer info: IV_COMP_STUBv2=1
+1798017942,,udp4:172.19.0.5:40973 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798017942,,udp4:172.19.0.5:40973 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798017942,,udp4:172.19.0.5:40973 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798017942,I,udp4:172.19.0.5:40973 [alice] Peer Connection Initiated with [AF_INET]172.19.0.5:40973
+1798017942,,MULTI: new connection by client 'alice' will cause previous active sessions by this client to be dropped.  Remember to use the --duplicate-cn option if you want multiple clients using the same certificate or username to concurrently connect.
+1798017942,I,MULTI_sva: pool returned IPv4=10.8.0.2, IPv6=(Not enabled)
+1798017942,,OPTIONS IMPORT: reading client specific options from: /lab/ccd/alice
+1798017942,,MULTI: Learn: 10.8.0.2 -> alice/udp4:172.19.0.5:40973
+1798017942,,MULTI: primary virtual IP for alice/udp4:172.19.0.5:40973: 10.8.0.2
+1798017942,,MULTI: internal route 192.168.50.0/24 -> alice/udp4:172.19.0.5:40973
+1798017942,,MULTI: Learn: 192.168.50.0/24 -> alice/udp4:172.19.0.5:40973
+1798017942,,SENT CONTROL [alice]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.2 255.255.255.0,peer-id 2,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798017943,,alice/udp4:172.19.0.5:40973 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798017943,,alice/udp4:172.19.0.5:40973 Timers: ping 2, ping-restart 16
+1798017943,,alice/udp4:172.19.0.5:40973 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798017945,,udp4:172.19.0.6:46341 VERIFY OK: depth=1, CN=Lab CA
+1798017945,,udp4:172.19.0.6:46341 VERIFY OK: depth=0, CN=bob
+1798017945,I,udp4:172.19.0.6:46341 peer info: IV_VER=2.7.10
+1798017945,I,udp4:172.19.0.6:46341 peer info: IV_PLAT=linux
+1798017945,I,udp4:172.19.0.6:46341 peer info: IV_TCPNL=1
+1798017945,I,udp4:172.19.0.6:46341 peer info: IV_MTU=1600
+1798017945,I,udp4:172.19.0.6:46341 peer info: IV_CIPHERS=AES-128-CBC
+1798017945,I,udp4:172.19.0.6:46341 peer info: IV_PROTO=8094
+1798017945,I,udp4:172.19.0.6:46341 peer info: IV_LZO_STUB=1
+1798017945,I,udp4:172.19.0.6:46341 peer info: IV_COMP_STUB=1
+1798017945,I,udp4:172.19.0.6:46341 peer info: IV_COMP_STUBv2=1
+1798017945,,udp4:172.19.0.6:46341 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798017945,,udp4:172.19.0.6:46341 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798017945,,udp4:172.19.0.6:46341 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798017945,I,udp4:172.19.0.6:46341 [bob] Peer Connection Initiated with [AF_INET]172.19.0.6:46341
+1798017945,,MULTI: new connection by client 'bob' will cause previous active sessions by this client to be dropped.  Remember to use the --duplicate-cn option if you want multiple clients using the same certificate or username to concurrently connect.
+1798017945,I,MULTI_sva: pool returned IPv4=10.8.0.3, IPv6=(Not enabled)
+1798017945,I,PUSH: No common cipher between server and client. Server data-ciphers: 'DEFAULT' (AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305), client supported ciphers 'AES-128-CBC'
+1798017945,,MULTI: Learn: 10.8.0.3 -> bob/udp4:172.19.0.6:46341
+1798017945,,MULTI: primary virtual IP for bob/udp4:172.19.0.6:46341: 10.8.0.3
+1798017945,,Delayed exit in 5 seconds
+1798017945,,SENT CONTROL [UNDEF]: 'AUTH_FAILED,Data channel cipher negotiation failed (no shared cipher)' (status=1)
+1798017945,,SENT CONTROL [bob]: 'AUTH_FAILED,Data channel cipher negotiation failed (no shared cipher)' (status=1)
+1798017950,,SIGTERM[soft,delayed-exit] received, client-instance exiting
+1798017951,,udp4:172.19.0.3:43525 VERIFY OK: depth=1, CN=Lab CA
+1798017951,,udp4:172.19.0.3:43525 VERIFY OK: depth=0, CN=alice
+1798017951,I,udp4:172.19.0.3:43525 peer info: IV_VER=2.7.10
+1798017951,I,udp4:172.19.0.3:43525 peer info: IV_PLAT=linux
+1798017951,I,udp4:172.19.0.3:43525 peer info: IV_TCPNL=1
+1798017951,I,udp4:172.19.0.3:43525 peer info: IV_MTU=1600
+1798017951,I,udp4:172.19.0.3:43525 peer info: IV_NCP=2
+1798017951,I,udp4:172.19.0.3:43525 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798017951,I,udp4:172.19.0.3:43525 peer info: IV_PROTO=8094
+1798017951,I,udp4:172.19.0.3:43525 peer info: IV_LZO_STUB=1
+1798017951,I,udp4:172.19.0.3:43525 peer info: IV_COMP_STUB=1
+1798017951,I,udp4:172.19.0.3:43525 peer info: IV_COMP_STUBv2=1
+1798017951,,udp4:172.19.0.3:43525 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798017951,,udp4:172.19.0.3:43525 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798017951,,udp4:172.19.0.3:43525 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798017951,I,udp4:172.19.0.3:43525 [alice] Peer Connection Initiated with [AF_INET]172.19.0.3:43525
+1798017951,,MULTI: new connection by client 'alice' will cause previous active sessions by this client to be dropped.  Remember to use the --duplicate-cn option if you want multiple clients using the same certificate or username to concurrently connect.
+1798017951,I,MULTI_sva: pool returned IPv4=10.8.0.2, IPv6=(Not enabled)
+1798017951,,OPTIONS IMPORT: reading client specific options from: /lab/ccd/alice
+1798017951,,MULTI: Learn: 10.8.0.2 -> alice/udp4:172.19.0.3:43525
+1798017951,,MULTI: primary virtual IP for alice/udp4:172.19.0.3:43525: 10.8.0.2
+1798017951,,MULTI: internal route 192.168.50.0/24 -> alice/udp4:172.19.0.3:43525
+1798017951,,MULTI: Learn: 192.168.50.0/24 -> alice/udp4:172.19.0.3:43525
+1798017951,,SENT CONTROL [alice]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.2 255.255.255.0,peer-id 0,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798017952,,alice/udp4:172.19.0.3:43525 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798017952,,alice/udp4:172.19.0.3:43525 Timers: ping 2, ping-restart 16
+1798017952,,alice/udp4:172.19.0.3:43525 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798017954,,udp4:172.19.0.4:55642 VERIFY OK: depth=1, CN=Lab CA
+1798017954,,udp4:172.19.0.4:55642 VERIFY OK: depth=0, CN=bob
+1798017954,I,udp4:172.19.0.4:55642 peer info: IV_VER=2.7.10
+1798017954,I,udp4:172.19.0.4:55642 peer info: IV_PLAT=linux
+1798017954,I,udp4:172.19.0.4:55642 peer info: IV_TCPNL=1
+1798017954,I,udp4:172.19.0.4:55642 peer info: IV_MTU=1600
+1798017954,I,udp4:172.19.0.4:55642 peer info: IV_NCP=2
+1798017954,I,udp4:172.19.0.4:55642 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798017954,I,udp4:172.19.0.4:55642 peer info: IV_PROTO=8094
+1798017954,I,udp4:172.19.0.4:55642 peer info: IV_LZO_STUB=1
+1798017954,I,udp4:172.19.0.4:55642 peer info: IV_COMP_STUB=1
+1798017954,I,udp4:172.19.0.4:55642 peer info: IV_COMP_STUBv2=1
+1798017954,,udp4:172.19.0.4:55642 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798017954,,udp4:172.19.0.4:55642 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798017954,,udp4:172.19.0.4:55642 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798017954,I,udp4:172.19.0.4:55642 [bob] Peer Connection Initiated with [AF_INET]172.19.0.4:55642
+1798017954,I,bob/udp4:172.19.0.4:55642 MULTI_sva: pool returned IPv4=10.8.0.3, IPv6=(Not enabled)
+1798017954,,bob/udp4:172.19.0.4:55642 MULTI: Learn: 10.8.0.3 -> bob/udp4:172.19.0.4:55642
+1798017954,,bob/udp4:172.19.0.4:55642 MULTI: primary virtual IP for bob/udp4:172.19.0.4:55642: 10.8.0.3
+1798017954,,bob/udp4:172.19.0.4:55642 SENT CONTROL [bob]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.3 255.255.255.0,peer-id 1,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798017955,,bob/udp4:172.19.0.4:55642 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798017955,,bob/udp4:172.19.0.4:55642 Timers: ping 2, ping-restart 16
+1798017955,,bob/udp4:172.19.0.4:55642 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798017960,,udp4:172.19.0.5:57716 VERIFY OK: depth=1, CN=Lab CA
+1798017960,,udp4:172.19.0.5:57716 VERIFY OK: depth=0, CN=alice
+1798017960,I,udp4:172.19.0.5:57716 peer info: IV_VER=2.7.10
+1798017960,I,udp4:172.19.0.5:57716 peer info: IV_PLAT=linux
+1798017960,I,udp4:172.19.0.5:57716 peer info: IV_TCPNL=1
+1798017960,I,udp4:172.19.0.5:57716 peer info: IV_MTU=1600
+1798017960,I,udp4:172.19.0.5:57716 peer info: IV_NCP=2
+1798017960,I,udp4:172.19.0.5:57716 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798017960,I,udp4:172.19.0.5:57716 peer info: IV_PROTO=8094
+1798017960,I,udp4:172.19.0.5:57716 peer info: IV_LZO_STUB=1
+1798017960,I,udp4:172.19.0.5:57716 peer info: IV_COMP_STUB=1
+1798017960,I,udp4:172.19.0.5:57716 peer info: IV_COMP_STUBv2=1
+1798017960,,udp4:172.19.0.5:57716 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798017960,,udp4:172.19.0.5:57716 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798017960,,udp4:172.19.0.5:57716 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798017960,I,udp4:172.19.0.5:57716 [alice] Peer Connection Initiated with [AF_INET]172.19.0.5:57716
+1798017960,,MULTI: new connection by client 'alice' will cause previous active sessions by this client to be dropped.  Remember to use the --duplicate-cn option if you want multiple clients using the same certificate or username to concurrently connect.
+1798017960,I,MULTI_sva: pool returned IPv4=10.8.0.2, IPv6=(Not enabled)
+1798017960,,OPTIONS IMPORT: reading client specific options from: /lab/ccd/alice
+1798017960,,MULTI: Learn: 10.8.0.2 -> alice/udp4:172.19.0.5:57716
+1798017960,,MULTI: primary virtual IP for alice/udp4:172.19.0.5:57716: 10.8.0.2
+1798017960,,MULTI: internal route 192.168.50.0/24 -> alice/udp4:172.19.0.5:57716
+1798017960,,MULTI: Learn: 192.168.50.0/24 -> alice/udp4:172.19.0.5:57716
+1798017960,,SENT CONTROL [alice]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.2 255.255.255.0,peer-id 2,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798017961,,alice/udp4:172.19.0.5:57716 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798017961,,alice/udp4:172.19.0.5:57716 Timers: ping 2, ping-restart 16
+1798017961,,alice/udp4:172.19.0.5:57716 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798017970,,udp4:172.19.0.3:38725 VERIFY OK: depth=1, CN=Lab CA
+1798017970,,udp4:172.19.0.3:38725 VERIFY OK: depth=0, CN=alice
+1798017970,I,udp4:172.19.0.3:38725 peer info: IV_VER=2.7.10
+1798017970,I,udp4:172.19.0.3:38725 peer info: IV_PLAT=linux
+1798017970,I,udp4:172.19.0.3:38725 peer info: IV_TCPNL=1
+1798017970,I,udp4:172.19.0.3:38725 peer info: IV_MTU=1600
+1798017970,I,udp4:172.19.0.3:38725 peer info: IV_NCP=2
+1798017970,I,udp4:172.19.0.3:38725 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798017970,I,udp4:172.19.0.3:38725 peer info: IV_PROTO=8094
+1798017970,I,udp4:172.19.0.3:38725 peer info: IV_LZO_STUB=1
+1798017970,I,udp4:172.19.0.3:38725 peer info: IV_COMP_STUB=1
+1798017970,I,udp4:172.19.0.3:38725 peer info: IV_COMP_STUBv2=1
+1798017970,,udp4:172.19.0.3:38725 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798017970,,udp4:172.19.0.3:38725 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798017970,,udp4:172.19.0.3:38725 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798017970,I,udp4:172.19.0.3:38725 [alice] Peer Connection Initiated with [AF_INET]172.19.0.3:38725
+1798017970,,MULTI: new connection by client 'alice' will cause previous active sessions by this client to be dropped.  Remember to use the --duplicate-cn option if you want multiple clients using the same certificate or username to concurrently connect.
+1798017970,I,MULTI_sva: pool returned IPv4=10.8.0.2, IPv6=(Not enabled)
+1798017970,,OPTIONS IMPORT: reading client specific options from: /lab/ccd/alice
+1798017970,,MULTI: Learn: 10.8.0.2 -> alice/udp4:172.19.0.3:38725
+1798017970,,MULTI: primary virtual IP for alice/udp4:172.19.0.3:38725: 10.8.0.2
+1798017970,,MULTI: internal route 192.168.50.0/24 -> alice/udp4:172.19.0.3:38725
+1798017970,,MULTI: Learn: 192.168.50.0/24 -> alice/udp4:172.19.0.3:38725
+1798017970,,SENT CONTROL [alice]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.2 255.255.255.0,peer-id 0,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798017971,,alice/udp4:172.19.0.3:38725 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798017971,,alice/udp4:172.19.0.3:38725 Timers: ping 2, ping-restart 16
+1798017971,,alice/udp4:172.19.0.3:38725 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798017977,I,bob/udp4:172.19.0.4:55642 [bob] Inactivity timeout (--ping-restart), restarting
+1798017977,,bob/udp4:172.19.0.4:55642 SIGUSR1[soft,ping-restart] received, client-instance restarting
+1798017979,,udp4:172.19.0.5:47093 VERIFY OK: depth=1, CN=Lab CA
+1798017979,,udp4:172.19.0.5:47093 VERIFY OK: depth=0, CN=alice
+1798017979,I,udp4:172.19.0.5:47093 peer info: IV_VER=2.7.10
+1798017979,I,udp4:172.19.0.5:47093 peer info: IV_PLAT=linux
+1798017979,I,udp4:172.19.0.5:47093 peer info: IV_TCPNL=1
+1798017979,I,udp4:172.19.0.5:47093 peer info: IV_MTU=1600
+1798017979,I,udp4:172.19.0.5:47093 peer info: IV_NCP=2
+1798017979,I,udp4:172.19.0.5:47093 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798017979,I,udp4:172.19.0.5:47093 peer info: IV_PROTO=8094
+1798017979,I,udp4:172.19.0.5:47093 peer info: IV_LZO_STUB=1
+1798017979,I,udp4:172.19.0.5:47093 peer info: IV_COMP_STUB=1
+1798017979,I,udp4:172.19.0.5:47093 peer info: IV_COMP_STUBv2=1
+1798017979,,udp4:172.19.0.5:47093 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798017979,,udp4:172.19.0.5:47093 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798017979,,udp4:172.19.0.5:47093 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798017979,I,udp4:172.19.0.5:47093 [alice] Peer Connection Initiated with [AF_INET]172.19.0.5:47093
+1798017979,,MULTI: new connection by client 'alice' will cause previous active sessions by this client to be dropped.  Remember to use the --duplicate-cn option if you want multiple clients using the same certificate or username to concurrently connect.
+1798017979,I,MULTI_sva: pool returned IPv4=10.8.0.2, IPv6=(Not enabled)
+1798017979,,OPTIONS IMPORT: reading client specific options from: /lab/ccd/alice
+1798017979,,MULTI: Learn: 10.8.0.2 -> alice/udp4:172.19.0.5:47093
+1798017979,,MULTI: primary virtual IP for alice/udp4:172.19.0.5:47093: 10.8.0.2
+1798017979,,MULTI: internal route 192.168.50.0/24 -> alice/udp4:172.19.0.5:47093
+1798017979,,MULTI: Learn: 192.168.50.0/24 -> alice/udp4:172.19.0.5:47093
+1798017979,,SENT CONTROL [alice]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.2 255.255.255.0,peer-id 1,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798017980,,alice/udp4:172.19.0.5:47093 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798017980,,alice/udp4:172.19.0.5:47093 Timers: ping 2, ping-restart 16
+1798017980,,alice/udp4:172.19.0.5:47093 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798017983,,MANAGEMENT: Client connected from [AF_INET]172.19.0.1:59066
+1798017983,D,MANAGEMENT: CMD 'log all'
+1798017983,,MANAGEMENT: Client disconnected
+1798017988,,udp4:172.19.0.3:58284 VERIFY OK: depth=1, CN=Lab CA
+1798017988,,udp4:172.19.0.3:58284 VERIFY OK: depth=0, CN=alice
+1798017988,I,udp4:172.19.0.3:58284 peer info: IV_VER=2.7.10
+1798017988,I,udp4:172.19.0.3:58284 peer info: IV_PLAT=linux
+1798017988,I,udp4:172.19.0.3:58284 peer info: IV_TCPNL=1
+1798017988,I,udp4:172.19.0.3:58284 peer info: IV_MTU=1600
+1798017988,I,udp4:172.19.0.3:58284 peer info: IV_NCP=2
+1798017988,I,udp4:172.19.0.3:58284 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798017988,I,udp4:172.19.0.3:58284 peer info: IV_PROTO=8094
+1798017988,I,udp4:172.19.0.3:58284 peer info: IV_LZO_STUB=1
+1798017988,I,udp4:172.19.0.3:58284 peer info: IV_COMP_STUB=1
+1798017988,I,udp4:172.19.0.3:58284 peer info: IV_COMP_STUBv2=1
+1798017988,,udp4:172.19.0.3:58284 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798017988,,udp4:172.19.0.3:58284 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798017988,,udp4:172.19.0.3:58284 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798017988,I,udp4:172.19.0.3:58284 [alice] Peer Connection Initiated with [AF_INET]172.19.0.3:58284
+1798017988,,MULTI: new connection by client 'alice' will cause previous active sessions by this client to be dropped.  Remember to use the --duplicate-cn option if you want multiple clients using the same certificate or username to concurrently connect.
+1798017988,I,MULTI_sva: pool returned IPv4=10.8.0.2, IPv6=(Not enabled)
+1798017988,,OPTIONS IMPORT: reading client specific options from: /lab/ccd/alice
+1798017988,,MULTI: Learn: 10.8.0.2 -> alice/udp4:172.19.0.3:58284
+1798017988,,MULTI: primary virtual IP for alice/udp4:172.19.0.3:58284: 10.8.0.2
+1798017988,,MULTI: internal route 192.168.50.0/24 -> alice/udp4:172.19.0.3:58284
+1798017988,,MULTI: Learn: 192.168.50.0/24 -> alice/udp4:172.19.0.3:58284
+1798017988,,SENT CONTROL [alice]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.2 255.255.255.0,peer-id 0,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798017989,,alice/udp4:172.19.0.3:58284 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798017989,,alice/udp4:172.19.0.3:58284 Timers: ping 2, ping-restart 16
+1798017989,,alice/udp4:172.19.0.3:58284 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798017993,,udp4:172.19.0.4:54961 VERIFY OK: depth=1, CN=Lab CA
+1798017993,,udp4:172.19.0.4:54961 VERIFY OK: depth=0, CN=bob
+1798017993,I,udp4:172.19.0.4:54961 peer info: IV_VER=2.7.10
+1798017993,I,udp4:172.19.0.4:54961 peer info: IV_PLAT=linux
+1798017993,I,udp4:172.19.0.4:54961 peer info: IV_TCPNL=1
+1798017993,I,udp4:172.19.0.4:54961 peer info: IV_MTU=1600
+1798017993,I,udp4:172.19.0.4:54961 peer info: IV_NCP=2
+1798017993,I,udp4:172.19.0.4:54961 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798017993,I,udp4:172.19.0.4:54961 peer info: IV_PROTO=8094
+1798017993,I,udp4:172.19.0.4:54961 peer info: IV_LZO_STUB=1
+1798017993,I,udp4:172.19.0.4:54961 peer info: IV_COMP_STUB=1
+1798017993,I,udp4:172.19.0.4:54961 peer info: IV_COMP_STUBv2=1
+1798017993,,udp4:172.19.0.4:54961 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798017993,,udp4:172.19.0.4:54961 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798017993,,udp4:172.19.0.4:54961 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798017993,I,udp4:172.19.0.4:54961 [bob] Peer Connection Initiated with [AF_INET]172.19.0.4:54961
+1798017993,I,bob/udp4:172.19.0.4:54961 MULTI_sva: pool returned IPv4=10.8.0.3, IPv6=(Not enabled)
+1798017993,,bob/udp4:172.19.0.4:54961 MULTI: Learn: 10.8.0.3 -> bob/udp4:172.19.0.4:54961
+1798017993,,bob/udp4:172.19.0.4:54961 MULTI: primary virtual IP for bob/udp4:172.19.0.4:54961: 10.8.0.3
+1798017993,,bob/udp4:172.19.0.4:54961 SENT CONTROL [bob]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.3 255.255.255.0,peer-id 1,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798017994,,Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798017994,,Timers: ping 2, ping-restart 16
+1798017994,,Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798017998,,udp4:172.19.0.5:41604 VERIFY OK: depth=1, CN=Lab CA
+1798017998,,udp4:172.19.0.5:41604 VERIFY OK: depth=0, CN=alice
+1798017998,I,udp4:172.19.0.5:41604 peer info: IV_VER=2.7.10
+1798017998,I,udp4:172.19.0.5:41604 peer info: IV_PLAT=linux
+1798017998,I,udp4:172.19.0.5:41604 peer info: IV_TCPNL=1
+1798017998,I,udp4:172.19.0.5:41604 peer info: IV_MTU=1600
+1798017998,I,udp4:172.19.0.5:41604 peer info: IV_NCP=2
+1798017998,I,udp4:172.19.0.5:41604 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798017998,I,udp4:172.19.0.5:41604 peer info: IV_PROTO=8094
+1798017998,I,udp4:172.19.0.5:41604 peer info: IV_LZO_STUB=1
+1798017998,I,udp4:172.19.0.5:41604 peer info: IV_COMP_STUB=1
+1798017998,I,udp4:172.19.0.5:41604 peer info: IV_COMP_STUBv2=1
+1798017998,,udp4:172.19.0.5:41604 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798017998,,udp4:172.19.0.5:41604 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798017998,,udp4:172.19.0.5:41604 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798017998,I,udp4:172.19.0.5:41604 [alice] Peer Connection Initiated with [AF_INET]172.19.0.5:41604
+1798017998,,MULTI: new connection by client 'alice' will cause previous active sessions by this client to be dropped.  Remember to use the --duplicate-cn option if you want multiple clients using the same certificate or username to concurrently connect.
+1798017998,I,MULTI_sva: pool returned IPv4=10.8.0.2, IPv6=(Not enabled)
+1798017998,,OPTIONS IMPORT: reading client specific options from: /lab/ccd/alice
+1798017998,,MULTI: Learn: 10.8.0.2 -> alice/udp4:172.19.0.5:41604
+1798017998,,MULTI: primary virtual IP for alice/udp4:172.19.0.5:41604: 10.8.0.2
+1798017998,,MULTI: internal route 192.168.50.0/24 -> alice/udp4:172.19.0.5:41604
+1798017998,,MULTI: Learn: 192.168.50.0/24 -> alice/udp4:172.19.0.5:41604
+1798017998,,SENT CONTROL [alice]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.2 255.255.255.0,peer-id 2,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798018000,,alice/udp4:172.19.0.5:41604 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798018000,,alice/udp4:172.19.0.5:41604 Timers: ping 2, ping-restart 16
+1798018000,,alice/udp4:172.19.0.5:41604 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798018007,,udp4:172.19.0.3:42289 VERIFY OK: depth=1, CN=Lab CA
+1798018007,,udp4:172.19.0.3:42289 VERIFY OK: depth=0, CN=alice
+1798018007,I,udp4:172.19.0.3:42289 peer info: IV_VER=2.7.10
+1798018007,I,udp4:172.19.0.3:42289 peer info: IV_PLAT=linux
+1798018007,I,udp4:172.19.0.3:42289 peer info: IV_TCPNL=1
+1798018007,I,udp4:172.19.0.3:42289 peer info: IV_MTU=1600
+1798018007,I,udp4:172.19.0.3:42289 peer info: IV_NCP=2
+1798018007,I,udp4:172.19.0.3:42289 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798018007,I,udp4:172.19.0.3:42289 peer info: IV_PROTO=8094
+1798018007,I,udp4:172.19.0.3:42289 peer info: IV_LZO_STUB=1
+1798018007,I,udp4:172.19.0.3:42289 peer info: IV_COMP_STUB=1
+1798018007,I,udp4:172.19.0.3:42289 peer info: IV_COMP_STUBv2=1
+1798018007,,udp4:172.19.0.3:42289 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798018007,,udp4:172.19.0.3:42289 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798018007,,udp4:172.19.0.3:42289 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798018007,I,udp4:172.19.0.3:42289 [alice] Peer Connection Initiated with [AF_INET]172.19.0.3:42289
+1798018007,,MULTI: new connection by client 'alice' will cause previous active sessions by this client to be dropped.  Remember to use the --duplicate-cn option if you want multiple clients using the same certificate or username to concurrently connect.
+1798018007,I,MULTI_sva: pool returned IPv4=10.8.0.2, IPv6=(Not enabled)
+1798018007,,OPTIONS IMPORT: reading client specific options from: /lab/ccd/alice
+1798018007,,MULTI: Learn: 10.8.0.2 -> alice/udp4:172.19.0.3:42289
+1798018007,,MULTI: primary virtual IP for alice/udp4:172.19.0.3:42289: 10.8.0.2
+1798018007,,MULTI: internal route 192.168.50.0/24 -> alice/udp4:172.19.0.3:42289
+1798018007,,MULTI: Learn: 192.168.50.0/24 -> alice/udp4:172.19.0.3:42289
+1798018007,,SENT CONTROL [alice]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.2 255.255.255.0,peer-id 0,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798018008,,alice/udp4:172.19.0.3:42289 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798018008,,alice/udp4:172.19.0.3:42289 Timers: ping 2, ping-restart 16
+1798018008,,alice/udp4:172.19.0.3:42289 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798018017,,udp4:172.19.0.5:45918 VERIFY OK: depth=1, CN=Lab CA
+1798018017,,udp4:172.19.0.5:45918 VERIFY OK: depth=0, CN=alice
+1798018017,I,udp4:172.19.0.5:45918 peer info: IV_VER=2.7.10
+1798018017,I,udp4:172.19.0.5:45918 peer info: IV_PLAT=linux
+1798018017,I,udp4:172.19.0.5:45918 peer info: IV_TCPNL=1
+1798018017,I,udp4:172.19.0.5:45918 peer info: IV_MTU=1600
+1798018017,I,udp4:172.19.0.5:45918 peer info: IV_NCP=2
+1798018017,I,udp4:172.19.0.5:45918 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798018017,I,udp4:172.19.0.5:45918 peer info: IV_PROTO=8094
+1798018017,I,udp4:172.19.0.5:45918 peer info: IV_LZO_STUB=1
+1798018017,I,udp4:172.19.0.5:45918 peer info: IV_COMP_STUB=1
+1798018017,I,udp4:172.19.0.5:45918 peer info: IV_COMP_STUBv2=1
+1798018017,,udp4:172.19.0.5:45918 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798018017,,udp4:172.19.0.5:45918 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798018017,,udp4:172.19.0.5:45918 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798018017,I,udp4:172.19.0.5:45918 [alice] Peer Connection Initiated with [AF_INET]172.19.0.5:45918
+1798018017,,MULTI: new connection by client 'alice' will cause previous active sessions by this client to be dropped.  Remember to use the --duplicate-cn option if you want multiple clients using the same certificate or username to concurrently connect.
+1798018017,I,MULTI_sva: pool returned IPv4=10.8.0.2, IPv6=(Not enabled)
+1798018017,,OPTIONS IMPORT: reading client specific options from: /lab/ccd/alice
+1798018017,,MULTI: Learn: 10.8.0.2 -> alice/udp4:172.19.0.5:45918
+1798018017,,MULTI: primary virtual IP for alice/udp4:172.19.0.5:45918: 10.8.0.2
+1798018017,,MULTI: internal route 192.168.50.0/24 -> alice/udp4:172.19.0.5:45918
+1798018017,,MULTI: Learn: 192.168.50.0/24 -> alice/udp4:172.19.0.5:45918
+1798018017,,SENT CONTROL [alice]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.2 255.255.255.0,peer-id 2,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798018018,,alice/udp4:172.19.0.5:45918 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798018018,,alice/udp4:172.19.0.5:45918 Timers: ping 2, ping-restart 16
+1798018018,,alice/udp4:172.19.0.5:45918 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798018019,,udp4:172.19.0.7:42598 Sent fatal SSL alert: handshake failure
+1798018019,N,udp4:172.19.0.7:42598 TLS error: The server has no TLS ciphersuites in common with the client. Your --tls-cipher setting might be too restrictive.
+1798018019,N,udp4:172.19.0.7:42598 OpenSSL: error:0A0000C1:SSL routines::no shared cipher:
+1798018019,N,udp4:172.19.0.7:42598 TLS_ERROR: BIO read tls_read_plaintext error
+1798018019,N,udp4:172.19.0.7:42598 TLS Error: TLS object -> incoming plaintext read error
+1798018019,N,udp4:172.19.0.7:42598 TLS Error: TLS handshake failed
+1798018019,I,Warning buffer of freed TLS session is still in use (tls_wrap.work.data)
+1798018019,,udp4:172.19.0.7:42598 SIGUSR1[soft,tls-error] received, client-instance restarting
+1798018021,,udp4:172.19.0.7:42598 Sent fatal SSL alert: handshake failure
+1798018021,N,udp4:172.19.0.7:42598 TLS error: The server has no TLS ciphersuites in common with the client. Your --tls-cipher setting might be too restrictive.
+1798018021,N,udp4:172.19.0.7:42598 OpenSSL: error:0A0000C1:SSL routines::no shared cipher:
+1798018021,N,udp4:172.19.0.7:42598 TLS_ERROR: BIO read tls_read_plaintext error
+1798018021,N,udp4:172.19.0.7:42598 TLS Error: TLS object -> incoming plaintext read error
+1798018021,N,udp4:172.19.0.7:42598 TLS Error: TLS handshake failed
+1798018021,I,Warning buffer of freed TLS session is still in use (tls_wrap.work.data)
+1798018021,,udp4:172.19.0.7:42598 SIGUSR1[soft,tls-error] received, client-instance restarting
+1798018025,,udp4:172.19.0.7:42598 Sent fatal SSL alert: handshake failure
+1798018025,N,udp4:172.19.0.7:42598 TLS error: The server has no TLS ciphersuites in common with the client. Your --tls-cipher setting might be too restrictive.
+1798018025,N,udp4:172.19.0.7:42598 OpenSSL: error:0A0000C1:SSL routines::no shared cipher:
+1798018025,N,udp4:172.19.0.7:42598 TLS_ERROR: BIO read tls_read_plaintext error
+1798018025,N,udp4:172.19.0.7:42598 TLS Error: TLS object -> incoming plaintext read error
+1798018025,N,udp4:172.19.0.7:42598 TLS Error: TLS handshake failed
+1798018025,I,Warning buffer of freed TLS session is still in use (tls_wrap.work.data)
+1798018025,,udp4:172.19.0.7:42598 SIGUSR1[soft,tls-error] received, client-instance restarting
+1798018026,,udp4:172.19.0.3:45891 VERIFY OK: depth=1, CN=Lab CA
+1798018026,,udp4:172.19.0.3:45891 VERIFY OK: depth=0, CN=alice
+1798018026,I,udp4:172.19.0.3:45891 peer info: IV_VER=2.7.10
+1798018026,I,udp4:172.19.0.3:45891 peer info: IV_PLAT=linux
+1798018026,I,udp4:172.19.0.3:45891 peer info: IV_TCPNL=1
+1798018026,I,udp4:172.19.0.3:45891 peer info: IV_MTU=1600
+1798018026,I,udp4:172.19.0.3:45891 peer info: IV_NCP=2
+1798018026,I,udp4:172.19.0.3:45891 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798018026,I,udp4:172.19.0.3:45891 peer info: IV_PROTO=8094
+1798018026,I,udp4:172.19.0.3:45891 peer info: IV_LZO_STUB=1
+1798018026,I,udp4:172.19.0.3:45891 peer info: IV_COMP_STUB=1
+1798018026,I,udp4:172.19.0.3:45891 peer info: IV_COMP_STUBv2=1
+1798018026,,udp4:172.19.0.3:45891 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798018026,,udp4:172.19.0.3:45891 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798018026,,udp4:172.19.0.3:45891 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798018026,I,udp4:172.19.0.3:45891 [alice] Peer Connection Initiated with [AF_INET]172.19.0.3:45891
+1798018026,,MULTI: new connection by client 'alice' will cause previous active sessions by this client to be dropped.  Remember to use the --duplicate-cn option if you want multiple clients using the same certificate or username to concurrently connect.
+1798018026,I,MULTI_sva: pool returned IPv4=10.8.0.2, IPv6=(Not enabled)
+1798018026,,OPTIONS IMPORT: reading client specific options from: /lab/ccd/alice
+1798018026,,MULTI: Learn: 10.8.0.2 -> alice/udp4:172.19.0.3:45891
+1798018026,,MULTI: primary virtual IP for alice/udp4:172.19.0.3:45891: 10.8.0.2
+1798018026,,MULTI: internal route 192.168.50.0/24 -> alice/udp4:172.19.0.3:45891
+1798018026,,MULTI: Learn: 192.168.50.0/24 -> alice/udp4:172.19.0.3:45891
+1798018026,,SENT CONTROL [alice]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.2 255.255.255.0,peer-id 0,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798018027,,alice/udp4:172.19.0.3:45891 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798018027,,alice/udp4:172.19.0.3:45891 Timers: ping 2, ping-restart 16
+1798018027,,alice/udp4:172.19.0.3:45891 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798018031,,MANAGEMENT: Client connected from [AF_INET]172.19.0.1:60390
+1798018031,D,MANAGEMENT: CMD 'log all'
+1798018031,,MANAGEMENT: Client disconnected
+1798018033,,udp4:172.19.0.7:42598 Sent fatal SSL alert: handshake failure
+1798018033,N,udp4:172.19.0.7:42598 TLS error: The server has no TLS ciphersuites in common with the client. Your --tls-cipher setting might be too restrictive.
+1798018033,N,udp4:172.19.0.7:42598 OpenSSL: error:0A0000C1:SSL routines::no shared cipher:
+1798018033,N,udp4:172.19.0.7:42598 TLS_ERROR: BIO read tls_read_plaintext error
+1798018033,N,udp4:172.19.0.7:42598 TLS Error: TLS object -> incoming plaintext read error
+1798018033,N,udp4:172.19.0.7:42598 TLS Error: TLS handshake failed
+1798018033,I,Warning buffer of freed TLS session is still in use (tls_wrap.work.data)
+1798018033,,udp4:172.19.0.7:42598 SIGUSR1[soft,tls-error] received, client-instance restarting
+1798018035,,udp4:172.19.0.5:44510 VERIFY OK: depth=1, CN=Lab CA
+1798018035,,udp4:172.19.0.5:44510 VERIFY OK: depth=0, CN=alice
+1798018035,I,udp4:172.19.0.5:44510 peer info: IV_VER=2.7.10
+1798018035,I,udp4:172.19.0.5:44510 peer info: IV_PLAT=linux
+1798018035,I,udp4:172.19.0.5:44510 peer info: IV_TCPNL=1
+1798018035,I,udp4:172.19.0.5:44510 peer info: IV_MTU=1600
+1798018035,I,udp4:172.19.0.5:44510 peer info: IV_NCP=2
+1798018035,I,udp4:172.19.0.5:44510 peer info: IV_CIPHERS=AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305
+1798018035,I,udp4:172.19.0.5:44510 peer info: IV_PROTO=8094
+1798018035,I,udp4:172.19.0.5:44510 peer info: IV_LZO_STUB=1
+1798018035,I,udp4:172.19.0.5:44510 peer info: IV_COMP_STUB=1
+1798018035,I,udp4:172.19.0.5:44510 peer info: IV_COMP_STUBv2=1
+1798018035,,udp4:172.19.0.5:44510 TLS: move_session: dest=TM_ACTIVE src=TM_INITIAL reinit_src=1
+1798018035,,udp4:172.19.0.5:44510 TLS: tls_multi_process: initial untrusted session promoted to trusted
+1798018035,,udp4:172.19.0.5:44510 Control Channel: TLSv1.3, cipher TLSv1.3 TLS_AES_256_GCM_SHA384, peer certificate: 256 bits ECprime256v1, signature: ecdsa-with-SHA256, peer temporary key: 768 bits X25519MLKEM768, peer signing digest/type: ecdsa_secp256r1_sha256 ECDSA, key agreement: X25519MLKEM768
+1798018035,I,udp4:172.19.0.5:44510 [alice] Peer Connection Initiated with [AF_INET]172.19.0.5:44510
+1798018035,,MULTI: new connection by client 'alice' will cause previous active sessions by this client to be dropped.  Remember to use the --duplicate-cn option if you want multiple clients using the same certificate or username to concurrently connect.
+1798018035,I,MULTI_sva: pool returned IPv4=10.8.0.2, IPv6=(Not enabled)
+1798018035,,OPTIONS IMPORT: reading client specific options from: /lab/ccd/alice
+1798018035,,MULTI: Learn: 10.8.0.2 -> alice/udp4:172.19.0.5:44510
+1798018035,,MULTI: primary virtual IP for alice/udp4:172.19.0.5:44510: 10.8.0.2
+1798018035,,MULTI: internal route 192.168.50.0/24 -> alice/udp4:172.19.0.5:44510
+1798018035,,MULTI: Learn: 192.168.50.0/24 -> alice/udp4:172.19.0.5:44510
+1798018035,,SENT CONTROL [alice]: 'PUSH_REPLY,route-gateway 10.8.0.1,topology subnet,ping 2,ping-restart 8,ifconfig 10.8.0.2 255.255.255.0,peer-id 2,cipher AES-256-GCM,protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch,tun-mtu 1500' (status=1)
+1798018036,,alice/udp4:172.19.0.5:44510 Data Channel: cipher 'AES-256-GCM', peer-id: 0
+1798018036,,alice/udp4:172.19.0.5:44510 Timers: ping 2, ping-restart 16
+1798018036,,alice/udp4:172.19.0.5:44510 Protocol options: protocol-flags cc-exit tls-ekm dyn-tls-crypt aead-epoch
+1798018045,,MANAGEMENT: Client connected from [AF_INET]172.19.0.1:62656
+1798018045,D,MANAGEMENT: CMD 'log all'

@@ -129,6 +129,8 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
       reconnecting
 - [x] *Check this client*: did it try to connect, was it accepted, which routes and access rules
       apply, does the target answer, with a plain answer at the end
+- [x] More from OpenVPN's log: no cipher in common, failed TLS handshakes, a profile used on two
+      devices, dropped connections, packets from an unknown address, and the device's app
 - [x] easyrsa `vars` in the native PKI: CA / certificate / CRL lifetimes and the name fields
       (`EASYRSA_DN` org mode: country, province, city, org, OU, email) from `<pki>/vars`, set in
       the setup and on the Server page, so new certificates match what easyrsa and openvpn-ui

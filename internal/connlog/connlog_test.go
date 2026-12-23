@@ -118,3 +118,79 @@ func TestSettled(t *testing.T) {
 		t.Errorf("settled = %+v", got)
 	}
 }
+
+// Captured in a lab: two devices with alice's certificate, bob with only
+// AES-128-CBC, a client whose tls-cipher the server does not have, bob going
+// away without a word (and, on 2.7, sending from an address it may not use).
+func TestRealPatterns(t *testing.T) {
+	for _, file := range []string{"openvpn-2.7-patterns.log", "openvpn-2.6-patterns.log"} {
+		count := map[string]int{}
+		for _, e := range Parse(read(t, file)) {
+			count[e.Kind]++
+			switch e.Kind {
+			case api.ConnOK:
+				if e.Detail != "OpenVPN 2.7.10 on linux" {
+					t.Errorf("%s: device %q", file, e.Detail)
+				}
+			case api.ConnDuplicate:
+				if e.Name != "alice" && e.Name != "bob" {
+					t.Errorf("%s: duplicate %+v", file, e)
+				}
+			case api.ConnCipher:
+				if e.Name != "bob" || e.Detail != "AES-128-CBC" {
+					t.Errorf("%s: cipher %+v", file, e)
+				}
+			case api.ConnTLS:
+				if e.Name != "" || e.Detail != "no shared cipher" {
+					t.Errorf("%s: tls %+v", file, e)
+				}
+			case api.ConnLost:
+				if e.Name != "bob" {
+					t.Errorf("%s: lost %+v", file, e)
+				}
+			case api.ConnSource:
+				if e.Name != "bob" || e.Detail != "192.168.77.5" {
+					t.Errorf("%s: source %+v", file, e)
+				}
+			default:
+				t.Errorf("%s: unexpected %+v", file, e)
+			}
+		}
+		if count[api.ConnCipher] != 1 || count[api.ConnLost] != 1 || count[api.ConnTLS] < 3 || count[api.ConnDuplicate] < 5 {
+			t.Errorf("%s: %v", file, count)
+		}
+		// 2.6 logs a bad source address only at verb 4
+		if want := file == "openvpn-2.7-patterns.log"; (count[api.ConnSource] > 0) != want {
+			t.Errorf("%s: source %d", file, count[api.ConnSource])
+		}
+	}
+}
+
+func TestParsePatterns(t *testing.T) {
+	ev := Parse([]mgmt.LogLine{
+		line("udp4:203.0.113.5:4000 peer info: IV_VER=3.10.4"),
+		line("udp4:203.0.113.5:4000 peer info: IV_PLAT=ios"),
+		line("udp4:203.0.113.5:4000 peer info: IV_GUI_VER=net.openvpn.connect.ios_3.4.2-5440<script>"),
+		line("udp4:203.0.113.5:4000 VERIFY OK: depth=0, CN=carol"),
+		line("carol/udp4:203.0.113.5:4000 [carol] Peer Connection Initiated with [AF_INET]203.0.113.5:4000"),
+		line("udp4:203.0.113.6:4001 OpenSSL: error:0A000102:SSL routines::unsupported protocol:"),
+		line("udp4:203.0.113.6:4001 TLS Error: TLS handshake failed"),
+		line("carol/udp4:203.0.113.5:4000 MULTI: bad source address from client [192.0.2.1], packet dropped"),
+		line("carol/udp4:203.0.113.5:4000 [carol] Inactivity timeout (--ping-restart), restarting"),
+		line("dave/203.0.113.11:5000 [dave] Peer Connection Initiated with [AF_INET]203.0.113.11:5000"),
+		line("dave/203.0.113.11:5000 PUSH: No common cipher between server and client. Server data-ciphers: 'AES-256-GCM', client supports cipher 'BF-CBC'"),
+	})
+	want := []api.ConnEvent{
+		{Kind: "connect", Name: "carol", Address: "203.0.113.5:4000", Detail: "OpenVPN 3.10.4 on ios, net.openvpn.connect.ios 3.4.2-5440script"},
+		{Kind: "tls", Address: "203.0.113.6:4001", Detail: "unsupported protocol"},
+		{Kind: "source", Name: "carol", Address: "203.0.113.5:4000", Detail: "192.0.2.1"},
+		{Kind: "lost", Name: "carol", Address: "203.0.113.5:4000"},
+		{Kind: "cipher", Name: "dave", Address: "203.0.113.11:5000", Detail: "BF-CBC"},
+	}
+	for i := range ev {
+		ev[i].Time = time.Time{}
+	}
+	if !slices.Equal(ev, want) {
+		t.Errorf("got  %+v\nwant %+v", ev, want)
+	}
+}

@@ -61,7 +61,12 @@ var refusedWords = map[string]string{
 	api.ConnExpired: "the certificate has expired. Renew it and send the new profile",
 	api.ConnCert:    "the certificate was not accepted, so the profile belongs to another server or an earlier certificate authority. Send a new profile",
 	api.ConnTimeout: "the connection did not finish: the answers did not get through to the device",
+	api.ConnCipher:  "the device and the server have no data cipher in common. Update the app on the device, or add its cipher to data-ciphers in server.conf",
 }
+
+// troubleWindow: how far back the check looks for dropped connections and a
+// shared profile.
+const troubleWindow = 24 * time.Hour
 
 func (s *Server) registerCheckRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/servers/{server}/check/{name}", s.handleCheck)
@@ -269,9 +274,47 @@ func (c *checker) openvpnConnection() {
 		x := mine[0]
 		c.add("Connection", stepOK, fmt.Sprintf("Online: connected %s from %s, with the VPN address %s.", c.ago(x.ConnectedSince), host(x.RealAddress), x.VirtualAddress))
 	}
+	mineAll, _ := db.ClientAttempts(c.ctx, c.id, c.name, c.now.Add(-7*24*time.Hour))
+	recent := func(kind string, since time.Duration) (n int, ips []string) {
+		for _, a := range mineAll {
+			if a.Kind == kind && c.now.Sub(a.Last) <= since {
+				n += a.Count
+				if !slices.Contains(ips, a.IP) {
+					ips = append(ips, a.IP)
+				}
+			}
+		}
+		return n, ips
+	}
+	dup, dupIPs := recent(api.ConnDuplicate, troubleWindow)
 	if loop >= 0 {
 		l := loops[loop]
-		c.add("Reconnects", stepWarn, fmt.Sprintf("It connected %d times in the last 24 hours, from %s. Usually its profile is used on two devices, which push each other out: give each device its own client.", l.Count, strings.Join(l.IPs, ", ")))
+		why := "Usually its profile is used on two devices, which push each other out: give each device its own client."
+		if dup > 0 {
+			why = "Its profile is used on two devices, which push each other out: give each device its own client."
+		}
+		c.add("Reconnects", stepWarn, fmt.Sprintf("It connected %d times in the last 24 hours, from %s. %s", l.Count, strings.Join(l.IPs, ", "), why))
+	} else if dup > 0 {
+		c.add("Shared profile", stepWarn, fmt.Sprintf("A second device with this client's profile connected %s in the last 24 hours (from %s) and pushed the first one out. Give each device its own client.", times(dup), strings.Join(dupIPs, ", ")), clientsPage(c.name))
+	}
+	if lost, _ := recent(api.ConnLost, troubleWindow); lost > 0 {
+		status, text := stepInfo, fmt.Sprintf("The server dropped it %s in the last 24 hours because the device stopped answering. That happens when a phone sleeps or changes networks.", times(lost))
+		if lost >= 10 {
+			status, text = stepWarn, fmt.Sprintf("The server dropped it %s in the last 24 hours because the device stopped answering: its network keeps breaking, or something on the way drops UDP after a while (try a lower keepalive, or TCP).", times(lost))
+		}
+		c.add("Dropped", status, text)
+	}
+	if n, _ := recent(api.ConnSource, 7*24*time.Hour); n > 0 {
+		var from []string
+		for _, a := range mineAll {
+			if a.Kind == api.ConnSource && !slices.Contains(from, a.Detail) {
+				from = append(from, a.Detail)
+			}
+		}
+		c.add("Packets", stepWarn, "It sent packets from "+strings.Join(from, ", ")+", which is neither its VPN address nor a network behind it, and the server dropped them. If that network is behind this device, add it to the client's networks; otherwise the device sends other traffic into the VPN without NAT.", CheckFix{"Network page", "/network"})
+	}
+	if d, _ := db.LastDetail(c.ctx, c.id, c.name, api.ConnOK); d != "" {
+		c.add("Device", stepInfo, "At its last connect it reported "+d+".")
 	}
 	if c.online {
 		return
@@ -281,7 +324,13 @@ func (c *checker) openvpnConnection() {
 	var refused *store.AttemptRow
 	if failed, err := db.FailedAttempts(c.ctx, c.id, c.now.Add(-7*24*time.Hour)); err == nil {
 		for i, a := range failed {
-			if a.Name == c.name && a.Last.After(last) && (refused == nil || a.Last.After(refused.Last)) {
+			after := last
+			if a.Kind == api.ConnCipher {
+				// OpenVPN keeps the refused client for a few seconds, which
+				// ends as a short session after the attempt
+				after = last.Add(-time.Minute)
+			}
+			if a.Name == c.name && refusedWords[a.Kind] != "" && a.Last.After(after) && (refused == nil || a.Last.After(refused.Last)) {
 				refused = &failed[i]
 			}
 		}
@@ -298,6 +347,9 @@ func (c *checker) openvpnConnection() {
 		if refused.Kind == api.ConnCert && refused.Detail == "CRL has expired" {
 			why = "the revocation list has expired, so OpenVPN rejects every client"
 		}
+		if refused.Kind == api.ConnCipher && refused.Detail != "" {
+			why += " (the device offers " + refused.Detail + ")"
+		}
 		c.add("Connection", stepBad, fmt.Sprintf("Not connected. Its last attempt, %s from %s, was refused: %s.", c.ago(refused.Last), refused.IP, why), CheckFix{"Failed attempts", "/sessions"})
 	case !last.IsZero():
 		text := "Not connected now. Last online " + c.ago(last) + "."
@@ -309,24 +361,36 @@ func (c *checker) openvpnConnection() {
 		text := "It has never connected."
 		if !old {
 			text += " No attempt with this client's certificate reached the server in the last 7 days: the device is not trying, or the server's address, port or protocol in its profile is wrong, or its network blocks them."
-			if n := c.unknownKeys(); n > 0 {
+			if n := c.unknownKinds(api.ConnKey); n > 0 {
 				text += fmt.Sprintf(" %d attempts from unknown devices had a wrong TLS key in the last 24 hours: maybe an old profile.", n)
+			}
+			if n := c.unknownKinds(api.ConnTLS); n > 0 {
+				text += fmt.Sprintf(" %d attempts from unknown devices failed in the TLS handshake in the last 24 hours: maybe an old app, or a profile with tls-cipher or tls-version settings the server does not have.", n)
 			}
 		}
 		c.add("Connection", stepWarn, text)
 	}
 }
 
-// unknownKeys counts attempts with a wrong key in the last day.
-func (c *checker) unknownKeys() int {
+// unknownKinds counts attempts of a kind in the last day: they fail before
+// the client's name is known.
+func (c *checker) unknownKinds(kind string) int {
 	failed, err := c.s.Stats.DB.FailedAttempts(c.ctx, c.id, c.now.Add(-24*time.Hour))
 	n := 0
 	for _, a := range failed {
-		if err == nil && a.Kind == api.ConnKey {
+		if err == nil && a.Kind == kind {
 			n += a.Count
 		}
 	}
 	return n
+}
+
+// times: "once", "3 times".
+func times(n int) string {
+	if n == 1 {
+		return "once"
+	}
+	return strconv.Itoa(n) + " times"
 }
 
 func (c *checker) openvpnTarget() error {

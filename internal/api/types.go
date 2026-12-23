@@ -483,6 +483,19 @@ const (
 	ConnKey     = "key"     // wrong or no tls-crypt / tls-auth key
 	ConnTimeout = "timeout" // the TLS handshake did not finish
 	ConnJunk    = "junk"    // not OpenVPN
+	// ConnCipher: no data channel cipher in common; Detail lists the client's.
+	ConnCipher = "cipher"
+	// ConnTLS: the TLS handshake failed; Detail has OpenSSL's reason.
+	ConnTLS = "tls"
+	// ConnDuplicate: another device connected with the same certificate and
+	// pushed this one out (the event's address is the new device's).
+	ConnDuplicate = "duplicate"
+	// ConnLost: the device stopped answering and the server dropped it.
+	ConnLost = "lost"
+	// ConnSource: the client sent a packet from an address that is neither
+	// its VPN address nor one of its networks (iroute); Detail is that address.
+	// OpenVPN 2.7 logs it at verb 3, 2.6 only at verb 4, DCO not at all.
+	ConnSource = "source"
 )
 
 // ConnEvent is one connection attempt found in OpenVPN's log.
@@ -493,7 +506,9 @@ type ConnEvent struct {
 	// vouches for it.
 	Name    string `json:"name,omitempty"`
 	Address string `json:"address"` // host:port
-	Detail  string `json:"detail,omitempty"`
+	// Detail: what went wrong; for ConnOK the device's OpenVPN, platform
+	// and app as it reports them ("OpenVPN 2.6.12 on ios, OpenVPN Connect 3.4").
+	Detail string `json:"detail,omitempty"`
 }
 
 // ConnLog is returned by GET /v1/servers/{id}/connlog: the attempts in the

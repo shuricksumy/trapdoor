@@ -9,6 +9,10 @@ export const KINDS = {
   key: { label: 'Wrong TLS key', tone: 'warn', hint: 'An old profile, a profile of another server, or a scanner.' },
   timeout: { label: 'Connection not finished', tone: 'warn', hint: 'The device started to connect, but the answers did not get through: a firewall or bad network on its side, or a scanner.' },
   junk: { label: 'Not OpenVPN', tone: 'off', hint: 'Something else knocked on the port, usually a scanner.' },
+  cipher: { label: 'No cipher in common', tone: 'bad', hint: 'The device and the server have no data cipher in common. Update the app on the device, or add its cipher to data-ciphers in server.conf.' },
+  tls: { label: 'TLS handshake failed', tone: 'warn', hint: 'An old app, or a profile with tls-cipher or tls-version settings the server does not have.' },
+  duplicate: { label: 'Profile used twice', tone: 'warn', hint: 'A second device connected with this client’s profile and pushed the first one out. Give each device its own client.' },
+  source: { label: 'Packets from an unknown address', tone: 'warn', hint: 'The device sent packets from an address that is neither its VPN address nor a network behind it, and the server dropped them. Add that network to the client on the Network page, or set up NAT on the device.' },
 };
 
 export const kind = (a) => {
@@ -17,6 +21,12 @@ export const kind = (a) => {
   if (a.kind === 'cert' && a.detail === 'CRL has expired') {
     return { ...k, label: 'Revocation list expired', hint: 'OpenVPN rejects every client until the CRL is renewed.' };
   }
+  const said = {
+    cipher: (d) => `The device offers ${d}.`,
+    tls: (d) => `OpenSSL says: ${d}.`,
+    source: (d) => `Sent from ${d}.`,
+  }[a.kind];
+  if (said && a.detail) return { ...k, hint: `${k.hint} ${said(a.detail)}` };
   return k;
 };
 

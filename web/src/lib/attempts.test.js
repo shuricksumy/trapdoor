@@ -4,9 +4,12 @@ import assert from 'node:assert/strict';
 import { KINDS, kind, split, times, looping, loopHint } from './attempts.js';
 
 test('every kind the agent reports has words', () => {
-  for (const k of ['login', 'revoked', 'expired', 'cert', 'key', 'timeout', 'junk']) assert.ok(KINDS[k].label && KINDS[k].hint, k);
+  for (const k of ['login', 'revoked', 'expired', 'cert', 'key', 'timeout', 'junk', 'cipher', 'tls', 'duplicate', 'source']) assert.ok(KINDS[k].label && KINDS[k].hint, k);
   assert.equal(kind({ kind: 'new-kind' }).label, 'new-kind');
   assert.equal(kind({ kind: 'cert', detail: 'CRL has expired' }).label, 'Revocation list expired');
+  assert.match(kind({ kind: 'cipher', detail: 'AES-128-CBC' }).hint, /server\.conf\. The device offers AES-128-CBC\.$/);
+  assert.match(kind({ kind: 'source', detail: '192.168.77.5' }).hint, /Sent from 192\.168\.77\.5\.$/);
+  assert.equal(kind({ kind: 'tls' }).hint, KINDS.tls.hint);
 });
 
 test('known clients first, unknown devices apart', () => {

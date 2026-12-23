@@ -199,6 +199,49 @@ log "unrevoke alice and connect again"
 api -X POST "$API/v1/servers/openvpn/certs/alice/unrevoke" >/dev/null
 connect "$WORK/alice.ovpn" "$WORK/client3.log" || fail "unrevoked alice could not connect"
 
+log "OpenVPN's log tells more: the device, a profile used twice, no cipher in common"
+# Every management command adds lines to the 250 OpenVPN remembers: poll
+# slowly here and read the log once, or the lines to find roll out.
+slowly() { # slowly <seconds> <command...>
+	local n=$1; shift
+	for _ in $(seq "$n"); do "$@" && return 0; sleep 1; done
+	return 1
+}
+slowly 15 offline alice || fail "alice still online"
+openvpn --config "$WORK/alice.ovpn" >"$WORK/first.log" 2>&1 &
+FIRST=$!
+PIDS+=($FIRST)
+slowly 15 online alice || fail "first alice not online"
+connect "$WORK/alice.ovpn" "$WORK/second.log" || fail "second alice could not connect"
+kill "$FIRST" 2>/dev/null || true
+slowly 15 offline alice || fail "alice still online after both left"
+sleep 6 # the web process records her disconnect before the next attempt
+sed 's/^cipher .*//' "$WORK/alice.ovpn" >"$WORK/alice-cbc.ovpn"
+echo "data-ciphers AES-128-CBC" >>"$WORK/alice-cbc.ovpn"
+connect "$WORK/alice-cbc.ovpn" "$WORK/client-cbc.log" && fail "a client without a common cipher connected"
+sleep 3 # connlog leaves out the last 2 seconds
+api "$API/v1/servers/openvpn/connlog" >"$WORK/connlog.json"
+for want in '"kind":"connect","name":"alice","address":"127.0.0.1:[0-9]*","detail":"OpenVPN 2\.[0-9.]* on linux"' \
+	'"kind":"duplicate","name":"alice"' '"kind":"cipher","name":"alice","address":"127.0.0.1:[0-9]*","detail":"AES-128-CBC"'; do
+	grep -q "$want" "$WORK/connlog.json" || fail "not in the connlog: $want: $(cat "$WORK/connlog.json")
+server.log: $(grep -i "cipher\|MULTI: new" "$WORK/server.log" | tail -20)"
+done
+recorded() { webapi "$WEB/api/v1/servers/openvpn/attempts" | grep -q '"kind":"cipher","name":"alice"' &&
+	webapi "$WEB/api/v1/servers/openvpn/attempts" | grep -q '"kind":"duplicate","name":"alice"'; }
+wait_for 25 recorded || fail "not among the failed attempts: $(webapi "$WEB/api/v1/servers/openvpn/attempts")"
+slowly 15 offline alice || fail "the refused alice stays online" # OpenVPN drops her after a few seconds
+sleep 6 # and the web process records that
+webapi "$WEB/api/v1/servers/openvpn/check/alice" >"$WORK/check2.json" || fail "check alice"
+python3 - "$WORK/check2.json" <<'PY' || fail "check alice: $(cat "$WORK/check2.json")"
+import json, sys
+c = json.load(open(sys.argv[1]))
+steps = {s["title"]: s for s in c["steps"]}
+assert "no data cipher in common" in c["answer"] and "AES-128-CBC" in c["answer"], c["answer"]
+assert "Shared profile" in steps or "Reconnects" in steps, steps
+assert steps["Device"]["text"].startswith("At its last connect it reported OpenVPN 2."), steps
+PY
+log "the device, the shared profile and the cipher show up in the attempts and in Check this client"
+
 log "expired CRL: OpenVPN rejects every client; the agent reports it and renews it when it starts"
 # trapdoor's CA signs a CRL that ends after one second (as an easyrsa CRL
 # taken over from openvpn-ui ends after 180 days).
