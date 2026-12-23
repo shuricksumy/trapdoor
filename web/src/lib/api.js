@@ -1,4 +1,4 @@
-import { navigate, servers, session, setServers } from './state.svelte.js';
+import { navigate, servers, session, setServers, summaries } from './state.svelte.js';
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -107,4 +107,14 @@ export async function reloadServers() {
   const st = await api('/status');
   setServers(st.agent?.servers ?? [], st.agent?.hosts ?? [], st.agent?.containers ?? null, st.agent ?? {});
   return st;
+}
+
+/** Load every server's numbers (Home, the header's server chips). */
+export async function loadSummaries() {
+  try {
+    summaries.list = await api('/servers');
+    summaries.error = '';
+  } catch (e) {
+    summaries.error = e.message;
+  }
 }

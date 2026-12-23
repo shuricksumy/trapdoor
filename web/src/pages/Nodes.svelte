@@ -23,7 +23,7 @@
 
   function open(s) {
     selectServer(s.id);
-    navigate('/');
+    navigate('/overview');
   }
 
   // Add a node: a join token (the node connects itself) or by hand.

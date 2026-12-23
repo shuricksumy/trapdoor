@@ -44,11 +44,22 @@ func TestServersOverviewAndControl(t *testing.T) {
 	if _, err := m.Server("wg0").UpdatePeer(ctx, "b", api.PeerUpdate{Disabled: &disabled}); err != nil {
 		t.Fatal(err)
 	}
-	now := time.Date(2026, 11, 19, 15, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 11, 19, 15, 30, 0, 0, time.UTC)
 	for _, hour := range []int64{now.Add(-2 * time.Hour).Unix(), now.Add(-20 * time.Hour).Unix()} { // today and yesterday
 		if _, err := db.ExecContext(ctx, `INSERT INTO traffic_hourly (agent, name, hour, bytes_in, bytes_out) VALUES ('wg0', 'a', ?, 100, 200)`, hour-hour%3600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	ends := now.Add(10 * 24 * time.Hour)
+	if _, err := m.Server("wg0").UpdatePeer(ctx, "a", api.PeerUpdate{Settings: &api.PeerSettings{ExpiresAt: &ends}}); err != nil {
+		t.Fatal(err)
+	}
+	var connects []store.Attempt
+	for i := range 20 {
+		connects = append(connects, store.Attempt{Time: now.Add(-time.Duration(i+1) * time.Minute), Kind: "connect", Name: "mac", IP: "203.0.113.4"})
+	}
+	if err := db.AddAttempts(ctx, "openvpn", connects, now); err != nil {
+		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := New(Deps{Agent: m, Hosts: m, Backup: m, Stats: &history.Stats{DB: db}, Auth: auth.New(db, auth.Options{}),
@@ -77,8 +88,11 @@ func TestServersOverviewAndControl(t *testing.T) {
 	if wg0.Clients != 1 || wg0.TodayIn != 100 || wg0.TodayOut != 200 || wg0.Stopped || !wg0.Autostart {
 		t.Errorf("wg0 = %+v", wg0)
 	}
-	if _, ok := list()["openvpn"]; !ok {
-		t.Error("the OpenVPN server is missing")
+	if len(wg0.Hours) != 16 || wg0.Hours[13] != 300 || wg0.Hours[15] != 0 || wg0.Expiring != 1 {
+		t.Errorf("wg0 hours %v, expiring %d", wg0.Hours, wg0.Expiring)
+	}
+	if ov, ok := list()["openvpn"]; !ok || len(ov.Loops) != 1 || ov.Loops[0] != "mac" {
+		t.Errorf("the OpenVPN server: %+v", ov)
 	}
 
 	if rec := call(http.MethodPost, "/api/v1/servers/wg0/stop", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"stopped":true`) {
@@ -92,5 +106,48 @@ func TestServersOverviewAndControl(t *testing.T) {
 	}
 	if rec := call(http.MethodPost, "/api/v1/servers/wg0/start", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"stopped":false`) {
 		t.Errorf("start: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// An OpenVPN server's numbers: expiring clients, its server certificate, and
+// reconnect loops by display name.
+func TestServersOpenVPNSummary(t *testing.T) {
+	// the agent dates certificates by the real clock
+	fixed := now
+	now = time.Now().UTC()
+	t.Cleanup(func() { now = fixed })
+	e := newTestEnv(t, "tok")
+	e.agent.info.Servers[0].PKIReady = true
+	post := func(path, body string) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer tok")
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("%s %s: %d %s", path, body, rec.Code, rec.Body)
+		}
+	}
+	post("/api/v1/servers/openvpn/certs", `{"name":"server","kind":"server","validity_days":60}`)
+	post("/api/v1/servers/openvpn/certs", `{"name":"tv","notes":"Living room TV","validity_days":400}`)
+	post("/api/v1/servers/openvpn/certs", `{"name":"tablet","validity_days":10}`)
+	var connects []store.Attempt
+	for i := range 20 {
+		// all in the last full hour: a loop counts within one hour
+		at := now.Truncate(time.Hour).Add(-time.Hour + time.Duration(i)*time.Minute)
+		connects = append(connects, store.Attempt{Time: at, Kind: "connect", Name: "tv", IP: "203.0.113.4"})
+	}
+	if err := e.col.DB.AddAttempts(context.Background(), "openvpn", connects, now); err != nil {
+		t.Fatal(err)
+	}
+	var out []api.ServerSummary
+	rec := e.get("/api/v1/servers", "tok")
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || len(out) != 1 {
+		t.Fatalf("servers: %d %s", rec.Code, rec.Body)
+	}
+	s := out[0]
+	if s.Clients != 2 || s.Expiring != 1 || s.ServerCertEnd == nil || len(s.Loops) != 1 || s.Loops[0] != "Living room TV" {
+		t.Errorf("summary: clients %d, expiring %d, server cert %v, loops %v", s.Clients, s.Expiring, s.ServerCertEnd, s.Loops)
 	}
 }

@@ -1,0 +1,77 @@
+// Home: every server on every node at a glance (GET /api/v1/servers), and
+// what needs attention anywhere. Plain functions, so they can be tested.
+
+import { crlAttention } from './crl.js';
+
+const DAY = 86400000;
+
+/** A server's state for its dot and words: ok, off (stopped), bad (not running), setup. */
+export function serverState(s) {
+  if (s.stopped) return { key: 'off', label: 'Stopped' };
+  if (s.type === 'openvpn') {
+    if (!s.pki_ready) return { key: 'warn', label: 'Not set up' };
+    return s.openvpn_version ? { key: 'ok', label: 'Running' } : { key: 'bad', label: 'Not running' };
+  }
+  return s.running ? { key: 'ok', label: 'Running' } : { key: 'bad', label: 'Not running' };
+}
+
+/** Numbers over all servers. download = to the clients (the server's bytes out). */
+export function totals(list) {
+  const t = { servers: 0, running: 0, connected: 0, clients: 0, download: 0, upload: 0 };
+  for (const s of list ?? []) {
+    t.servers++;
+    if (serverState(s).key === 'ok') t.running++;
+    if (!s.stopped) t.connected += s.connected ?? 0;
+    t.clients += s.clients ?? 0;
+    t.download += s.today_out ?? 0;
+    t.upload += s.today_in ?? 0;
+  }
+  return t;
+}
+
+/** SVG bars for a day's traffic per hour: [{ x, h }] in a 24 × height box (an hour is 1 wide). */
+export function bars(hours, height = 24) {
+  const max = Math.max(0, ...(hours ?? []));
+  if (!max) return [];
+  return hours.map((n, x) => ({ x, h: n ? Math.max(1, (n / max) * height) : 0 })).filter((b) => b.h > 0);
+}
+
+/**
+ * What needs attention, worst first: [{ tone, server, text, path }]. server is
+ * the id to select before following path ('' = not one server's).
+ * hosts: other nodes (with error when they do not answer); backups: GET /backups.
+ */
+export function attention(list, { hosts = [], backups = null, warnDays = 30, now = new Date() } = {}) {
+  const out = [];
+  const add = (tone, server, text, path) => out.push({ tone, server, text, path });
+  for (const h of hosts) {
+    if (h.error) add('bad', '', `Node ${h.name} does not answer: ${h.error}`, '/nodes');
+  }
+  if (backups?.last && !backups.last.ok) add('bad', '', `The last backup failed: ${backups.last.error}`, '/backups');
+  for (const s of list ?? []) {
+    const st = serverState(s);
+    if (st.key === 'bad') add('bad', s.id, `${s.name} is not running${s.mgmt_error || s.error ? `: ${s.mgmt_error || s.error}` : ''}.`, '/overview');
+    if (st.key === 'warn') add('warn', s.id, `${s.name} is not set up yet.`, '/setup');
+    if (s.summary_error && st.key === 'ok') add('warn', s.id, `${s.name}: its numbers cannot be read: ${s.summary_error}`, '/overview');
+    if (s.ca_not_after) {
+      const days = (new Date(s.ca_not_after) - now) / DAY;
+      if (days < 90) add('bad', s.id, `${s.name}: the CA ${days < 0 ? 'has expired' : `expires in ${Math.ceil(days)} days`}; every client stops working then.`, '/overview');
+    }
+    for (const c of crlAttention(s.crls, now)) {
+      add('bad', s.id, `${s.name}: the revocation list ${c.error ? 'cannot be read' : new Date(c.next_update) < now ? 'has expired, so every client is rejected' : 'expires soon'}.`, '/overview');
+    }
+    if (s.server_cert_end) {
+      const days = Math.ceil((new Date(s.server_cert_end) - now) / DAY);
+      add(days < 14 ? 'bad' : 'warn', s.id, `${s.name}: the server certificate ${days < 0 ? 'has expired' : `expires in ${days} days`}.`, '/overview');
+    }
+    for (const name of s.loops ?? []) add('warn', s.id, `${s.name}: ${name} kept reconnecting in the last 24 hours.`, '/sessions');
+    if (s.expiring) {
+      add('warn', s.id, `${s.name}: ${s.expiring === 1 ? '1 client ends' : `${s.expiring} clients end`} within ${warnDays} days.`, s.type === 'openvpn' ? '/clients?show=expiring' : '/clients');
+    }
+  }
+  const rank = { bad: 0, warn: 1 };
+  return out.sort((a, b) => rank[a.tone] - rank[b.tone]);
+}
+
+/** Show the header's server chips (else one button with a list): few servers, wide screen. */
+export const chipsFit = (count, width) => count > 1 && count <= 5 && width > 760;

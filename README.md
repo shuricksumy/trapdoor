@@ -18,6 +18,10 @@ trapdoor is the successor to [openvpn-ui](https://github.com/shuricksumy/openvpn
 works with an existing openvpn-ui directory as it is: same certificates, same profiles,
 same two-factor logins.
 
+| Home: every server at a glance |
+| --- |
+| <img src="docs/screenshots/home.png" width="800"> |
+
 | Overview | Phone (dark theme) |
 | --- | --- |
 | <img src="docs/screenshots/overview.png" width="560"> | <img src="docs/screenshots/mobile-dark.png" width="220"> |
@@ -57,6 +61,9 @@ same two-factor logins.
 - **OpenVPN, WireGuard and AmneziaWG** side by side, as many as you need (e.g. OpenVPN on UDP
   1194 and TCP 443, a WireGuard and an AmneziaWG server), on this machine and on other hosts
   from one web UI: nodes join it by themselves ([how](docs/guide.md#nodes))
+- **Home**: with several servers, every one at a glance (who is online, today's traffic per
+  hour) and what needs attention anywhere; a chip per server above every page to switch
+  ([how](docs/guide.md#home-and-switching-servers))
 - **Servers page**: every server on every machine with its state, clients, connected devices
   and today's traffic; start, stop, autostart on / off, backup, remove
 - **Backup and restore**: one server (also to move it to another machine) or everything at

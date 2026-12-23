@@ -117,6 +117,29 @@ func (db *DB) ImportHistory(ctx context.Context, key string, r io.Reader) (int, 
 
 // TrafficSince sums the traffic of every server since a time (unix
 // seconds, the start of an hour): history key → [in, out].
+// TrafficHours returns each agent's bytes (both ways) per hour since since,
+// by the hour's start.
+func (db *DB) TrafficHours(ctx context.Context, since int64) (map[string]map[int64]int64, error) {
+	rows, err := db.QueryContext(ctx, `SELECT agent, hour, SUM(bytes_in + bytes_out) FROM traffic_hourly WHERE hour >= ? GROUP BY agent, hour`, since)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]map[int64]int64{}
+	for rows.Next() {
+		var k string
+		var h, n int64
+		if err := rows.Scan(&k, &h, &n); err != nil {
+			return nil, err
+		}
+		if out[k] == nil {
+			out[k] = map[int64]int64{}
+		}
+		out[k][h] = n
+	}
+	return out, rows.Err()
+}
+
 func (db *DB) TrafficSince(ctx context.Context, since int64) (map[string][2]int64, error) {
 	rows, err := db.QueryContext(ctx, `SELECT agent, SUM(bytes_in), SUM(bytes_out) FROM traffic_hourly WHERE hour >= ? GROUP BY agent`, since)
 	if err != nil {
