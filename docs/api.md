@@ -20,7 +20,7 @@ server). Below, `…` stands for that prefix.
 | POST | `/api/v1/auth/password` | `{"current_password","new_password"}` → 204, logs out everywhere |
 | GET | `/api/v1/status` | web version, agent reachability, `agent.servers` (id, type, name, PKI and OpenVPN state) |
 | GET | `…/sessions` | live sessions (from the agent) |
-| GET | `…/attempts` | OpenVPN: refused connection attempts and reconnect loops: `?days=` (1 to 90, default 7) → `{"failed":[{"kind","name","ip","detail","count","first","last"}],"loops":[{"name","count","ips","first","last"}],"agent_old"}`. `kind`: `login`, `revoked`, `expired`, `cert`, `key`, `timeout`, `junk`; `loops` covers the last 24 hours; `agent_old`: the node's version does not report attempts |
+| GET | `…/attempts` | OpenVPN: refused connection attempts and reconnect loops: `?days=` (1 to 90, default 7) → `{"failed":[{"kind","name","ip","detail","count","first","last"}],"loops":[{"name","count","ips","first","last"}],"agent_old"}`. `kind`: `login`, `revoked`, `expired`, `cert`, `key`, `timeout`, `junk`, `cipher` (detail: the client's ciphers), `tls` (detail: OpenSSL's reason), `duplicate` (a second device with the same profile), `source` (detail: the address it sent from); `loops` covers the last 24 hours; `agent_old`: the node's version does not report attempts |
 | GET | `…/check/{name}` | Check this client: `?target=` (an IPv4 address it should reach, optional) and `port=` (TCP; needs `target`) → `{"name","target","status":"ok\|warn\|bad","answer","steps":[{"title","status":"ok\|warn\|bad\|info","text","fix":{"label","path"}}]}`. With a target the server pings it (or opens the port) |
 | GET | `…/stats` | traffic report (below) |
 | GET | `…/stats.csv` | same, as CSV: period, name, upload, download, estimated |
@@ -168,7 +168,7 @@ under `/v1/servers/{server}/` (`…` below); an unknown server is 404.
 | PUT | `…/certs/{name}/notes` | `{"notes"}` | cert; sets the display name (`#TD_NOTE:` in the ccd file, empty removes it) |
 | POST | `…/crl` | – | 204; regenerates `crl.pem` |
 | GET | `…/sessions` | – | connected clients + server traffic counters |
-| GET | `…/connlog` | – | connection attempts in the log lines OpenVPN still remembers: `{"events":[{"time","kind","name","address","detail"}]}`; `kind` as in the web API's `…/attempts`, or `connect` |
+| GET | `…/connlog` | – | connection attempts in the log lines OpenVPN still remembers: `{"events":[{"time","kind","name","address","detail"}]}`; `kind` as in the web API's `…/attempts`, or `connect` (detail: the device's OpenVPN, platform and app) or `lost` (the server dropped it: no keepalive answer) |
 | DELETE | `…/sessions/{client_id}` | – | 204; disconnects one session |
 | DELETE | `…/certs/{name}/sessions` | – | `{"killed":n}`; disconnects all sessions of a name |
 

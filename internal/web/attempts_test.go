@@ -84,10 +84,13 @@ func TestAttempts(t *testing.T) {
 		ev(0, "login", "anna", "203.0.113.5:1000"), ev(5, "login", "anna", "203.0.113.5:1001"),
 		ev(10, "key", "", "198.51.100.9:7"), ev(12, "key", "", "198.51.100.9:7"), ev(14, "key", "", "198.51.100.9:7"), // one attempt
 		ev(20, "revoked", "bob", "203.0.113.6:1"), ev(22, "key", "", "203.0.113.6:1"), // its packets again
+		ev(23, "tls", "", "198.51.100.10:8"), ev(25, "tls", "", "198.51.100.10:8"), // one handshake, logged again
+		ev(26, "source", "bob", "203.0.113.6:2"), ev(26, "source", "bob", "203.0.113.6:2"), ev(27, "source", "bob", "203.0.113.6:2"),
+		ev(28, "lost", "bob", "203.0.113.6:2"), // not a failed attempt
 	}
 	srv.checkAttempts(ctx)
 	srv.checkAttempts(ctx) // the same lines again
-	want := "revoked bob 203.0.113.6 1; key  198.51.100.9 1; login anna 203.0.113.5 2; "
+	want := "source bob 203.0.113.6 1; tls  198.51.100.10 1; revoked bob 203.0.113.6 1; key  198.51.100.9 1; login anna 203.0.113.5 2; "
 	show := func(a Attempts) (s string) {
 		for _, f := range a.Failed {
 			s += fmt.Sprintf("%s %s %s %d; ", f.Kind, f.Name, f.IP, f.Count)

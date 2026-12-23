@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"time"
 )
@@ -16,8 +17,10 @@ const (
 	// loopPerHour connections of one client within an hour are a reconnect
 	// loop.
 	loopPerHour = 20
-	// kindConnect is api.ConnOK.
+	// kindConnect is api.ConnOK, kindLost api.ConnLost: neither is a refused
+	// attempt.
 	kindConnect = "connect"
+	kindLost    = "lost"
 )
 
 // Attempt is one connection attempt to record.
@@ -70,8 +73,8 @@ func (db *DB) AddAttempts(ctx context.Context, server string, list []Attempt, no
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM attempts WHERE rowid IN (
-		SELECT rowid FROM attempts WHERE server = ? AND kind != ? ORDER BY last_at DESC LIMIT -1 OFFSET ?)`,
-		server, kindConnect, attemptsMax); err != nil {
+		SELECT rowid FROM attempts WHERE server = ? AND kind NOT IN (?, ?) ORDER BY last_at DESC LIMIT -1 OFFSET ?)`,
+		server, kindConnect, kindLost, attemptsMax); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -87,11 +90,36 @@ func (db *DB) LastAttempt(ctx context.Context, server string) (time.Time, error)
 	return time.Unix(t.Int64, 0).UTC(), nil
 }
 
-// FailedAttempts returns the refused attempts since from, newest first.
+// FailedAttempts returns the refused attempts (and other trouble) since
+// from, newest first.
 func (db *DB) FailedAttempts(ctx context.Context, server string, from time.Time) ([]AttemptRow, error) {
-	rows, err := db.QueryContext(ctx, `SELECT kind, name, ip, MAX(detail), SUM(count), MIN(first_at), MAX(last_at) AS last
-		FROM attempts WHERE server = ? AND kind != ? AND last_at >= ? GROUP BY kind, name, ip ORDER BY last DESC, name, ip LIMIT 1000`,
-		server, kindConnect, from.Unix())
+	return db.attemptRows(ctx, `SELECT kind, name, ip, MAX(detail), SUM(count), MIN(first_at), MAX(last_at) AS last
+		FROM attempts WHERE server = ? AND kind NOT IN (?, ?) AND last_at >= ? GROUP BY kind, name, ip ORDER BY last DESC, name, ip LIMIT 1000`,
+		server, kindConnect, kindLost, from.Unix())
+}
+
+// ClientAttempts returns everything recorded for one client since from, of
+// every kind, newest first.
+func (db *DB) ClientAttempts(ctx context.Context, server, name string, from time.Time) ([]AttemptRow, error) {
+	return db.attemptRows(ctx, `SELECT kind, name, ip, MAX(detail), SUM(count), MIN(first_at), MAX(last_at) AS last
+		FROM attempts WHERE server = ? AND name = ? AND last_at >= ? GROUP BY kind, ip ORDER BY last DESC, ip LIMIT 1000`,
+		server, name, from.Unix())
+}
+
+// LastDetail is the detail of a client's latest attempt of a kind: for a
+// connect, the device it reported.
+func (db *DB) LastDetail(ctx context.Context, server, name, kind string) (string, error) {
+	var d string
+	err := db.QueryRowContext(ctx, `SELECT detail FROM attempts WHERE server = ? AND name = ? AND kind = ? ORDER BY last_at DESC LIMIT 1`,
+		server, name, kind).Scan(&d)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return d, err
+}
+
+func (db *DB) attemptRows(ctx context.Context, query string, args ...any) ([]AttemptRow, error) {
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}

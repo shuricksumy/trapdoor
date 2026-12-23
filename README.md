@@ -108,7 +108,8 @@ same two-factor logins.
 - **Check this client**: why a device cannot connect, or cannot reach an address, step by step
   with a link to the fix ([how](docs/guide.md#check-this-client))
 - **Failed attempts**: who was turned away and why (wrong password, revoked or expired
-  certificate, old profile), and clients that keep reconnecting
+  certificate, old profile, no cipher in common, failed TLS handshake), profiles used on two
+  devices, and clients that keep reconnecting
   ([how](docs/guide.md#failed-attempts))
 - **Traffic history** per client and for the whole server: any date range, by day, month or
   year, CSV export

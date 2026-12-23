@@ -163,7 +163,12 @@ func newAttempts(events []api.ConnEvent, st *seenAttempts) ([]store.Attempt, map
 		if !e.Time.After(st.since) {
 			continue
 		}
-		if e.Kind == api.ConnKey || e.Kind == api.ConnTimeout {
+		switch e.Kind {
+		case api.ConnTLS, api.ConnSource: // logged again and again
+			if ok && e.Time.Sub(prev) < oneAttempt {
+				continue
+			}
+		case api.ConnKey, api.ConnTimeout:
 			if ok && e.Time.Sub(prev) < oneAttempt || refused(e, last, st.last) {
 				continue
 			}

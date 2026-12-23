@@ -863,6 +863,16 @@ connect?" or "why can't it reach that address?" in one sentence, followed by eve
 - **Connection**: online since when and from where; if not, its last refused attempt and why
   (from the [failed attempts](#failed-attempts)), when it was last online, or that no attempt
   reached the server at all. A client that [keeps reconnecting](#failed-attempts) is flagged.
+- OpenVPN also adds what its log told in the last day (or week):
+  - **Shared profile**: a second device connected with the same profile and pushed the first
+    one out;
+  - **Dropped**: how often the server dropped it because the device stopped answering
+    (keepalive); a few times is a phone sleeping or changing networks, 10 or more is a warning;
+  - **Packets**: it sent packets from an address that is neither its VPN address nor a network
+    behind it (OpenVPN 2.7 logs these; 2.6 only at `verb 4`, and with DCO the kernel drops them
+    silently);
+  - **Device**: the OpenVPN version, platform and app it reported at its last connect, e.g.
+    "OpenVPN 3.10.4 on ios, net.openvpn.connect.ios 3.4.2".
 - With **an address it should reach** (and optionally a TCP port):
   - **On the device**: whether the client sends it through the VPN (VPN network, full tunnel,
     its own routes, a named network, routes for every client; WireGuard: its allowed IPs);
@@ -888,6 +898,10 @@ reading the container's log:
 | Wrong TLS key | an old profile, one of another server, or a scanner |
 | Connection not finished | the device started, but the answers did not get through |
 | Not OpenVPN | something else knocked on the port, usually a scanner |
+| No cipher in common | the device offers only data ciphers the server does not allow (e.g. `AES-128-CBC` from an old app); shown with what it offers |
+| TLS handshake failed | an old app, or `tls-cipher` / `tls-version` settings the server does not have; shown with OpenSSL's reason |
+| Profile used twice | a second device connected with the same profile and pushed the first one out |
+| Packets from an unknown address | the client sent from an address that is not its own nor a network behind it: add the network to the client, or set up NAT on the device |
 
 - Attempts with a client's name are listed; *Show unknown devices too* adds the rest, which on
   a public address are mostly scanners.
@@ -898,7 +912,8 @@ reading the container's log:
   its profile is used on two devices, which push each other out: give each its own client.
 - Nothing to set up: every 15 seconds trapdoor reads the last 250 log lines OpenVPN keeps for its
   management interface. In a burst of attempts some can be missed. They are counted per hour and
-  kept for 90 days, at most 5,000 rows of refused attempts per server.
+  kept for 90 days, at most 5,000 rows of refused attempts per server. Repeats of the same
+  failed handshake or dropped packets within a minute count once.
 - With `mute` in `server.conf` OpenVPN leaves out repeated lines, so some attempts may be missing.
 - WireGuard and AmneziaWG do not answer or log unknown devices, so there is nothing to list.
 

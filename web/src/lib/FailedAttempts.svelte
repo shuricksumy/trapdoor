@@ -81,7 +81,7 @@
     {/if}
     {#if groups.unknown.length}
       <p class="foot small faint">
-        <label class="check"><input type="checkbox" bind:checked={all} onchange={() => (page = 1)} /><span>Show unknown devices too ({groups.unknown.length}): scanners, and old profiles whose key no longer fits</span></label>
+        <label class="check"><input type="checkbox" bind:checked={all} onchange={() => (page = 1)} /><span>Show unknown devices too ({groups.unknown.length}): scanners, old profiles whose key no longer fits, and apps that fail the TLS handshake</span></label>
       </p>
     {/if}
   {/if}

@@ -172,6 +172,36 @@ func TestCheckClient(t *testing.T) {
 		t.Errorf("VPN address of an offline client: %+v", c.Steps)
 	}
 
+	// what OpenVPN's log told about the router
+	at := func(min int, kind, ip, detail string) store.Attempt {
+		return store.Attempt{Time: now.Add(-time.Duration(min) * time.Minute), Kind: kind, Name: "router", IP: ip, Detail: detail}
+	}
+	list := []store.Attempt{at(30, "connect", "198.51.100.7", "OpenVPN 2.6.0 on linux"), at(20, "connect", "198.51.100.7", "OpenVPN 3.10.4 on ios"),
+		at(5, "cipher", "198.51.100.7", "AES-128-CBC")}
+	if err := db.AddAttempts(ctx, "openvpn", list, now); err != nil {
+		t.Fatal(err)
+	}
+	expect(check("router", ""), stepBad, "no data cipher in common. Update the app on the device, or add its cipher to data-ciphers in server.conf (the device offers AES-128-CBC)")
+	list = []store.Attempt{at(4, "duplicate", "198.51.100.8", ""), at(3, "duplicate", "198.51.100.7", ""), at(2, "source", "198.51.100.7", "192.168.77.5")}
+	for i := range 12 {
+		list = append(list, at(100+i, "lost", "198.51.100.7", ""))
+	}
+	if err := db.AddAttempts(ctx, "openvpn", list, now); err != nil {
+		t.Fatal(err)
+	}
+	ag.sessions = []api.Session{{Name: "router", RealAddress: "198.51.100.7:4000", VirtualAddress: "10.8.0.222", ConnectedSince: now.Add(-time.Minute)}}
+	rc := check("router", "")
+	expect(rc, stepWarn, "A second device with this client's profile connected 2 times in the last 24 hours (from 198.51.100.7, 198.51.100.8)")
+	for _, want := range []string{"dropped it 12 times", "packets from 192.168.77.5", "reported OpenVPN 3.10.4 on ios"} {
+		if !slices.ContainsFunc(rc.Steps, func(s CheckStep) bool { return strings.Contains(s.Text, want) }) {
+			t.Errorf("no step %q: %+v", want, rc.Steps)
+		}
+	}
+	if f, _ := db.FailedAttempts(ctx, "openvpn", now.Add(-time.Hour)); slices.ContainsFunc(f, func(a store.AttemptRow) bool { return a.Kind == "lost" || a.Kind == "connect" }) {
+		t.Errorf("failed attempts: %+v", f)
+	}
+	ag.sessions = nil
+
 	// bad input
 	for _, q := range []string{"?target=vpn.example.com", "?target=2001:db8::1", "?port=80", "?target=10.8.0.5&port=70000"} {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/servers/openvpn/check/phone"+q, nil)
