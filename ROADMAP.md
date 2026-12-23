@@ -35,7 +35,7 @@ more than OpenVPN. Done in one go before v0.1.0, so nobody has to migrate settin
 - [x] Web: certificate and session management endpoints (proxy to the agent, audit log lines)
 - [x] Web UI (Svelte 5, embedded): login, overview with today's timeline, clients, live sessions, account; light/dark/auto theme; phone layout
 - [x] Docker image (amd64/arm64, GHCR) + compose: openvpn / agent / web, smoke-tested in CI with a real VPN client
-- [ ] Migration from openvpn-ui (`trapdoor migrate --from-openvpn-ui`, dry-run, backup)
+- [ ] ~~Migration command from openvpn-ui~~ dropped: trapdoor uses an openvpn-ui folder as it is (PKI, `ccd` 2FA lines, profiles); the steps are in the guide (*Moving from openvpn-ui*)
 
 ## v2 — setup and configuration
 
