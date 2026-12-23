@@ -4,8 +4,9 @@
   import { route, session, settings, repoURL, versionURL, shortVersion } from './state.svelte.js';
   import ThemeSwitch from './ThemeSwitch.svelte';
 
-  let { pages, gear } = $props();
-  const inBar = ['/', '/clients', '/sessions', '/statistics'];
+  let { pages, gear, isActive = (p) => route.path === p.path } = $props();
+  // With Home (several servers) it takes Traffic's place in the bar.
+  const inBar = $derived(pages.some((p) => p.path === '/') ? ['/', '/overview', '/clients', '/sessions'] : ['/overview', '/clients', '/sessions', '/statistics']);
   const tabs = $derived(pages.filter((p) => inBar.includes(p.path)));
   const rest = $derived(pages.filter((p) => !inBar.includes(p.path)));
   const dots = 'M5 12h.01M12 12h.01M19 12h.01';
@@ -23,13 +24,13 @@
 
 <nav class="tabbar" aria-label="Main">
   {#each tabs as p (p.path)}
-    <a href={p.path} class={{ tab: true, active: route.path === p.path }} aria-current={route.path === p.path ? 'page' : undefined}>
+    <a href={p.path} class={{ tab: true, active: isActive(p) }} aria-current={isActive(p) ? 'page' : undefined}>
       {@render icon(p.icon)}<span>{p.label}</span>
     </a>
   {/each}
   <button
     type="button"
-    class={{ tab: true, active: !tabs.some((p) => p.path === route.path) }}
+    class={{ tab: true, active: !tabs.some(isActive) }}
     aria-haspopup="dialog"
     aria-expanded={open}
     onclick={() => { sheet.showModal(); open = true; }}
@@ -43,7 +44,7 @@
   <div class="inner">
     <div class="tiles">
       {#each rest as p (p.path)}
-        <a href={p.path} class={{ tile: true, active: route.path === p.path }} aria-current={route.path === p.path ? 'page' : undefined} onclick={close}>
+        <a href={p.path} class={{ tile: true, active: isActive(p) }} aria-current={isActive(p) ? 'page' : undefined} onclick={close}>
           {@render icon(p.icon)}<span>{p.label}</span>
         </a>
       {/each}

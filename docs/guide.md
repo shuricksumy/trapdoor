@@ -13,6 +13,7 @@ for the HTTP API, [api.md](api.md).
 - [Client network settings](#client-network-settings)
 - [Access rules](#access-rules)
 - [Traffic history](#traffic-history)
+- [Home and switching servers](#home-and-switching-servers)
 - [Check this client](#check-this-client)
 - [Failed attempts](#failed-attempts)
 - [WireGuard servers](#wireguard-servers)
@@ -507,6 +508,27 @@ session count and online time. Upload/download are from the user's point of view
 Traffic is stored per user per hour. If polls were missed (web down, agent unreachable) the
 traffic of the gap is spread over its hours and flagged `estimated` instead of one spike.
 
+## Home and switching servers
+
+With more than one server (on any node), **Home** is the start page: every server at a
+glance and what needs attention anywhere.
+
+<img src="screenshots/home.png" width="720">
+
+- **Totals**: connected now, clients, and today's traffic over all servers.
+- **Needs attention**, worst first, each with *Open* to the page that fixes it: a node that
+  does not answer, a failed backup, a server that is not running or not set up, a CA, CRL or
+  server certificate that ends soon, clients that kept reconnecting, clients that end within
+  `TD_EXPIRY_WARN_DAYS`.
+- **A card per server**, grouped by machine › node: its state, who is online, today's traffic
+  per hour, and a badge with its own issues. A card opens the server's *Overview*.
+- The menu has *Home* on top and the selected server's pages below it, under its name. The
+  logo leads to Home as well. A server's Overview is at `/overview`.
+- **Switching servers**: above every server page a chip per server shows its state and who is
+  online; hovering one shows where it runs and today's traffic, a click opens its Overview. On
+  a phone, or with more than five servers, one button opens the list grouped by node instead.
+- With a single server nothing changes: `/` is its Overview and there is no Home.
+
 ## Servers page: start, stop, autostart
 
 *Servers* (link above every page) lists every server on this machine and the other hosts,
@@ -514,7 +536,7 @@ grouped by machine: type, port, subnet, state, clients, connected now and today'
 From there a server is opened, started or stopped, backed up or removed.
 
 **Where a server runs** is shown everywhere: the Servers page has the container under each
-server's type, every server page has a chip next to the server switcher ("WireGuard ·
+server's type, every server page has a chip next to the server chips ("WireGuard ·
 vps · container vpn"), *Add a server* says before you press the button what will be created
 where ("Adds WireGuard wg1 on vps, in container vpn, UDP port 51821"), and the stop and remove
 dialogs name the server, its machine and its container. The container names come from the

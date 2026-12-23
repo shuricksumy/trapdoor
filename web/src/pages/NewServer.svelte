@@ -42,7 +42,7 @@
     await reloadServers();
     selectServer(sv.id);
     toast(`Restored ${sv.name}.`);
-    navigate('/');
+    navigate('/overview');
   }
 
   // Ids, ports and subnets only have to differ on the same machine.

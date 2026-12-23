@@ -67,10 +67,23 @@ func (s *Server) handleServers(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	hours, err := s.Stats.DB.TrafficHours(ctx, today)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	out := make([]api.ServerSummary, len(info.Servers))
 	var wg sync.WaitGroup
 	for i, si := range info.Servers {
-		out[i] = api.ServerSummary{ServerInfo: si, TodayIn: traffic[si.ID][0], TodayOut: traffic[si.ID][1]}
+		out[i] = api.ServerSummary{ServerInfo: si, TodayIn: traffic[si.ID][0], TodayOut: traffic[si.ID][1],
+			Hours: hourly(hours[si.ID], today, s.Now().Unix())}
+		if si.Type == api.TypeOpenVPN {
+			if loops, err := s.Stats.DB.ReconnectLoops(ctx, si.ID, s.Now().Add(-loopWindow)); err == nil {
+				for _, l := range loops {
+					out[i].Loops = append(out[i].Loops, l.Name)
+				}
+			}
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -95,9 +108,29 @@ func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 				return
 			}
 			now := s.Now()
+			soon := now.Add(time.Duration(s.ExpiryWarnDays) * 24 * time.Hour)
 			for _, c := range certs {
-				if c.Kind != "server" && c.Current && c.Status == "valid" && now.Before(c.NotAfter) {
+				if c.Current && c.Notes != "" {
+					for i, l := range sum.Loops {
+						if l == c.Name {
+							sum.Loops[i] = c.Notes // shown as on every page
+						}
+					}
+				}
+				if !c.Current || c.Status != "valid" {
+					continue
+				}
+				if c.Kind == "server" {
+					if end := c.NotAfter; end.Before(now.Add(90 * 24 * time.Hour)) {
+						sum.ServerCertEnd = &end
+					}
+					continue
+				}
+				if now.Before(c.NotAfter) {
 					sum.Clients++
+				}
+				if c.NotAfter.Before(soon) {
+					sum.Expiring++
 				}
 			}
 		}
@@ -107,9 +140,14 @@ func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 			sum.SummaryError = err.Error()
 			return
 		}
+		soon := s.Now().Add(time.Duration(s.ExpiryWarnDays) * 24 * time.Hour)
 		for _, p := range peers {
-			if !p.Disabled {
-				sum.Clients++
+			if p.Disabled {
+				continue
+			}
+			sum.Clients++
+			if p.ExpiresAt != nil && p.ExpiresAt.Before(soon) {
+				sum.Expiring++
 			}
 		}
 	}
@@ -121,6 +159,21 @@ func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 	} else if sum.SummaryError == "" {
 		sum.SummaryError = err.Error()
 	}
+}
+
+// hourly lays out bytes per hour from midnight to now: one value per hour,
+// the current one last (a day with a clock change has 23 or 25).
+func hourly(byHour map[int64]int64, midnight, now int64) []int64 {
+	if now < midnight {
+		return nil
+	}
+	out := make([]int64, (now-midnight)/3600+1)
+	for h, n := range byHour {
+		if i := (h - midnight) / 3600; i >= 0 && i < int64(len(out)) {
+			out[i] += n
+		}
+	}
+	return out
 }
 
 // midnightIn is the start of t's day in loc.

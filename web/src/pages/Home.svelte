@@ -1,0 +1,168 @@
+<script>
+  // Home: every server on every node at a glance, and what needs attention
+  // anywhere. A card opens that server's own pages.
+  import { onMount } from 'svelte';
+  import { api } from '../lib/api.js';
+  import { navigate, selectServer, servers, settings, summaries } from '../lib/state.svelte.js';
+  import { bytes } from '../lib/format.js';
+  import { machines, typeNames } from '../lib/location.js';
+  import { serverState, totals, bars, attention } from '../lib/home.js';
+
+  let backups = $state(null);
+  onMount(() => {
+    api('/backups').then((b) => (backups = b), () => {});
+  });
+
+  const list = $derived(summaries.list ?? []);
+  const sum = $derived(totals(list));
+  const issues = $derived(attention(list, { hosts: servers.hosts, backups, warnDays: settings.expiryWarnDays }));
+  const issuesOf = (id) => issues.filter((i) => i.server === id);
+  const nodes = $derived(machines().flatMap((m) => m.nodes));
+  const groups = $derived(nodes.map((n) => ({ node: n, items: list.filter((s) => (s.host ?? '') === n.key) })));
+  const nodeCount = $derived(nodes.length);
+
+  function open(id, path = '/overview') {
+    if (id) selectServer(id);
+    navigate(path);
+  }
+</script>
+
+<header class="page-head">
+  <h1>Home</h1>
+  <p class="muted">
+    {sum.servers} servers on {nodeCount} {nodeCount === 1 ? 'node' : 'nodes'}{#if summaries.list}, {sum.running} running{/if}. Pick one to see its clients and settings.
+  </p>
+</header>
+
+{#if summaries.error && !summaries.list}
+  <div class="banner bad" role="alert">The servers cannot be read: {summaries.error}</div>
+{/if}
+
+<section class="summary" aria-label="All servers today">
+  <div><span class="k">Connected now</span><span class="v">{summaries.list ? sum.connected : '–'}</span></div>
+  <div><span class="k">Clients</span><span class="v">{summaries.list ? sum.clients : '–'}</span></div>
+  <div><span class="k">Downloaded today</span><span class="v">{summaries.list ? bytes(sum.download) : '–'}</span></div>
+  <div><span class="k">Uploaded today</span><span class="v">{summaries.list ? bytes(sum.upload) : '–'}</span></div>
+</section>
+
+<section class="panel attention">
+  <div class="panel-head"><h2>Needs attention</h2></div>
+  {#if !summaries.list}
+    <p class="empty">Loading…</p>
+  {:else if issues.length === 0}
+    <p class="empty">Nothing: every server runs, and no client ends in the next {settings.expiryWarnDays} days.</p>
+  {:else}
+    <ul class="list">
+      {#each issues as it, i (i)}
+        <li>
+          <span class="dot {it.tone}" aria-hidden="true"></span>
+          <span class="text">{it.text}</span>
+          <button class="btn small ghost" onclick={() => open(it.server, it.path)}>Open</button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</section>
+
+{#each groups as g (g.node.key)}
+  <section class="node" aria-label="{g.node.machine} › node {g.node.name}">
+    <h2 class="where">
+      <span class="faint">{g.node.machine}</span> › <span>node {g.node.name}</span>
+      {#if g.node.error}<span class="bad small">not answering</span>{/if}
+    </h2>
+    {#if g.items.length === 0}
+      <p class="muted small">{g.node.error ? 'Its servers are not shown while it does not answer.' : summaries.list ? 'No servers yet.' : 'Loading…'}</p>
+    {:else}
+      <div class="cards">
+        {#each g.items as s (s.id)}
+          {@const st = serverState(s)}
+          {@const mine = issuesOf(s.id)}
+          <button class="card" class:current={s.id === servers.current} onclick={() => open(s.id)}>
+            <span class="top">
+              <span class="dot {st.key}" title={st.label}></span>
+              <strong class="name">{s.name}</strong>
+              {#if mine.length}<span class="pill {mine.some((x) => x.tone === 'bad') ? 'bad' : 'warn'}" title={mine.map((x) => x.text).join('\n')}>{mine.length}</span>{/if}
+            </span>
+            <span class="type faint small">{typeNames[s.type] ?? s.type} · {st.label}</span>
+            <span class="online">
+              <span class="v">{st.key === 'ok' ? s.connected : '–'}</span>
+              <span class="muted small">{st.key === 'ok' ? `of ${s.clients} online` : st.label.toLowerCase()}</span>
+            </span>
+            <svg class="spark" viewBox="0 0 24 24" preserveAspectRatio="none" aria-hidden="true">
+              <line x1="0" y1="23.5" x2="24" y2="23.5" />
+              {#each bars(s.hours) as b (b.x)}<rect x={b.x + 0.15} y={24 - b.h} width="0.7" height={b.h} />{/each}
+            </svg>
+            <span class="traffic mono small" title="Today, to and from the clients">↓{bytes(s.today_out)} ↑{bytes(s.today_in)}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+  </section>
+{/each}
+
+<style>
+  .page-head { margin-bottom: var(--space-5); }
+  .page-head p { margin-top: var(--space-1); }
+  .banner { margin-bottom: var(--space-4); }
+
+  .summary {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    margin-bottom: var(--space-5);
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .summary > div { display: grid; gap: 2px; padding: var(--space-4) var(--space-4) var(--space-4) 0; }
+  .summary > div + div { padding-left: var(--space-4); border-left: 1px solid var(--line); }
+  .k { font-size: var(--step--1); color: var(--ink-2); }
+  .v { font-size: var(--step-2); font-weight: 500; letter-spacing: -0.01em; }
+  .small { font-size: var(--step--1); }
+
+  .attention { margin-bottom: var(--space-6); }
+  .list { list-style: none; margin: 0; padding: var(--space-2) var(--space-5) var(--space-3); }
+  .list li { display: flex; align-items: center; gap: var(--space-3); padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .list li:last-child { border-bottom: 0; }
+  .list .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+  .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ink-3, var(--ink-2)); }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+  .dot.warn { background: var(--warn); }
+  .dot.bad { background: var(--bad); }
+
+  .node { margin-bottom: var(--space-5); }
+  .where { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-3); font-size: var(--step-0); font-weight: 600; }
+  .where .bad { color: var(--bad); font-weight: 500; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-4); }
+  .card {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+  }
+  .card:hover, .card:focus-visible { border-color: var(--accent); box-shadow: var(--shadow); transform: translateY(-1px); }
+  .card.current { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .top { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top .pill { margin-left: auto; }
+  .online { display: flex; align-items: baseline; gap: var(--space-2); margin-top: var(--space-1); }
+  .spark { width: 100%; height: 36px; }
+  .spark rect { fill: var(--accent); opacity: 0.85; }
+  .spark line { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .traffic { color: var(--ink-2); }
+
+  @media (max-width: 760px) {
+    .summary { grid-template-columns: 1fr 1fr; }
+    .summary > div:nth-child(3) { padding-left: 0; border-left: 0; }
+    .summary > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
+    .list { padding: var(--space-2) var(--space-4) var(--space-3); }
+    .cards { grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+    .card { padding: var(--space-3); }
+  }
+</style>

@@ -81,6 +81,16 @@ export function setServers(list, hosts = [], containers = null, own = {}) {
   servers.current = list.some((s) => s.id === saved) ? saved : (list[0]?.id ?? '');
 }
 
+// Numbers of every server (GET /api/v1/servers) for Home and the header's
+// server chips: list is null until the first answer.
+export const summaries = $state({ list: null, error: '' });
+
+/** A server's numbers (connected, today's traffic, …), if loaded. */
+export const summaryOf = (id) => summaries.list?.find((s) => s.id === id);
+
+/** More than one server: Home is the start page and the header lists them. */
+export const multi = () => servers.list.length > 1;
+
 // Server-side settings shown in the UI (from /api/v1/status).
 export const settings = $state({ expiryWarnDays: 30, setupNeeded: false, version: '' });
 

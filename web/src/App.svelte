@@ -1,7 +1,9 @@
 <script>
-  import { readOnly, route, session, navigate, toasts, toast, settings, servers, setServers, selectServer, currentServer, repoURL, versionURL, shortVersion } from './lib/state.svelte.js';
-  import { api, reloadServers } from './lib/api.js';
-  import { machines, typeNames, where } from './lib/location.js';
+  import { readOnly, route, session, navigate, toasts, toast, settings, servers, setServers, currentServer, multi, repoURL, versionURL, shortVersion } from './lib/state.svelte.js';
+  import { api, poll, reloadServers, loadSummaries } from './lib/api.js';
+  import { typeNames, where } from './lib/location.js';
+  import ServerChips from './lib/ServerChips.svelte';
+  import Home from './pages/Home.svelte';
 
   // Pages that do not belong to the selected server.
   const serverFree = ['/servers', '/servers/new', '/nodes', '/hosts', '/account', '/admins', '/backups', '/notifications', '/audit'];
@@ -32,7 +34,7 @@
   import WireGuardServer from './pages/WireGuardServer.svelte';
 
   const pages = [
-    { path: '/', label: 'Overview', icon: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', component: Dashboard },
+    { path: '/overview', label: 'Overview', icon: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z', component: Dashboard },
     { path: '/clients', label: 'Clients', icon: 'M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z', component: Certificates },
     { path: '/sessions', label: 'Connected', icon: 'M4 12h4l2-5 4 10 2-5h4', component: Sessions },
     { path: '/uptime', label: 'Uptime', icon: 'M3 12h3l2-4 3 8 2-4h3M17 6h4v4M21 6l-4 4M3 19h18', component: Uptime },
@@ -45,13 +47,20 @@
   ];
 
   const wgPages = [
-    { path: '/', label: 'Overview', icon: pages[0].icon, component: WireGuardOverview },
+    { path: '/overview', label: 'Overview', icon: pages[0].icon, component: WireGuardOverview },
     { path: '/clients', label: 'Clients', icon: pages[1].icon, component: WireGuardClients },
     // Connected, Uptime, Traffic, Limits, Network, Access: the same pages
     ...pages.filter((p) => ['/sessions', '/uptime', '/statistics', '/limits', '/network', '/access'].includes(p.path)),
     pages.find((p) => p.path === '/tools'),
     { path: '/server', label: 'Server', icon: pages.find((p) => p.path === '/server').icon, component: WireGuardServer },
   ];
+
+  // With more than one server, Home (every server at a glance) is the start
+  // page; with one, "/" is that server's Overview.
+  const homePage = { path: '/', label: 'Home', icon: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', component: Home };
+  const onHome = $derived(route.path === '/' && multi());
+  const isActive = (p) => route.path === p.path || (p.path === '/overview' && route.path === '/' && !multi());
+  const free = $derived(serverFree.includes(route.path) || onHome);
 
   const gear = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z';
 
@@ -81,6 +90,8 @@
               ? { component: Servers }
           : route.path === '/setup' && !isWG
             ? { component: Setup }
+          : onHome
+            ? homePage
             : (navPages.find((p) => p.path === route.path) ?? navPages[0]),
   );
 
@@ -139,14 +150,21 @@
       .then((st) => {
         if (servers.current !== id) return; // another server was picked meanwhile
         settings.setupNeeded = st.needed;
-        if (st.needed && (route.path === '/' || route.path === '/statistics')) navigate('/setup', { replace: true });
+        const overview = route.path === '/overview' || (route.path === '/' && !multi());
+        if (st.needed && (overview || route.path === '/statistics')) navigate('/setup', { replace: true });
       })
       .catch(() => {});
   });
 
+  // Every server's numbers for Home and the header, while there is more than one.
+  $effect(() => {
+    if (!session.user || !multi()) return;
+    return poll(loadSummaries, 30000);
+  });
+
   $effect(() => {
     const titles = { '/login': 'Log in', '/account': 'My account', '/admins': 'Admins', '/backups': 'Backups', '/notifications': 'Notifications', '/audit': 'Audit log', '/setup': 'Setup', '/servers/new': 'Add a server', '/nodes': 'Nodes', '/hosts': 'Nodes', '/servers': 'Servers' };
-    const name = titles[route.path] ?? navPages.find((p) => p.path === route.path)?.label ?? 'Overview';
+    const name = onHome ? 'Home' : (titles[route.path] ?? navPages.find((p) => p.path === route.path)?.label ?? 'Overview');
     document.title = `${name} · Trapdoor`;
   });
 </script>
@@ -158,17 +176,32 @@
 {:else}
   <div class="shell">
     <nav class="rail" aria-label="Main">
-      <a class="brand" href="/" aria-label="Trapdoor overview">
+      <a class="brand" href="/" aria-label="Trapdoor home">
         <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
           <path d="M5 22c0-6 5-11 11-11s11 5 11 11" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" />
           <path d="M10.5 22c0-3 2.5-5.5 5.5-5.5s5.5 2.5 5.5 5.5" fill="none" stroke="var(--upload)" stroke-width="3" stroke-linecap="round" />
         </svg>
         <span>Trapdoor</span>
       </a>
-      <ul>
+      {#if multi()}
+        <ul>
+          <li>
+            <a href="/" class:active={onHome} aria-current={onHome ? 'page' : undefined}>
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+                <path d={homePage.icon} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span>Home</span>
+            </a>
+          </li>
+        </ul>
+      {/if}
+      <ul class:server-pages={multi()}>
+        {#if multi() && currentServer()}
+          <li class="rail-server" title={where(currentServer())}>{currentServer().name}</li>
+        {/if}
         {#each navPages as p (p.path)}
           <li>
-            <a href={p.path} class:active={route.path === p.path} aria-current={route.path === p.path ? 'page' : undefined}>
+            <a href={p.path} class:active={isActive(p)} aria-current={isActive(p) ? 'page' : undefined}>
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
                 <path d={p.icon} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
@@ -189,35 +222,15 @@
       </div>
     </nav>
 
-    <TabBar pages={navPages} {gear} />
+    <TabBar pages={multi() ? [homePage, ...navPages] : navPages} {isActive} {gear} />
 
     <main class:readonly={readOnly()}>
       {#if readOnly()}<div class="banner readonly-note" role="status">Read-only account: you can look around; only admins can change things.</div>{/if}
-      {#if !serverFree.includes(route.path)}
+      {#if !free}
       <div class="server-bar">
         <div class="server-pick">
-        {#if servers.list.length > 1}
-          <label class="server-switch">
-            <span>Server</span>
-            <select value={servers.current} onchange={(e) => { selectServer(e.currentTarget.value); navigate('/'); }}>
-              {#if servers.hosts.length}
-                {#each machines().flatMap((m) => m.nodes) as g (g.key)}
-                  {@const list = servers.list.filter((sv) => (sv.host ?? '') === g.key)}
-                  {#if list.length}
-                    <optgroup label="{g.machine} › node {g.name}">
-                      {#each list as sv (sv.id)}<option value={sv.id}>{sv.name} · {g.name}</option>{/each}
-                    </optgroup>
-                  {/if}
-                {/each}
-              {:else}
-                {#each servers.list as sv (sv.id)}
-                  <option value={sv.id}>{sv.name}</option>
-                {/each}
-              {/if}
-            </select>
-          </label>
-        {/if}
-        {#if currentServer() && !serverFree.includes(route.path)}
+        <ServerChips />
+        {#if currentServer()}
           <!-- Which server the page acts on, and where it runs. -->
           <span class="where-chip" title="The page changes this server">
             <strong>{typeNames[currentServer().type] ?? currentServer().type}</strong>
@@ -232,7 +245,7 @@
         </a>
       </div>
       {/if}
-      {#if currentServer()?.stopped && !serverFree.includes(route.path)}
+      {#if currentServer()?.stopped && !free}
         <div class="banner warn stopped-banner" role="status">
           <span><strong>{currentServer().name}</strong> is stopped: clients cannot connect.</span>
           <button class="btn small primary" disabled={starting} onclick={startCurrent}>{starting ? 'Starting…' : 'Start'}</button>
@@ -315,8 +328,10 @@
     border-radius: var(--radius-m);
     background: var(--sunken);
   }
-  .server-bar select { background-color: var(--surface); }
-  .server-bar:not(:has(.server-switch, .where-chip)) { justify-content: flex-end; }
+  .server-bar:not(:has(:global(.chips), :global(.picker), .where-chip)) { justify-content: flex-end; }
+  .server-pages { padding-top: var(--space-2); border-top: 1px solid var(--line); }
+  .rail-server { padding: 4px var(--space-3) 6px; font-size: 12px; font-weight: 600; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rail ul + ul { margin-top: calc(-1 * var(--space-3)); }
   .readonly-note { margin-bottom: var(--space-4); background: var(--sunken); color: var(--ink-2); }
   .manage { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface); color: var(--ink-2); font-size: var(--step--1); font-weight: 500; text-decoration: none; white-space: nowrap; }
   .manage:hover { border-color: var(--accent); color: var(--ink); }
@@ -328,13 +343,6 @@
   }
   .where-chip strong { color: var(--ink); font-weight: 600; }
   .where-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .server-switch {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    color: var(--ink-2);
-    font-size: 14px;
-  }
   .stopped-banner { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
   .avatar {
     display: grid;
@@ -382,11 +390,8 @@
     /* The server and Manage in one row, where it runs below them */
     .server-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); margin-bottom: var(--space-4); padding: var(--space-2); }
     .server-pick { display: contents; }
-    .server-switch { min-width: 0; }
-    .server-switch > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .server-switch select { width: 100%; }
     .manage { grid-column: 2; grid-row: 1; height: 36px; }
-    .server-bar:has(.server-switch) .where-chip { grid-column: 1 / -1; padding: 0 var(--space-1); border: 0; background: none; }
+    .server-bar:has(:global(.picker)) .where-chip { grid-column: 1 / -1; padding: 0 var(--space-1); border: 0; background: none; }
     .where-chip { justify-self: start; align-self: center; }
   }
 </style>

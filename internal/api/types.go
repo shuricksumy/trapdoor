@@ -47,6 +47,16 @@ type ServerSummary struct {
 	TodayIn      int64  `json:"today_in"`  // bytes since midnight (TD_TZ)
 	TodayOut     int64  `json:"today_out"`
 	SummaryError string `json:"summary_error,omitempty"` // numbers that could not be read
+	// Hours: bytes (both ways) per hour since midnight, the current hour last.
+	Hours []int64 `json:"hours,omitempty"`
+	// Expiring: clients that end within the warning days (or ended but are
+	// still in use: not revoked, not turned off).
+	Expiring int `json:"expiring,omitempty"`
+	// ServerCertEnd: the server certificate ends within 90 days (OpenVPN).
+	ServerCertEnd *time.Time `json:"server_cert_end,omitempty"`
+	// Loops: clients that kept reconnecting in the last 24 hours (OpenVPN),
+	// by display name where they have one.
+	Loops []string `json:"loops,omitempty"`
 }
 
 // JoinRequest is what a node sends to the web UI to add itself

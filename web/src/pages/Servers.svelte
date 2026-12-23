@@ -48,7 +48,7 @@
     return machines().flatMap((m) => m.nodes.map((n) => ({ key: n.key, node: n, items: list.filter((s) => (s.host ?? '') === n.key) })));
   });
 
-  function open(s, path = '/') {
+  function open(s, path = '/overview') {
     selectServer(s.id);
     navigate(path);
   }
@@ -180,7 +180,7 @@
                   {:else}
                     <button class="btn small" disabled={busy[s.id]} onclick={() => (stopping = { open: true, sv: s })}>{busy[s.id] ? 'Stopping…' : 'Stop'}</button>
                   {/if}
-                  <button class="btn small ghost" onclick={() => open(s, s.type === 'openvpn' ? '/server' : '/')} title="Backup is on the server's page">Backup</button>
+                  <button class="btn small ghost" onclick={() => open(s, s.type === 'openvpn' ? '/server' : '/overview')} title="Backup is on the server's page">Backup</button>
                   {#if removable(s)}
                     <button class="btn small ghost danger" onclick={() => (removing = { open: true, sv: s, busy: false })}>Remove</button>
                   {/if}
