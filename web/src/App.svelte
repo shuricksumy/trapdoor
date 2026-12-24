@@ -60,6 +60,8 @@
   const homePage = { path: '/', label: 'Home', icon: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', component: Home };
   const onHome = $derived(route.path === '/' && multi());
   const isActive = (p) => route.path === p.path || (p.path === '/overview' && route.path === '/' && !multi());
+  // Every page that runs trapdoor itself except My account (which is under your name).
+  const adminArea = () => route.path !== '/account' && serverFree.includes(route.path);
   const free = $derived(serverFree.includes(route.path) || onHome);
 
   const gear = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z';
@@ -212,10 +214,17 @@
       </ul>
       <div class="rail-foot">
         <ThemeSwitch />
-        <a class="who" href="/account" class:active={serverFree.includes(route.path)} title="Admin: your account, admins, servers, nodes, backups, notifications">
-          <span class="avatar" aria-hidden="true">{session.user.username.slice(0, 1).toUpperCase()}</span>
-          <span>{session.user.username}</span>
-        </a>
+        <div class="foot-links">
+          <!-- The Admin area: servers, nodes, admins, backups, notifications, audit log. -->
+          <a class="who" href="/servers" class:active={adminArea()} aria-current={adminArea() ? 'page' : undefined} title="Servers, nodes, admins, backups, notifications and the audit log">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d={gear} fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span>Admin</span>
+          </a>
+          <a class="who" href="/account" class:active={route.path === '/account'} aria-current={route.path === '/account' ? 'page' : undefined} title="My account: password, log out">
+            <span class="avatar" aria-hidden="true">{session.user.username.slice(0, 1).toUpperCase()}</span>
+            <span>{session.user.username}</span>
+          </a>
+        </div>
         <p class="about">
           {#if settings.version}<a href={versionURL(settings.version)} target="_blank" rel="noopener noreferrer" title={settings.version}>{shortVersion(settings.version)}</a><span aria-hidden="true">·</span>{/if}<a href={repoURL} target="_blank" rel="noopener noreferrer">GitHub</a>
         </p>
@@ -239,9 +248,9 @@
         {/if}
         </div>
         <!-- The way to the Admin area: servers, nodes, admins, backups, notifications. -->
-        <a class="manage" href="/servers" title="Servers, nodes, admins, backups and notifications">
+        <a class="manage" href="/servers" title="Servers, nodes, admins, backups, notifications and the audit log">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d={gear} fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span>Manage</span>
+          <span>Admin</span>
         </a>
       </div>
       {/if}
@@ -315,6 +324,7 @@
     background: var(--accent-soft);
   }
   .rail-foot { margin-top: auto; display: grid; gap: var(--space-3); }
+  .foot-links { display: grid; gap: 2px; }
 
   .server-bar {
     display: flex;
@@ -387,7 +397,7 @@
     .rail { display: none; }
     main { padding: var(--space-4) var(--space-4) calc(84px + env(safe-area-inset-bottom)); }
     .toasts { left: var(--space-4); right: var(--space-4); bottom: calc(72px + env(safe-area-inset-bottom)); }
-    /* The server and Manage in one row, where it runs below them */
+    /* The server and Admin in one row, where it runs below them */
     .server-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); margin-bottom: var(--space-4); padding: var(--space-2); }
     .server-pick { display: contents; }
     .manage { grid-column: 2; grid-row: 1; height: 36px; }

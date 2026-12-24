@@ -87,7 +87,7 @@ same two-factor logins.
   ([how](docs/guide.md#limits))
 - **Sign in with Authelia** (or another OIDC provider) by group, next to the admin password:
   every person gets their own account at the first sign-in ([how](docs/oidc.md))
-- **Admin area** (*Manage* in the server bar): servers, nodes, backups, notifications and the
+- **Admin area** (*Admin* at the bottom of the menu): servers, nodes, backups, notifications and the
   accounts: **admins** change things, **read-only** accounts see everything but change
   nothing and download no keys; turn an account off, set a password, log it out everywhere
   ([how](docs/guide.md#admin-area))
