@@ -46,8 +46,11 @@ type wgState struct {
 	AllowedIPs []netip.Prefix `json:"allowed_ips"`
 	Keepalive  int            `json:"keepalive"`
 	// NoPSKDefault: new clients get no preshared key unless asked for.
-	NoPSKDefault bool     `json:"no_psk_default,omitempty"`
-	Peers        []wgPeer `json:"peers"`
+	NoPSKDefault bool `json:"no_psk_default,omitempty"`
+	// NoNAT: the clients' traffic leaves with their own addresses (a router
+	// or firewall has a route to the subnet); NAT by default.
+	NoNAT bool     `json:"no_nat,omitempty"`
+	Peers []wgPeer `json:"peers"`
 	// Obfuscation of an AmneziaWG server.
 	Obfuscation *api.Obfuscation `json:"obfuscation,omitempty"`
 	// Firewall is the server's access rules; nil until saved once.
@@ -395,11 +398,16 @@ func (s *WGServer) applyLocked(ctx context.Context, restart bool) {
 		s.applyErr = err.Error()
 		return
 	}
+	// The vpn container (TD_WIREGUARD=file) adds no NAT while this exists.
+	if err := s.writeNoNAT(); err != nil {
+		s.applyErr = err.Error()
+		return
+	}
 	if s.stopped() {
 		return // the configuration is written; it applies when started
 	}
 	restart = restart || (s.applied.IsValid() && s.applied != s.st.Address)
-	if err := s.run.Apply(ctx, s.st.ID, s.confPath(), s.subnet(), s.applied.Masked(), restart); err != nil {
+	if err := s.run.Apply(ctx, s.st.ID, s.confPath(), s.subnet(), s.applied.Masked(), restart, !s.st.NoNAT); err != nil {
 		s.applyErr = err.Error()
 		s.log.Warn("WireGuard config not applied", "err", err)
 		return
@@ -417,10 +425,22 @@ func (s *WGServer) remove(ctx context.Context) error {
 	s.fw.remove(ctx)
 	s.shape.remove(ctx)
 	s.scripts().remove()
-	for _, ext := range []string{".conf", ".json", ".dump", ".error", ".sync"} {
+	for _, ext := range []string{".conf", ".json", ".dump", ".error", ".sync", ".nonat"} {
 		if err := os.Remove(wgPath(s.dir, s.st.ID, ext)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
+	}
+	return nil
+}
+
+// writeNoNAT writes or removes the <id>.nonat marker.
+func (s *WGServer) writeNoNAT() error {
+	path := wgPath(s.dir, s.st.ID, ".nonat")
+	if s.st.NoNAT {
+		return writeFileAtomic(path, []byte("NAT off: the router has a route to "+s.subnet().String()+"\n"))
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	return nil
 }

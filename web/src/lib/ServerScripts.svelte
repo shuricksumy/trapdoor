@@ -76,7 +76,7 @@
     <form class="panel-body body" onsubmit={save}>
       <p class="muted small">
         Run by the vpn container as root while the server is up (interface <code>{s.iface}</code>), undone when it stops. NAT for the
-        VPN network is always on. Who may reach what: the Access page.
+        VPN network is on unless turned off (WireGuard: Network page; OpenVPN: <code>VPN_NAT_SUBNET</code>). Who may reach what: the Access page.
       </p>
       {#if error}<div class="banner bad" role="alert">{error}</div>{/if}
       {#if s.state === 'error'}<div class="banner bad" role="status">{s.message}</div>{/if}

@@ -10,7 +10,9 @@
 #   started when it appears, stopped when it is removed).
 # - NAT for VPN clients: VPN_NAT_SUBNET=auto (the "server" line of each
 #   server.conf, checked at every start) or a CIDR for the first server
-#   (added servers always use auto); empty = none. [VPN_NAT_IFACE=eth0]
+#   (added servers always use auto); empty = none, also for WireGuard /
+#   AmneziaWG, which otherwise follow each server's NAT setting in trapdoor
+#   (<id>.nonat marker = off). [VPN_NAT_IFACE=eth0]
 # - supervises each OpenVPN: when it exits (trapdoor restarts it with SIGTERM
 #   through the management interface, or it crashes) it is started again in
 #   this container, so the agent sharing this network namespace keeps working.
@@ -134,7 +136,19 @@ wg_sync() { # <dir> <wg tool> <wg-quick tool>: WireGuard or AmneziaWG
 				echo "$label $id: peers updated"
 			fi
 		fi
-		wg_nat add "$addr" || echo "$label $id: NAT setup failed"
+		# NAT unless turned off for the server in trapdoor (<id>.nonat: a
+		# router has a route to the subnet) or VPN_NAT_SUBNET is set empty.
+		if [ -f "$dir/$id.nonat" ] || { [ -n "${VPN_NAT_SUBNET+x}" ] && [ -z "$VPN_NAT_SUBNET" ]; }; then
+			nat=off
+			wg_nat del "$addr"
+		else
+			nat=on
+			wg_nat add "$addr" || echo "$label $id: NAT setup failed"
+		fi
+		if [ "$nat" != "$(cat "$WG_STATE/$id.nat" 2>/dev/null)" ]; then
+			echo "$label $id: NAT $nat"
+			echo "$nat" >"$WG_STATE/$id.nat"
+		fi
 		echo "$sum" >"$WG_STATE/$id.sum"
 		echo "$addr" >"$WG_STATE/$id.addr"
 		rm -f "$WG_STATE/$id.failed" "$dir/$id.error"

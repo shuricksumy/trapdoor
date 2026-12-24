@@ -276,7 +276,7 @@ Set in `.env` next to `docker-compose.yml`:
 | `VPN2_PORT` / `VPN2_PROTO` | `1195` / `tcp` | A second OpenVPN server (the same port inside and outside) |
 | `WIREGUARD_DIR` / `WG_PORT` | `./wireguard` / `51820` | WireGuard servers' files on the host, and the UDP port published for them |
 | `AMNEZIAWG_DIR` / `AWG_PORT` | `./amneziawg` / `51830` | The same for AmneziaWG |
-| `VPN_NAT_SUBNET` | `auto` | NAT for VPN clients: `auto` follows `server.conf`, or a subnet, or empty for none |
+| `VPN_NAT_SUBNET` | `auto` | NAT for VPN clients: `auto` follows `server.conf`, or a subnet, or empty for none (every server of the container; WireGuard / AmneziaWG can also turn NAT off per server on the Network page) |
 | `WEB_BIND` | `127.0.0.1:8080` | Where the web UI listens on the host |
 | `TD_COOKIE_SECURE` | `true` | `false` only for testing over plain HTTP |
 | `TD_TRUSTED_PROXIES` | — | Reverse proxy addresses (CIDRs) allowed to pass the client IP |

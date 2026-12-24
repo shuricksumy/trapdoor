@@ -154,6 +154,43 @@ func TestWireGuardServer(t *testing.T) {
 	}
 
 	s := c.Server("wg0")
+	// NAT off (a routed setup): the MASQUERADE rule goes, forwarding stays,
+	// and the vpn container gets its marker; a PUT without "nat" keeps it.
+	set, err := s.WGSettings(ctx)
+	if err != nil || set.NAT == nil || !*set.NAT || set.Subnet != "10.9.0.0/24" {
+		t.Fatalf("settings = %+v, %v", set, err)
+	}
+	natOff := false
+	set.NAT = &natOff
+	if set, err = s.SetWGSettings(ctx, set); err != nil || *set.NAT {
+		t.Fatalf("NAT off: %+v, %v", set, err)
+	}
+	rules := read(t, filepath.Join(tools, "rules"))
+	if strings.Contains(rules, "MASQUERADE") || !strings.Contains(rules, "FORWARD -i wg0 -j ACCEPT") {
+		t.Errorf("rules with NAT off:\n%s", rules)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "wg0.nonat")); err != nil {
+		t.Errorf("no marker: %v", err)
+	}
+	set.NAT = nil
+	if set, err = s.SetWGSettings(ctx, set); err != nil || *set.NAT {
+		t.Fatalf("PUT without nat: %+v, %v", set, err)
+	}
+	on := true
+	set.NAT = &on
+	if _, err := s.SetWGSettings(ctx, set); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(read(t, filepath.Join(tools, "rules")), "nat POSTROUTING -s 10.9.0.0/24 ! -o wg0 -j MASQUERADE") {
+		t.Error("NAT not back")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "wg0.nonat")); !os.IsNotExist(err) {
+		t.Errorf("marker left: %v", err)
+	}
+	if strings.Contains(read(t, calls), "wg-quick down") {
+		t.Error("the interface was restarted")
+	}
+
 	alice, err := s.AddPeer(ctx, api.NewPeer{Name: "alice"})
 	if err != nil || alice.Address != "10.9.0.2" || !alice.HasPSK || !wg.ValidKey(alice.PublicKey) {
 		t.Fatalf("alice = %+v, %v", alice, err)

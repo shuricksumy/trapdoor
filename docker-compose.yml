@@ -25,7 +25,7 @@ services:
     sysctls:
       - net.ipv4.ip_forward=1
     environment:
-      VPN_NAT_SUBNET: ${VPN_NAT_SUBNET:-auto}
+      VPN_NAT_SUBNET: ${VPN_NAT_SUBNET-auto} # empty = no NAT (a router has a route to the VPN subnets)
     ports:
       - "${VPN_PORT:-1194}:1194/${VPN_PROTO:-udp}"
       # Server → Protocol "UDP + TCP" (OpenVPN 2.7): publish the same port for TCP too

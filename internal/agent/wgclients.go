@@ -184,8 +184,10 @@ func (s *WGServer) clientConfig(p wgPeer, serverKey string) wg.Client {
 }
 
 func (s *WGServer) settings() api.WGSettings {
+	nat := !s.st.NoNAT
 	out := api.WGSettings{Name: s.st.Name, PublicHost: s.st.PublicHost, PublicPort: s.st.PublicPort,
-		DNS: []string{}, AllowedIPs: []string{}, MTU: s.st.MTU, Keepalive: s.st.Keepalive, PSK: !s.st.NoPSKDefault}
+		DNS: []string{}, AllowedIPs: []string{}, MTU: s.st.MTU, Keepalive: s.st.Keepalive, PSK: !s.st.NoPSKDefault,
+		NAT: &nat, Subnet: s.subnet().String()}
 	out.DNS = append(out.DNS, s.st.DNS...)
 	for _, a := range s.st.AllowedIPs {
 		out.AllowedIPs = append(out.AllowedIPs, a.String())
@@ -248,12 +250,15 @@ func (s *WGServer) handleSetSettings(w http.ResponseWriter, r *http.Request) {
 	old := s.st
 	s.st.Name, s.st.PublicHost, s.st.PublicPort = req.Name, req.PublicHost, req.PublicPort
 	s.st.DNS, s.st.AllowedIPs, s.st.MTU, s.st.Keepalive, s.st.NoPSKDefault = dns, allowed, req.MTU, req.Keepalive, !req.PSK
+	if req.NAT != nil {
+		s.st.NoNAT = !*req.NAT
+	}
 	if err := s.save(r.Context()); err != nil {
 		s.st = old
 		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.log.Info("WireGuard settings changed", "endpoint", s.endpoint(), "dns", len(dns), "mtu", req.MTU, "keepalive", req.Keepalive)
+	s.log.Info("WireGuard settings changed", "endpoint", s.endpoint(), "dns", len(dns), "mtu", req.MTU, "keepalive", req.Keepalive, "nat", !s.st.NoNAT)
 	httpx.WriteJSON(w, http.StatusOK, s.settings())
 }
 
