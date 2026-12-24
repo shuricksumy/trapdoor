@@ -351,6 +351,12 @@ type WGSettings struct {
 	MTU        int      `json:"mtu"`       // 0 = automatic (1420 minus AmneziaWG's padding)
 	Keepalive  int      `json:"keepalive"` // seconds; 0 = off
 	PSK        bool     `json:"psk"`       // new clients get a preshared key
+	// NAT: the clients' traffic leaves with the server's address (default).
+	// Off for a routed setup, where a router or firewall has a route to the
+	// subnet and sees each client's own address. Left out of a PUT: unchanged.
+	NAT *bool `json:"nat,omitempty"`
+	// Subnet is the server's VPN subnet (read only, for the hint).
+	Subnet string `json:"subnet,omitempty"`
 }
 
 // HookPresets are a server's built-in extra rules, run by the vpn container

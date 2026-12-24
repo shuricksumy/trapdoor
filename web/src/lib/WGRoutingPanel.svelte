@@ -49,6 +49,22 @@
   };
   const listed = $derived(draft.filter((x) => !ALL.includes(x)));
 
+  // NAT is the server's own: it applies at once, no new client config.
+  const nat = $derived(settings.nat !== false);
+  let natBusy = $state(false);
+  async function setNAT(on) {
+    natBusy = true;
+    try {
+      const next = await api('/settings', { method: 'PUT', body: { ...settings, nat: on } });
+      toast(on ? 'NAT on: clients go out with the server\'s address.' : `NAT off: your router or firewall needs a route to ${subnet || 'the VPN network'} via this server.`);
+      onsaved?.(next);
+    } catch (e) {
+      toast(e.message, 'bad');
+    } finally {
+      natBusy = false;
+    }
+  }
+
   let busy = $state(false);
   async function save() {
     busy = true;
@@ -78,6 +94,13 @@
       <span>
         Send all internet traffic of every client through the VPN
         <span class="hint">{full ? 'Clients send everything (0.0.0.0/0, ::/0) through the server.' : 'Split tunnel: only the networks below go through the VPN.'}</span>
+      </span>
+    </label>
+    <label class="check">
+      <input type="checkbox" checked={nat} disabled={natBusy} onchange={(e) => setNAT(e.currentTarget.checked)} />
+      <span>
+        NAT: clients go out with the server's address
+        <span class="hint">{nat ? 'Other networks see the server. Turn it off when a router or firewall should see each client\'s own VPN address.' : `Off: clients keep their VPN addresses. Your router or firewall needs a route to ${subnet || 'the VPN network'} via this server, or nothing answers them.`}</span>
       </span>
     </label>
     <p class="line">

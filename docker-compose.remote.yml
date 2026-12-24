@@ -27,7 +27,7 @@ services:
     sysctls:
       - net.ipv4.ip_forward=1
     environment:
-      VPN_NAT_SUBNET: ${VPN_NAT_SUBNET:-auto}
+      VPN_NAT_SUBNET: ${VPN_NAT_SUBNET-auto} # empty = no NAT (a router has a route to the VPN subnets)
     ports:
       # The agent API for the web UI on the other machine (TLS). AGENT_BIND limits it
       # to one address, e.g. this machine's Tailscale / WireGuard IP.

@@ -237,6 +237,19 @@ wgping || fail "no ping through WireGuard: $(dc logs --tail 20 vpn)"
 ! sudo awk -F'\t' 'NR > 1 && $2 != "(hidden)"' "$WORK/wireguard/wg0.dump" | grep -q . || fail "preshared key in the dump file"
 for _ in $(seq 10); do api "$WEB/api/v1/servers/wg0/sessions" | grep -q '"name":"wgsmoke"' && break; sleep 1; done
 api "$WEB/api/v1/servers/wg0/sessions" | grep -q '"name":"wgsmoke"' || fail "wgsmoke not in live sessions"
+log "WireGuard NAT off (a routed setup) and on again: the vpn container follows, the client stays connected"
+wgnat() { dc exec -T vpn iptables -t nat -S POSTROUTING | grep -q -- "-s 10.78.0.0/24 .*MASQUERADE"; }
+wgnat || fail "no NAT rule for wg0: $(dc exec -T vpn iptables -t nat -S POSTROUTING)"
+api "$WEB/api/v1/servers/wg0/settings" | sed 's/"nat":true/"nat":false/' |
+	api -X PUT -H "Content-Type: application/json" -d @- "$WEB/api/v1/servers/wg0/settings" | grep -q '"nat":false' || fail "NAT off not saved"
+for _ in $(seq 15); do wgnat || break; sleep 1; done
+! wgnat || fail "NAT rule still there: $(dc exec -T vpn iptables -t nat -S POSTROUTING)"
+vpnlog "wireguard wg0: NAT off" || fail "no NAT off log"
+wgping || fail "no ping through WireGuard with NAT off"
+api "$WEB/api/v1/servers/wg0/settings" | sed 's/"nat":false/"nat":true/' |
+	api -X PUT -H "Content-Type: application/json" -d @- "$WEB/api/v1/servers/wg0/settings" | grep -q '"nat":true' || fail "NAT on not saved"
+for _ in $(seq 15); do wgnat && break; sleep 1; done
+wgnat || fail "NAT rule not back"
 api -X PUT -H "Content-Type: application/json" -m 30 -d '{"enabled":true,"default":"deny","rules":[]}' \
 	"$WEB/api/v1/servers/wg0/firewall" >"$WORK/wgfw.json" || fail "save WireGuard rules"
 grep -q '"applied":true' "$WORK/wgfw.json" || fail "WireGuard rules not applied by the container: $(cat "$WORK/wgfw.json")"

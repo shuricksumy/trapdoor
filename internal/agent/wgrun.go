@@ -20,8 +20,9 @@ type wgRunner interface {
 	// Apply brings the interface up from conf, or applies the new peers to
 	// a running one without disconnecting anybody. restart takes it down
 	// and up again (needed when its address changes). subnet gets
-	// forwarding and NAT; prev, when different, was the subnet before.
-	Apply(ctx context.Context, id, conf string, subnet, prev netip.Prefix, restart bool) error
+	// forwarding, and NAT unless nat is false (a routed setup: the router
+	// has a route to the subnet); prev, when different, was the subnet before.
+	Apply(ctx context.Context, id, conf string, subnet, prev netip.Prefix, restart, nat bool) error
 	// Down takes the interface down (conf is its last configuration).
 	Down(ctx context.Context, id, conf string, subnet netip.Prefix) error
 	// Dump returns `wg show <id> dump`.
@@ -68,7 +69,7 @@ func (d wgDirect) up(ctx context.Context, id string) bool {
 	return err == nil
 }
 
-func (d wgDirect) Apply(ctx context.Context, id, conf string, subnet, prev netip.Prefix, restart bool) error {
+func (d wgDirect) Apply(ctx context.Context, id, conf string, subnet, prev netip.Prefix, restart, nat bool) error {
 	if d.up(ctx, id) && !restart {
 		stripped, err := d.run(ctx, nil, d.quick, "strip", conf)
 		if err != nil {
@@ -96,9 +97,9 @@ func (d wgDirect) Apply(ctx context.Context, id, conf string, subnet, prev netip
 		}
 	}
 	if prev.IsValid() && prev != subnet {
-		_ = d.route(ctx, id, prev, false) // best effort: the old rules only linger
+		_ = d.route(ctx, id, prev, false, false) // best effort: the old rules only linger
 	}
-	return d.route(ctx, id, subnet, true)
+	return d.route(ctx, id, subnet, true, nat)
 }
 
 func (d wgDirect) Down(ctx context.Context, id, conf string, subnet netip.Prefix) error {
@@ -108,13 +109,14 @@ func (d wgDirect) Down(ctx context.Context, id, conf string, subnet netip.Prefix
 	if _, err := d.run(ctx, nil, d.quick, "down", conf); err != nil {
 		return err
 	}
-	return d.route(ctx, id, subnet, false)
+	return d.route(ctx, id, subnet, false, false)
 }
 
 // route turns on IPv4 forwarding and adds (or removes) the rules that let
-// the subnet out: FORWARD accept for the interface and NAT for anything
-// from the subnet that does not go back into the tunnel.
-func (d wgDirect) route(ctx context.Context, id string, subnet netip.Prefix, add bool) error {
+// the subnet out: FORWARD accept for the interface and, with nat, NAT for
+// anything from the subnet that does not go back into the tunnel. Without
+// nat an existing NAT rule is removed (clients stay connected).
+func (d wgDirect) route(ctx context.Context, id string, subnet netip.Prefix, add, nat bool) error {
 	if add && d.ipForward != "" {
 		if err := os.WriteFile(d.ipForward, []byte("1\n"), 0o644); err != nil {
 			return fmt.Errorf("turn on IP forwarding: %w", err)
@@ -130,9 +132,11 @@ func (d wgDirect) route(ctx context.Context, id string, subnet netip.Prefix, add
 		{"-t", "nat", "POSTROUTING", "-s", subnet.String(), "!", "-o", id, "-j", "MASQUERADE"},
 	}
 	for _, r := range rules {
+		add := add
 		table, chain, spec := []string{}, r[0], r[1:]
 		if r[0] == "-t" {
 			table, chain, spec = r[:2], r[2], r[3:]
+			add = add && nat
 		}
 		args := func(op string) []string { return append(append(slices.Clone(table), op, chain), spec...) }
 		_, err := d.run(ctx, nil, ipt, args("-C")...)
@@ -164,7 +168,9 @@ type wgFile struct {
 // wgDumpMaxAge: an older dump means the VPN container is not running.
 const wgDumpMaxAge = time.Minute
 
-func (f wgFile) Apply(context.Context, string, string, netip.Prefix, netip.Prefix, bool) error {
+// Apply: the vpn container follows the .conf, and the <id>.nonat marker
+// written by the server for NAT.
+func (f wgFile) Apply(context.Context, string, string, netip.Prefix, netip.Prefix, bool, bool) error {
 	return nil
 }
 func (f wgFile) Down(context.Context, string, string, netip.Prefix) error { return nil }

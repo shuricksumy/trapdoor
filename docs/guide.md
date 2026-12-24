@@ -465,7 +465,7 @@ Each server's Server page has *Scripts
 and extra rules*. They run in the server's `vpn` container, as root, while its interface is
 up, and are undone when it goes down, the server is stopped or removed, or the container
 stops. A change runs the old stop scripts, then the new start scripts, without restarting
-the server. NAT for the VPN network is always on; who may reach what is the Access page.
+the server. NAT for the VPN network is on unless turned off (see [NAT off](#nat-off-a-routed-network)); who may reach what is the Access page.
 
 **Presets** (rules trapdoor writes, in their own chain `TDH-<id>`):
 
@@ -632,14 +632,29 @@ interface with its own port and subnet, e.g. `wg0` on UDP 51820 with `10.9.0.0/2
 
 | `TD_WIREGUARD` | |
 |---|---|
-| `direct` (default) | the agent runs `wg-quick` / `wg` itself (host install as root, `wireguard-tools` installed) and turns on IP forwarding with FORWARD and NAT rules for the subnet |
-| `file` | the agent writes the files; the VPN container (the one with `NET_ADMIN`) brings the interfaces up, applies changes with `wg syncconf`, adds NAT for the subnet and writes `wg show` to `<id>.dump` (keys hidden) — the compose default |
+| `direct` (default) | the agent runs `wg-quick` / `wg` itself (host install as root, `wireguard-tools` installed) and turns on IP forwarding with FORWARD and NAT rules for the subnet (NAT unless turned off) |
+| `file` | the agent writes the files; the VPN container (the one with `NET_ADMIN`) brings the interfaces up, applies changes with `wg syncconf`, adds NAT for the subnet (unless turned off, or `VPN_NAT_SUBNET` is empty) and writes `wg show` to `<id>.dump` (keys hidden) — the compose default |
 | `off` | no WireGuard servers |
 
 In Docker, the compose file publishes one WireGuard port, `WG_PORT` (default 51820), the
 same inside and outside: create the first WireGuard server with that port. Each more
 server needs its own port added to the `vpn` service. The host kernel needs the
 WireGuard module (Linux 5.6 or newer has it).
+
+### NAT off: a routed network
+
+By default clients reach the server's LAN and the internet through NAT: their traffic
+leaves with the server's address. When a router in that network has a route to the VPN
+subnet (for example `10.8.0.0/24 via 192.168.1.10`, the host running trapdoor), NAT can be
+turned off so devices in the LAN see the clients' own VPN addresses:
+
+- WireGuard / AmneziaWG: Network page → *NAT for the VPN network*, per server, applied at
+  once without restarting the interface. Without the route, clients only reach the server
+  itself.
+- In Docker, `VPN_NAT_SUBNET=` (empty) turns NAT off for every server of that vpn
+  container, OpenVPN included. The compose files keep an empty value (`${VPN_NAT_SUBNET-auto}`).
+
+The FORWARD rules and the access rules stay either way.
 
 On Ubuntu, AppArmor lets `wg-quick` read configurations only from `/etc/wireguard`, so keep
 the default `TD_WIREGUARD_DIR` there.
