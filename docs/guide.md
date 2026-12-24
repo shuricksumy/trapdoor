@@ -499,6 +499,14 @@ The Traffic page shows any date range by day, month or year, for the whole serve
 client, with each client's share, session count and online time, and exports CSV. Days,
 months and years follow `TD_TZ`. Upload and download are from the client's point of view.
 
+**How long it is kept** (Admin → Backups → *Keep connection history*): forever by default,
+or 30 days to 2 years. Sessions (with the clients' addresses), traffic per client and hour and
+failed attempts older than that are deleted once a day and right when a shorter period is
+saved; the page says how much that deletes before you confirm. Sessions still open stay. The
+change is in the audit log. After a restore the next start of the web process applies the
+limit to the restored history. Privacy rules such as the GDPR ask to keep personal data like
+this only as long as it is needed. The audit log keeps its two years.
+
 API report parameters: `preset=today|this_month|last_month|last_30_days|this_year|last_year`
 **or** `from=YYYY-MM-DD&to=YYYY-MM-DD` (inclusive; default this month), `group=day|month|year`,
 `name=<user>` (omit for the whole server). Days/months/years follow `TD_TZ` (IANA name).
@@ -949,7 +957,7 @@ reading the container's log:
   its profile is used on two devices, which push each other out: give each its own client.
 - Nothing to set up: every 15 seconds trapdoor reads the last 250 log lines OpenVPN keeps for its
   management interface. In a burst of attempts some can be missed. They are counted per hour and
-  kept for 90 days, at most 5,000 rows of refused attempts per server. Repeats of the same
+  kept for 90 days (or less, see [Traffic history](#traffic-history)), at most 5,000 rows of refused attempts per server. Repeats of the same
   failed handshake or dropped packets within a minute count once.
 - With `mute` in `server.conf` OpenVPN leaves out repeated lines, so some attempts may be missing.
 - WireGuard and AmneziaWG do not answer or log unknown devices, so there is nothing to list.

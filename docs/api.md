@@ -103,6 +103,8 @@ given in full.
 | POST | `/api/v1/servers/{server}/emails/{name}/send` | `{"email","note","qr_gif"}` (all optional; email: another address, stored; qr_gif: base64 GIF attached) → emails the client's `.ovpn` / `.conf` with instructions |
 | GET | `/api/v1/backups` | scheduled backups: `{"schedule","last","next","dir","encrypted","files":[{"name","size","time"}],"running"}`; 501 with `TD_BACKUP_DIR=-` |
 | PUT | `/api/v1/backups/schedule` | `{"every":"off\|daily\|weekly","weekday":0-6,"hour":0-23,"keep":1-365,"servers":true}` |
+| GET | `/api/v1/history/retention` | how long the connection history is kept: `{"days","oldest","older"}` (`days` 0 = forever; `older`: what `?days=N` would delete now, `{"sessions","hours","attempts"}`; without `days` the saved limit) |
+| PUT | `/api/v1/history/retention` | `{"days":0-3650}`: saves and deletes what is older now → `{"days","deleted"}`; audited |
 | POST | `/api/v1/backups/run` | back up now (answer: the run's `{"time","ok","error","files"}`); 409 while one runs |
 | GET, DELETE | `/api/v1/backups/files/{name}` | download / delete a file of the backup folder (only `trapdoor-all-…` / `trapdoor-server-…` names) |
 | GET | `/api/v1/servers` | every server (with `container`, `host`) with `clients`, `connected`, `today_in`, `today_out` (bytes since midnight in `TD_TZ`), `hours` (bytes per hour since midnight, the current hour last), `expiring` (clients that end within `TD_EXPIRY_WARN_DAYS`), `server_cert_end` (OpenVPN: when the server certificate ends, if within 90 days), `loops` (OpenVPN: clients that kept reconnecting in the last 24 hours), `stopped`, `autostart` |

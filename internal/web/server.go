@@ -206,6 +206,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerLimitRoutes(api)
 	s.registerAdminRoutes(api)
 	s.registerAuditRoutes(api)
+	s.registerRetentionRoutes(api)
 	s.registerServerControlRoutes(api)
 
 	mux := http.NewServeMux()
