@@ -124,6 +124,21 @@ func TestCheckClient(t *testing.T) {
 	expect(check("old", ""), stepBad, "revoked 2 days ago")
 	expect(check("nobody", ""), stepBad, "no client nobody")
 
+	// a certificate from another CA (x509-username-field): no client in
+	// trapdoor, but known from its attempts; turned away by "disable"
+	if err := db.AddAttempts(ctx, "openvpn", []store.Attempt{{Time: now.Add(-3 * time.Minute), Kind: "rejected", Name: "j.doe", IP: "203.0.113.20", Detail: "disable"}}, now); err != nil {
+		t.Fatal(err)
+	}
+	jd := check("j.doe", "")
+	expect(jd, stepBad, "3 min ago from 203.0.113.20, was refused: the certificate is valid, but the server's own settings turned it away: its client file (ccd) has disable")
+	if jd.Steps[0].Status != stepInfo || !strings.Contains(jd.Steps[0].Text, "not issued by trapdoor") {
+		t.Errorf("first step: %+v", jd.Steps[0])
+	}
+	// online now, with nothing in the database
+	ag.sessions = []api.Session{{Name: "smartcard", RealAddress: "203.0.113.21:4000", VirtualAddress: "10.8.0.150", ConnectedSince: now.Add(-time.Hour)}}
+	expect(check("smartcard", ""), stepOK, "Nothing wrong")
+	ag.sessions = nil
+
 	// never connected, nothing reached the server
 	expect(check("phone", ""), stepWarn, "never connected")
 	// refused: its last attempt is the answer

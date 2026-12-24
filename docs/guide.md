@@ -898,11 +898,14 @@ out). The web process needs to reach `api.telegram.org`.
 
 ## Check this client
 
-Clients → *More* → **Check this client** (every server type) answers "why can't this device
+Clients → *More* → **Check this client**, or *Check* next to a client on the Connected page
+(every server type), answers "why can't this device
 connect?" or "why can't it reach that address?" in one sentence, followed by every step checked:
 
 - **Client**: the certificate is valid, revoked or expiring, and how it logs in (WireGuard: on,
-  off or past its end date).
+  off or past its end date). A name with sessions or attempts but no certificate in trapdoor
+  (certificates from another CA, names from `x509-username-field`) skips this step; the rest is
+  checked as usual.
 - **Server**: running, OpenVPN answering, and no expired CA or revocation list (either one
   rejects every client).
 - **Connection**: online since when and from where; if not, its last refused attempt and why
@@ -938,7 +941,7 @@ reading the container's log:
 | --- | --- |
 | Wrong password or code | the certificate is right, the password or authenticator code is not |
 | Certificate revoked / expired | restore or renew the client and send the new profile |
-| Certificate not accepted | a profile of another server or an earlier CA |
+| Certificate not accepted | a profile of another server or an earlier CA. With `x509-username-field`, refused certificates are listed under their CN, not the username |
 | Revocation list expired | the CRL ended, so OpenVPN rejects everybody |
 | Wrong TLS key | an old profile, one of another server, or a scanner |
 | Connection not finished | the device started, but the answers did not get through |
@@ -947,6 +950,7 @@ reading the container's log:
 | TLS handshake failed | an old app, or `tls-cipher` / `tls-version` settings the server does not have; shown with OpenSSL's reason |
 | Profile used twice | a second device connected with the same profile and pushed the first one out |
 | Packets from an unknown address | the client sent from an address that is not its own nor a network behind it: add the network to the client, or set up NAT on the device |
+| Turned away by the server | the certificate is valid, but the server's own settings refused the client: `disable` in its ccd file, a failing `client-connect` or `tls-verify` script or plugin, `remote-cert-eku` / `remote-cert-ku` / `remote-cert-tls`, `verify-x509-name`, or DCO / compression options; the line says which when the log does |
 
 - Attempts with a client's name are listed; *Show unknown devices too* adds the rest, which on
   a public address are mostly scanners.

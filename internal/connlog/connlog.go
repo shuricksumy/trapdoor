@@ -43,7 +43,26 @@ var (
 	reSource = regexp.MustCompile(`^MULTI: bad source address from client \[([0-9a-fA-F.:]+)\]`)
 	// "peer info: IV_VER=2.7.10"
 	rePeerInfo = regexp.MustCompile(`^peer info: (IV_VER|IV_PLAT|IV_GUI_VER)=(.*)$`)
+	// "VERIFY SCRIPT ERROR: depth=0, CN=alice" (also PLUGIN)
+	reVerifyScript = regexp.MustCompile(`^VERIFY (?:SCRIPT|PLUGIN) ERROR: depth=(\d+), (.*)$`)
 )
+
+// rejectedBy: lines with which the server's own rules turn a client away,
+// before or after "Peer Connection Initiated" (see OpenVPN's ssl_verify.c and
+// multi.c).
+var rejectedBy = []struct{ prefix, detail string }{
+	{"MULTI: client has been rejected due to 'disable' directive", api.RejectDisable},
+	{"MULTI: client has been rejected due to incompatible DCO options", api.RejectOptions},
+	{"MULTI: client has been rejected due to invalid compression options", api.RejectOptions},
+	{"WARNING: Failed running command (--client-connect)", api.RejectConnect},
+	{"WARNING: client-connect plugin call failed", api.RejectConnect},
+	{"WARNING: client-connect-v2 plugin call failed", api.RejectConnect},
+	{"MULTI: deferred --client-connect script returned CC_RET_FAILED", api.RejectConnect},
+	{"VERIFY EKU ERROR", api.RejectEKU},
+	{"VERIFY KU ERROR", api.RejectKU},
+	{"VERIFY nsCertType ERROR", api.RejectCertType},
+	{"VERIFY X509NAME ERROR", api.RejectX509Name},
+}
 
 // Parse returns the attempts in the log, oldest first. A line belongs to an
 // attempt only by its start, never by text further in, since parts of some
@@ -55,6 +74,7 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 		ok      int // index in out + 1 of its connect
 		verify  bool
 		openssl string // OpenSSL's last reason
+		reject  string // why the server's rules turned it away (rejectedBy)
 		ver     string // peer info
 		plat    string
 		gui     string
@@ -134,6 +154,16 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 			add(api.ConnJunk, "", "")
 		case wrongKey(msg) && reFrom.MatchString(msg):
 			add(api.ConnKey, "", "")
+		case rejection(msg) != "":
+			a.reject = rejection(msg)
+			switch {
+			case strings.HasPrefix(msg, "VERIFY "): // the TLS handshake ends here
+				a.verify = true
+				add(api.ConnRejected, a.name, a.reject)
+			case a.ok > 0: // counted as connected a moment ago
+				out[a.ok-1].Kind, out[a.ok-1].Detail = api.ConnRejected, a.reject
+				a.ok = 0
+			}
 		default:
 			if m := rePeerInfo.FindStringSubmatch(msg); m != nil {
 				v := peerValue(m[2])
@@ -158,6 +188,17 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 				named(commonName(m[1]))
 			} else if m := reAuthFailed.FindStringSubmatch(msg); m != nil {
 				named(m[1])
+				if a.ok > 0 { // after the handshake: a client-connect script, "disable", …
+					out[a.ok-1].Kind, out[a.ok-1].Name, out[a.ok-1].Detail = api.ConnRejected, a.name, a.reject
+					a.ok = 0
+				}
+			} else if m := reVerifyScript.FindStringSubmatch(msg); m != nil {
+				a.verify = true
+				cn := a.name
+				if m[1] == "0" {
+					cn = clean(commonName(m[2]))
+				}
+				add(api.ConnRejected, cn, api.RejectVerify)
 			} else if m := reVerifyError.FindStringSubmatch(msg); m != nil {
 				kind := api.ConnCert
 				switch m[2] {
@@ -183,6 +224,15 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Time.Before(out[j].Time) })
 	return out
+}
+
+func rejection(msg string) string {
+	for _, r := range rejectedBy {
+		if strings.HasPrefix(msg, r.prefix) {
+			return r.detail
+		}
+	}
+	return ""
 }
 
 // device describes the client as it reports itself: "OpenVPN 2.6.12 on ios,

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { KINDS, kind, split, times, looping, loopHint } from './attempts.js';
 
 test('every kind the agent reports has words', () => {
-  for (const k of ['login', 'revoked', 'expired', 'cert', 'key', 'timeout', 'junk', 'cipher', 'tls', 'duplicate', 'source']) assert.ok(KINDS[k].label && KINDS[k].hint, k);
+  for (const k of ['login', 'revoked', 'expired', 'cert', 'key', 'timeout', 'junk', 'cipher', 'tls', 'duplicate', 'source', 'rejected']) assert.ok(KINDS[k].label && KINDS[k].hint, k);
   assert.equal(kind({ kind: 'new-kind' }).label, 'new-kind');
   assert.equal(kind({ kind: 'cert', detail: 'CRL has expired' }).label, 'Revocation list expired');
   assert.match(kind({ kind: 'cipher', detail: 'AES-128-CBC' }).hint, /server\.conf\. The device offers AES-128-CBC\.$/);
@@ -27,4 +27,9 @@ test('loops', () => {
   assert.match(loopHint({ ips: ['203.0.113.5'] }), /same network/);
   assert.equal(times(1), 'once');
   assert.equal(times(1592), '1,592 times');
+});
+
+test('rejected says which setting', () => {
+  assert.match(kind({ kind: 'rejected', detail: 'disable' }).hint, /refused the client\. Its client file \(ccd\) has disable\.$/);
+  assert.equal(kind({ kind: 'rejected', detail: '' }).hint, KINDS.rejected.hint);
 });

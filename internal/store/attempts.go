@@ -164,3 +164,11 @@ func (db *DB) ReconnectLoops(ctx context.Context, server string, from time.Time)
 	}
 	return out, rows.Err()
 }
+
+// KnownName: the server has sessions or connection attempts with this name.
+func (db *DB) KnownName(ctx context.Context, server, name string) (bool, error) {
+	var ok bool
+	err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sessions WHERE agent = ?1 AND name = ?2)
+		OR EXISTS (SELECT 1 FROM attempts WHERE server = ?1 AND name = ?2)`, server, name).Scan(&ok)
+	return ok, err
+}

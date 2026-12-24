@@ -194,3 +194,50 @@ func TestParsePatterns(t *testing.T) {
 		t.Errorf("got  %+v\nwant %+v", ev, want)
 	}
 }
+
+// Clients the server's own rules turn away (#180): lines as OpenVPN 2.6 /
+// 2.7 write them (ssl_verify.c, multi.c).
+func TestParseRejected(t *testing.T) {
+	ev := Parse([]mgmt.LogLine{
+		// "disable" in its ccd file: after the handshake, so connected at first
+		line("udp4:203.0.113.5:4000 VERIFY OK: depth=0, CN=erin"),
+		line("erin/udp4:203.0.113.5:4000 [erin] Peer Connection Initiated with [AF_INET]203.0.113.5:4000"),
+		line("erin/udp4:203.0.113.5:4000 MULTI: client has been rejected due to 'disable' directive"),
+		line("erin/udp4:203.0.113.5:4000 SENT CONTROL [erin]: 'AUTH_FAILED' (status=1)"),
+		// a client-connect script that exits 1
+		line("frank/udp4:203.0.113.6:4001 [frank] Peer Connection Initiated with [AF_INET]203.0.113.6:4001"),
+		line("frank/udp4:203.0.113.6:4001 WARNING: Failed running command (--client-connect): external program exited with error status: 1"),
+		line("frank/udp4:203.0.113.6:4001 SENT CONTROL [frank]: 'AUTH_FAILED' (status=1)"),
+		// turned away after the handshake without saying why
+		line("gina/udp4:203.0.113.7:4002 [gina] Peer Connection Initiated with [AF_INET]203.0.113.7:4002"),
+		line("gina/udp4:203.0.113.7:4002 SENT CONTROL [gina]: 'AUTH_FAILED' (status=1)"),
+		// tls-verify script, at the client's certificate
+		line("udp4:203.0.113.8:4003 VERIFY OK: depth=1, CN=Example CA"),
+		line("udp4:203.0.113.8:4003 VERIFY SCRIPT ERROR: depth=0, CN=hank"),
+		line("udp4:203.0.113.8:4003 TLS Error: TLS handshake failed"),
+		// a server certificate used as a client's: no name in the line
+		line("udp4:203.0.113.9:4004 VERIFY OK: depth=1, CN=Example CA"),
+		line("udp4:203.0.113.9:4004 VERIFY EKU ERROR"),
+		line("udp4:203.0.113.9:4004 OpenSSL: error:0A000086:SSL routines::certificate verify failed:"),
+		line("udp4:203.0.113.9:4004 TLS Error: TLS handshake failed"),
+		// a wrong password stays a wrong password
+		line("udp4:203.0.113.10:4005 VERIFY OK: depth=0, CN=ivan"),
+		line("udp4:203.0.113.10:4005 TLS Auth Error: Auth Username/Password verification failed for peer"),
+		line("ivan/udp4:203.0.113.10:4005 [ivan] Peer Connection Initiated with [AF_INET]203.0.113.10:4005"),
+		line("ivan/udp4:203.0.113.10:4005 SENT CONTROL [ivan]: 'AUTH_FAILED' (status=1)"),
+	})
+	want := []api.ConnEvent{
+		{Kind: "rejected", Name: "erin", Address: "203.0.113.5:4000", Detail: "disable"},
+		{Kind: "rejected", Name: "frank", Address: "203.0.113.6:4001", Detail: "client-connect"},
+		{Kind: "rejected", Name: "gina", Address: "203.0.113.7:4002"},
+		{Kind: "rejected", Name: "hank", Address: "203.0.113.8:4003", Detail: "tls-verify"},
+		{Kind: "rejected", Address: "203.0.113.9:4004", Detail: "remote-cert-eku"},
+		{Kind: "login", Name: "ivan", Address: "203.0.113.10:4005"},
+	}
+	for i := range ev {
+		ev[i].Time = time.Time{}
+	}
+	if !slices.Equal(ev, want) {
+		t.Errorf("got  %+v\nwant %+v", ev, want)
+	}
+}
