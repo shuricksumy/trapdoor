@@ -1,12 +1,12 @@
 <script>
-  // The Admin area's tabs (opened from your name at the bottom of the menu):
-  // everything about running trapdoor itself, apart from the pages of one server.
+  // The Admin area's tabs (Admin at the bottom of the menu): everything about
+  // running trapdoor itself, apart from the pages of one server. My account is
+  // separate, under your name.
   import { route, session } from './state.svelte.js';
 
   const isAdmin = $derived(session.user?.role !== 'viewer');
   const tabs = $derived(
     [
-      ['/account', 'My account', true],
       ['/admins', 'Admins', isAdmin],
       ['/servers', 'Servers', true],
       ['/nodes', 'Nodes', true],

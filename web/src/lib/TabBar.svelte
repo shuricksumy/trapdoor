@@ -50,7 +50,7 @@
       {/each}
     </div>
     <div class="admin">
-      <a href="/servers" class="row" onclick={close}>{@render icon(gear, 1.6)}<span>Manage<small>Servers, nodes, admins, backups, notifications</small></span></a>
+      <a href="/servers" class="row" onclick={close}>{@render icon(gear, 1.6)}<span>Admin<small>Servers, nodes, admins, backups, notifications, audit log</small></span></a>
       <a href="/account" class="row" onclick={close}>
         <span class="avatar" aria-hidden="true">{session.user.username.slice(0, 1).toUpperCase()}</span><span>{session.user.username}<small>My account, log out</small></span>
       </a>

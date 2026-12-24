@@ -1,7 +1,6 @@
 <script>
   import Fold from '../lib/Fold.svelte';
   import { api } from '../lib/api.js';
-  import AdminNav from '../lib/AdminNav.svelte';
   import { session, navigate, toast, settings, repoURL, versionURL, shortVersion } from '../lib/state.svelte.js';
   import ThemeSwitch from '../lib/ThemeSwitch.svelte';
 
@@ -41,7 +40,6 @@
   }
 </script>
 
-<AdminNav />
 <header class="head">
   <div>
     <h1>My account</h1>

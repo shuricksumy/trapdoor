@@ -1110,10 +1110,10 @@ A message when a client connects or disconnects, by email and / or Telegram:
 
 ## Admin area
 
-Your name at the bottom of the menu, or **Manage** at the top of a server's pages, opens the
-Admin area: **My account** (password, theme, log out), **Admins**, **Servers** (*Add a server*),
-**Nodes**, **Backups**, **Notifications** (email, Telegram, online / offline messages) and the
-**Audit log**.
+**Admin** at the bottom of the menu (or at the top of a server's pages; under *More* on a phone)
+opens the Admin area: **Admins**, **Servers** (*Add a server*), **Nodes**, **Backups**,
+**Notifications** (email, Telegram, online / offline messages) and the **Audit log**. Your name
+just below it opens **My account** (password, theme, log out).
 
 **Audit log** (admins only): every change, sign-in and failed sign-in, with who, how they signed
 in (password, single sign-on, API token), from which address, on which server and what. Filter by
