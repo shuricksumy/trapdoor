@@ -119,7 +119,7 @@ same two-factor logins.
   devices, and clients that keep reconnecting
   ([how](docs/guide.md#failed-attempts))
 - **Traffic history** per client and for the whole server: any date range, by day, month or
-  year, CSV export
+  year, CSV export; kept forever or for a set time (e.g. 90 days, for privacy rules)
 - **Network per client**: fixed VPN address, routes, networks behind a client (site-to-site),
   all traffic through the VPN; named networks (e.g. "Office LAN") given to several clients at once
 - **Access rules**: which client may reach which network or port; everything else allowed or

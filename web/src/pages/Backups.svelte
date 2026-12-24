@@ -3,6 +3,7 @@
   import Fold from '../lib/Fold.svelte';
   import AdminNav from '../lib/AdminNav.svelte';
   import ScheduledBackups from '../lib/ScheduledBackups.svelte';
+  import HistoryRetention from '../lib/HistoryRetention.svelte';
   import { download } from '../lib/api.js';
   import { toast } from '../lib/state.svelte.js';
 
@@ -35,7 +36,7 @@
 <AdminNav />
 <header class="head">
   <h1>Backups</h1>
-  <p class="muted">Certificates and keys, server settings, clients, access rules, admins, traffic history and the other nodes: now, or on a schedule.</p>
+  <p class="muted">Certificates and keys, server settings, clients, access rules, admins, traffic history and the other nodes: now, or on a schedule. And how long the connection history is kept.</p>
 </header>
 <div class="sections">
   <Fold id="backup-now" title="Download a backup" summary="one file with everything, now">
@@ -61,6 +62,7 @@
   </Fold>
 
   <ScheduledBackups />
+  <HistoryRetention />
 </div>
 
 <style>

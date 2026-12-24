@@ -49,6 +49,7 @@ const labels = {
   'backup.run': 'ran a backup',
   'backup.schedule': 'changed the backup schedule',
   'backup.delete': 'deleted a backup file',
+  'history.retention': 'changed how long the connection history is kept',
   'email.settings': 'changed email settings',
   'email.test': 'sent a test email',
   'telegram.settings': 'changed Telegram settings',
@@ -90,6 +91,7 @@ export const actionGroups = [
   ['server', 'Servers'],
   ['host', 'Nodes'],
   ['backup', 'Backups'],
+  ['history', 'Connection history'],
   ['admin', 'Accounts'],
   ['tool', 'Tools'],
 ];

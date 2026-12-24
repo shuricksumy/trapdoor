@@ -135,6 +135,8 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
       chips above every page instead of the dropdown
 - [x] NAT off for a routed network: per WireGuard / AmneziaWG server on the Network page, and
       `VPN_NAT_SUBNET=` (empty) for the whole vpn container (#179)
+- [x] How long the connection history is kept (sessions, traffic per client, attempts): forever
+      by default, deleted daily past the limit, with a preview of what goes (#182)
 - [x] easyrsa `vars` in the native PKI: CA / certificate / CRL lifetimes and the name fields
       (`EASYRSA_DN` org mode: country, province, city, org, OU, email) from `<pki>/vars`, set in
       the setup and on the Server page, so new certificates match what easyrsa and openvpn-ui

@@ -243,6 +243,7 @@ func runWeb(ctx context.Context, log *slog.Logger) error {
 	go srv.WatchPresence(ctx)
 	go srv.WatchAttempts(ctx)
 	go srv.WatchLimits(ctx)
+	go srv.WatchRetention(ctx)
 	log.Info("listening", "addr", cfg.Listen, "agent", cfg.AgentURL, "db", cfg.DBPath,
 		"tz", cfg.Location.String(), "version", version.Version)
 	return httpx.Serve(ctx, l, srv.Handler())
