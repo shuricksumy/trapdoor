@@ -56,12 +56,25 @@ type ClientCheck struct {
 
 // refusedWords says what a refused attempt means, as on the Connected page.
 var refusedWords = map[string]string{
-	api.ConnLogin:   "wrong password or authenticator code. The certificate is right; check the client's two-factor login",
-	api.ConnRevoked: "the certificate is revoked. Restore the client, or issue a new one and send the new profile",
-	api.ConnExpired: "the certificate has expired. Renew it and send the new profile",
-	api.ConnCert:    "the certificate was not accepted, so the profile belongs to another server or an earlier certificate authority. Send a new profile",
-	api.ConnTimeout: "the connection did not finish: the answers did not get through to the device",
-	api.ConnCipher:  "the device and the server have no data cipher in common. Update the app on the device, or add its cipher to data-ciphers in server.conf",
+	api.ConnLogin:    "wrong password or authenticator code. The certificate is right; check the client's two-factor login",
+	api.ConnRevoked:  "the certificate is revoked. Restore the client, or issue a new one and send the new profile",
+	api.ConnExpired:  "the certificate has expired. Renew it and send the new profile",
+	api.ConnCert:     "the certificate was not accepted, so the profile belongs to another server or an earlier certificate authority. Send a new profile",
+	api.ConnTimeout:  "the connection did not finish: the answers did not get through to the device",
+	api.ConnCipher:   "the device and the server have no data cipher in common. Update the app on the device, or add its cipher to data-ciphers in server.conf",
+	api.ConnRejected: "the certificate is valid, but the server's own settings turned it away",
+}
+
+// rejectedWords: which setting turned a client away (ConnRejected's Detail).
+var rejectedWords = map[string]string{
+	api.RejectDisable:  "its client file (ccd) has disable",
+	api.RejectConnect:  "the client-connect script or plugin refused it",
+	api.RejectVerify:   "the tls-verify script or plugin refused its certificate",
+	api.RejectEKU:      "the certificate does not have the extended key usage remote-cert-eku asks for",
+	api.RejectKU:       "the certificate does not have the key usage remote-cert-ku asks for",
+	api.RejectCertType: "it is not a client certificate (remote-cert-tls client)",
+	api.RejectX509Name: "its certificate name does not match verify-x509-name",
+	api.RejectOptions:  "its DCO or compression options are not allowed",
 }
 
 // troubleWindow: how far back the check looks for dropped connections and a
@@ -211,15 +224,21 @@ func (c *checker) server() bool {
 
 func (c *checker) openvpn() error {
 	cert, err := c.b.GetCert(c.ctx, c.name)
-	if agent.IsStatus(err, http.StatusNotFound) {
-		c.add("Client", stepBad, "There is no client "+c.name+" on this server.")
-		return nil
-	}
-	if err != nil {
+	unknown := agent.IsStatus(err, http.StatusNotFound)
+	if unknown {
+		// Not issued by trapdoor (another CA, or the name comes from
+		// x509-username-field), but it connects or tries to: check the rest.
+		if !c.seen() {
+			c.add("Client", stepBad, "There is no client "+c.name+" on this server.")
+			return nil
+		}
+	} else if err != nil {
 		return err
 	}
 	warn := time.Duration(c.s.ExpiryWarnDays) * 24 * time.Hour
 	switch {
+	case unknown:
+		c.add("Client", stepInfo, "Its certificate was not issued by trapdoor (another certificate authority, or the name comes from x509-username-field), so it is not checked here. The rest is.")
 	case cert.Status == "revoked":
 		c.add("Client", stepBad, "The certificate was revoked "+c.ago(cert.RevokedAt)+", so it cannot connect. Restore it, or issue a new client and send its profile.", clientsPage(c.name))
 	case cert.Status == "expired" || cert.NotAfter.Before(c.now):
@@ -248,6 +267,15 @@ func (c *checker) openvpn() error {
 		return c.openvpnTarget()
 	}
 	return nil
+}
+
+// seen: the name has sessions, now or in the history, or attempts.
+func (c *checker) seen() bool {
+	if live, err := c.b.Sessions(c.ctx); err == nil && slices.ContainsFunc(live.Sessions, func(x api.Session) bool { return x.Name == c.name }) {
+		return true
+	}
+	ok, _ := c.s.Stats.DB.KnownName(c.ctx, c.id, c.name)
+	return ok
 }
 
 func (c *checker) openvpnConnection() {
@@ -325,7 +353,7 @@ func (c *checker) openvpnConnection() {
 	if failed, err := db.FailedAttempts(c.ctx, c.id, c.now.Add(-7*24*time.Hour)); err == nil {
 		for i, a := range failed {
 			after := last
-			if a.Kind == api.ConnCipher {
+			if a.Kind == api.ConnCipher || a.Kind == api.ConnRejected {
 				// OpenVPN keeps the refused client for a few seconds, which
 				// ends as a short session after the attempt
 				after = last.Add(-time.Minute)
@@ -349,6 +377,9 @@ func (c *checker) openvpnConnection() {
 		}
 		if refused.Kind == api.ConnCipher && refused.Detail != "" {
 			why += " (the device offers " + refused.Detail + ")"
+		}
+		if w := rejectedWords[refused.Detail]; refused.Kind == api.ConnRejected && w != "" {
+			why += ": " + w
 		}
 		c.add("Connection", stepBad, fmt.Sprintf("Not connected. Its last attempt, %s from %s, was refused: %s.", c.ago(refused.Last), refused.IP, why), CheckFix{"Failed attempts", "/sessions"})
 	case !last.IsZero():

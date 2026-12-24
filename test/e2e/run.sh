@@ -242,6 +242,21 @@ assert steps["Device"]["text"].startswith("At its last connect it reported OpenV
 PY
 log "the device, the shared profile and the cipher show up in the attempts and in Check this client"
 
+log "a client turned away by 'disable' in its ccd file is refused, not connected"
+api -d '{"name":"erin"}' "$API/v1/servers/openvpn/certs" >/dev/null || fail "issue erin"
+api "$API/v1/servers/openvpn/certs/erin/ovpn" >"$WORK/erin.ovpn"
+echo disable >"$WORK/ccd/erin"
+connect "$WORK/erin.ovpn" "$WORK/client-erin.log" && fail "erin connected although her ccd file has disable"
+sleep 3 # connlog leaves out the last 2 seconds
+api "$API/v1/servers/openvpn/connlog" >"$WORK/connlog-erin.json"
+grep -q '"kind":"rejected","name":"erin","address":"127.0.0.1:[0-9]*","detail":"disable"' "$WORK/connlog-erin.json" ||
+	fail "erin not rejected in the connlog: $(cat "$WORK/connlog-erin.json")
+server.log: $(grep -i "erin\|disable\|AUTH_FAILED" "$WORK/server.log" | tail -20)"
+rejected() { webapi "$WEB/api/v1/servers/openvpn/check/erin" | grep -q "its client file (ccd) has disable"; }
+slowly 30 rejected || fail "check erin: $(webapi "$WEB/api/v1/servers/openvpn/check/erin")"
+rm -f "$WORK/ccd/erin"
+log "erin's refusal shows up in the connlog and in Check this client"
+
 log "expired CRL: OpenVPN rejects every client; the agent reports it and renews it when it starts"
 # trapdoor's CA signs a CRL that ends after one second (as an easyrsa CRL
 # taken over from openvpn-ui ends after 180 days).

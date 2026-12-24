@@ -12,7 +12,20 @@ export const KINDS = {
   cipher: { label: 'No cipher in common', tone: 'bad', hint: 'The device and the server have no data cipher in common. Update the app on the device, or add its cipher to data-ciphers in server.conf.' },
   tls: { label: 'TLS handshake failed', tone: 'warn', hint: 'An old app, or a profile with tls-cipher or tls-version settings the server does not have.' },
   duplicate: { label: 'Profile used twice', tone: 'warn', hint: 'A second device connected with this client’s profile and pushed the first one out. Give each device its own client.' },
+  rejected: { label: 'Turned away by the server', tone: 'bad', hint: 'The certificate is valid, but the server’s own settings refused the client.' },
   source: { label: 'Packets from an unknown address', tone: 'warn', hint: 'The device sent packets from an address that is neither its VPN address nor a network behind it, and the server dropped them. Add that network to the client on the Network page, or set up NAT on the device.' },
+};
+
+// Which setting turned a client away (the detail of 'rejected').
+export const REJECTED = {
+  disable: 'Its client file (ccd) has disable.',
+  'client-connect': 'The client-connect script or plugin refused it.',
+  'tls-verify': 'The tls-verify script or plugin refused its certificate.',
+  'remote-cert-eku': 'The certificate lacks the extended key usage that remote-cert-eku asks for.',
+  'remote-cert-ku': 'The certificate lacks the key usage that remote-cert-ku asks for.',
+  'remote-cert-tls': 'It is not a client certificate (remote-cert-tls client).',
+  'verify-x509-name': 'Its certificate name does not match verify-x509-name.',
+  options: 'Its DCO or compression options are not allowed.',
 };
 
 export const kind = (a) => {
@@ -25,8 +38,10 @@ export const kind = (a) => {
     cipher: (d) => `The device offers ${d}.`,
     tls: (d) => `OpenSSL says: ${d}.`,
     source: (d) => `Sent from ${d}.`,
+    rejected: (d) => REJECTED[d],
   }[a.kind];
-  if (said && a.detail) return { ...k, hint: `${k.hint} ${said(a.detail)}` };
+  const more = said && a.detail ? said(a.detail) : '';
+  if (more) return { ...k, hint: `${k.hint} ${more}` };
   return k;
 };
 

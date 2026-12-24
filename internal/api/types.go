@@ -512,6 +512,22 @@ const (
 	// its VPN address nor one of its networks (iroute); Detail is that address.
 	// OpenVPN 2.7 logs it at verb 3, 2.6 only at verb 4, DCO not at all.
 	ConnSource = "source"
+	// ConnRejected: the certificate was valid, but the server's own rules
+	// turned the client away; Detail says which (RejectDisable, …), or is
+	// empty when the log does not say.
+	ConnRejected = "rejected"
+)
+
+// Details of ConnRejected.
+const (
+	RejectDisable  = "disable"        // "disable" in its ccd file
+	RejectConnect  = "client-connect" // the client-connect script or plugin failed
+	RejectVerify   = "tls-verify"     // the tls-verify script or plugin said no
+	RejectEKU      = "remote-cert-eku"
+	RejectKU       = "remote-cert-ku"
+	RejectCertType = "remote-cert-tls" // nsCertType: not a client certificate
+	RejectX509Name = "verify-x509-name"
+	RejectOptions  = "options" // DCO or compression options the server does not allow
 )
 
 // ConnEvent is one connection attempt found in OpenVPN's log.

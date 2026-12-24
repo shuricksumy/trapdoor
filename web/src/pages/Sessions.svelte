@@ -6,6 +6,7 @@
   import { loadClientNames, clientName, clientTitle } from '../lib/names.svelte.js';
   import Pager from '../lib/Pager.svelte';
   import FailedAttempts from '../lib/FailedAttempts.svelte';
+  import CheckClient from '../lib/CheckClient.svelte';
   import { paginate, savedSize } from '../lib/pager.js';
 
   const kickable = $derived(!['wireguard', 'amneziawg'].includes(currentServer()?.type));
@@ -16,6 +17,7 @@
   let size = $state(savedSize());
   const shown = $derived(paginate(recent, page, size));
   let now = $state(new Date());
+  let checking = $state({ open: false, name: '', label: '' });
 
   async function load() {
     now = new Date();
@@ -82,7 +84,7 @@
               <td class="num">{bytes(s.bytes_sent)}</td>
               <td class="num">{bytes(s.bytes_received)}</td>
               {#if kickable}<td class="mono hide-s faint">{s.cipher}</td>{/if}
-              <td class="act">{#if kickable}<button class="btn small" onclick={() => kick(s)}>Disconnect</button>{/if}</td>
+              <td class="act"><button class="btn small ghost" onclick={() => (checking = { open: true, name: s.name, label: clientName(s.name) })}>Check</button>{#if kickable}<button class="btn small" onclick={() => kick(s)}>Disconnect</button>{/if}</td>
             </tr>
           {/each}
         </tbody>
@@ -129,11 +131,14 @@
   </section>
 {/if}
 
+<CheckClient bind:open={checking.open} name={checking.name} label={checking.label} />
+
 <style>
   .head { margin-bottom: var(--space-5); }
   .head p { margin-top: var(--space-1); }
   .banner { margin-bottom: var(--space-3); }
-  .act { text-align: right; }
+  .act { text-align: right; white-space: nowrap; }
+  .act .btn + .btn { margin-left: var(--space-1); }
   .foot { padding: var(--space-3) var(--space-3) var(--space-4); }
   .recent { margin-top: var(--space-5); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

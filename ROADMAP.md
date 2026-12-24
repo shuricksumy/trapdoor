@@ -137,6 +137,9 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
       `VPN_NAT_SUBNET=` (empty) for the whole vpn container (#179)
 - [x] How long the connection history is kept (sessions, traffic per client, attempts): forever
       by default, deleted daily past the limit, with a preview of what goes (#182)
+- [x] Clients the server's own settings turn away (`disable`, client-connect / tls-verify scripts,
+      key usage checks) are refused, not connected; Check this client for names without a trapdoor
+      certificate, and from the Connected page (#180)
 - [x] easyrsa `vars` in the native PKI: CA / certificate / CRL lifetimes and the name fields
       (`EASYRSA_DN` org mode: country, province, city, org, OU, email) from `<pki>/vars`, set in
       the setup and on the Server page, so new certificates match what easyrsa and openvpn-ui
