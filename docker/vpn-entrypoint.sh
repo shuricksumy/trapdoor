@@ -118,7 +118,8 @@ wg_sync() { # <dir> <wg tool> <wg-quick tool>: WireGuard or AmneziaWG
 		fi
 		sum=$(sha256sum "$conf" | cut -d' ' -f1)
 		[ "$sum" = "$(cat "$WG_STATE/$id.failed" 2>/dev/null)" ] && continue # retried when it changes
-		addr=$(awk -F' *= *' '$1 == "Address" { print $2; exit }' "$conf")
+		addr=$(awk -F' *= *' '$1 == "Address" { print $2; exit }' "$conf" 2>/dev/null) || true
+		[ -f "$conf" ] || continue # removed in trapdoor just now: taken down below
 		old_addr=$(cat "$WG_STATE/$id.addr" 2>/dev/null || true)
 		if ! ip link show "$id" >/dev/null 2>&1; then
 			out=$("$quick" up "$conf" 2>&1) || { wg_fail "$dir" "$id" "$sum" "$(echo "$out" | tail -1)"; continue; }
@@ -352,12 +353,15 @@ shaping_sync() {
 	done
 }
 
+# "|| true": the agent can remove a server's files at any moment. A step that
+# trips over that must not end the loop (set -e): the next round, a second
+# later, sees the new state.
 (while :; do
-	[ -f "$FW_RULES" ] && fw_apply
-	wg_sync "$WG_DIR" wg wg-quick
-	wg_sync "$AWG_DIR" awg awg-quick
-	scripts_sync
-	shaping_sync
+	if [ -f "$FW_RULES" ]; then fw_apply || true; fi
+	wg_sync "$WG_DIR" wg wg-quick || true
+	wg_sync "$AWG_DIR" awg awg-quick || true
+	scripts_sync || true
+	shaping_sync || true
 	sleep 1
 done) &
 WG_LOOP=$!
@@ -470,7 +474,8 @@ while [ "$stopping" = 0 ]; do
 		id=$(basename "$dir")
 		[ -f "$dir/trapdoor.json" ] || continue # only servers trapdoor manages
 		[ "$id" = openvpn ] && continue
-		ovpn_fw "$id" "$dir"
+		ovpn_fw "$id" "$dir" || true # removed meanwhile: must not end this container
+		[ -f "$conf" ] || continue
 		[ -f "$OVPN_STATE/$id.pid" ] && continue
 		[ -f "$dir/trapdoor.stopped" ] && continue
 		echo "$id: starting OpenVPN"

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Docker smoke test: the real compose file with a locally built image.
+# Docker smoke test: the compose setup with a locally built image, started from
+# the files the configurator writes (configurator/render.mjs).
 # A fresh install is set up with the setup wizard's API, the web API issues
 # certificates, and a VPN client on the host connects through the container.
 #
-# Needs: docker compose, openvpn and curl on the host, sudo (tun device).
+# Needs: docker compose, node, openvpn and curl on the host, sudo (tun device).
 # Usage: test/docker/smoke.sh <image>
 set -euo pipefail
 
@@ -20,8 +21,8 @@ dc() { docker compose -f "$WORK/docker-compose.yml" -p tdsmoke "$@"; }
 # A log contains a text. Not "logs | grep -q": with pipefail, grep stopping at
 # the first match makes "docker compose logs" fail on the closed pipe.
 vpnlog() { dc logs vpn 2>&1 | grep -F -- "$1" >/dev/null; }
-# A second machine: docker-compose.remote.yml (vpn + agent with TLS, no web).
-dr() { docker compose -f "$WORK/remote/docker-compose.remote.yml" --env-file "$WORK/remote/.env" -p tdremote "$@"; }
+# A second machine: the configurator's files for a node (vpn + agent with TLS, no web).
+dr() { docker compose -f "$WORK/remote/docker-compose.yml" --env-file "$WORK/remote/.env" -p tdremote "$@"; }
 remotelog() { dr logs agent 2>&1 | grep -F -- "$1" >/dev/null; }
 api() { curl -fsS -H "Authorization: Bearer $TOKEN" "$@"; }
 fail() {
@@ -42,25 +43,15 @@ cleanup() {
 }
 trap cleanup EXIT
 
-cp "$REPO/docker-compose.yml" "$WORK/"
+node "$REPO/configurator/render.mjs" "$WORK" '{"tz":"Europe/Dublin","ovpnPort":11194,"ovpn2":true,"ovpn2Port":11195,"ovpn2Proto":"tcp",
+	"wg":true,"wgPort":15182,"awg":true,"awgPort":15183,"webPort":18080,"passphrase":true,"joinSecret":true}'
 mkdir -p "$WORK/openvpn"
-cat >"$WORK/.env" <<ENV
+# Only what the test itself needs on top (the last line of a name counts).
+cat >>"$WORK/.env" <<ENV
 TD_IMAGE=$IMAGE
-TD_AGENT_TOKEN=$(openssl rand -hex 16)
 TD_WEB_API_TOKEN=$TOKEN
-TD_BACKUP_PASSPHRASE=smoke scheduled pass
 TD_SCRIPTS=on
 TD_COOKIE_SECURE=false
-TD_TZ=Europe/Dublin
-OPENVPN_DIR=$WORK/openvpn
-WIREGUARD_DIR=$WORK/wireguard
-WG_PORT=15182
-AMNEZIAWG_DIR=$WORK/amneziawg
-AWG_PORT=15183
-VPN_PORT=11194
-VPN2_PORT=11195
-VPN2_PROTO=tcp
-WEB_BIND=127.0.0.1:18080
 ENV
 
 log "image runs as non-root and reports its version"
@@ -384,22 +375,14 @@ sudo sh -c "ls -d '$WORK'/openvpn/servers/.removed/ovpn-tcp-*" >/dev/null || fai
 api "$WEB/api/v1/status" | grep -q '"openvpn_version":"OpenVPN' || fail "the first server stopped too"
 log "second OpenVPN server: client over TCP, own clients and access rules; remove works"
 
-log "second host: vpn + agent from docker-compose.remote.yml, managed from this web UI over TLS"
-mkdir -p "$WORK/remote"
-cp "$REPO/docker-compose.remote.yml" "$WORK/remote/"
+log "second host: vpn + agent from the configurator's node files, managed from this web UI over TLS"
 REMOTE_TOKEN=$(openssl rand -hex 16)
-cat >"$WORK/remote/.env" <<ENV
-TD_IMAGE=$IMAGE
-TD_AGENT_TOKEN=$REMOTE_TOKEN
-OPENVPN_DIR=$WORK/remote/openvpn
-WIREGUARD_DIR=$WORK/remote/wireguard
-AMNEZIAWG_DIR=$WORK/remote/amneziawg
-AGENT_PORT=19443
-VPN_PORT=12194
-VPN2_PORT=12195
-WG_PORT=15282
-AWG_PORT=15283
-ENV
+remote_files() { # <more options as JSON members>
+	TD_AGENT_TOKEN=$REMOTE_TOKEN node "$REPO/configurator/render.mjs" "$WORK/remote" '{"layout":"node","agentPort":19443,"ovpnPort":12194,
+		"ovpn2":true,"ovpn2Port":12195,"wg":true,"wgPort":15282,"awg":true,"awgPort":15283,'"$1"'}'
+	echo "TD_IMAGE=$IMAGE" >>"$WORK/remote/.env"
+}
+remote_files '"join":false'
 dr up -d
 for _ in $(seq 30); do dr exec -T agent trapdoor health https://127.0.0.1:9443 >/dev/null 2>&1 && break; sleep 1; done
 dr exec -T agent trapdoor health https://127.0.0.1:9443 || fail "remote agent not healthy: $(dr logs --tail 20 agent)"
@@ -418,13 +401,8 @@ log "node added by hand (pinned certificate; a wrong one refused) and removed"
 
 # The node joins by itself: a one-time token from the web API in its .env.
 JT=$(api -H "Content-Type: application/json" -d '{"name":"remote","hours":1}' "$WEB/api/v1/nodes/tokens" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])') || fail "join token"
-cat >>"$WORK/remote/.env" <<ENV
-TD_JOIN_URL=http://tdsmoke-web-1:8080
-TD_JOIN_TOKEN=$JT
-TD_NODE_NAME=remote
-TD_NODE_URL=https://tdremote-vpn-1:9443
-TD_MACHINE=machine-b
-ENV
+remote_files '"join":true,"node":"remote","machine":"machine-b","joinUrl":"https://vpn-admin.example.com","nodeUrl":"https://tdremote-vpn-1:9443","joinToken":"'"$JT"'"'
+echo "TD_JOIN_URL=http://tdsmoke-web-1:8080" >>"$WORK/remote/.env" # no HTTPS proxy in the test
 dr up -d agent
 joined() { api "$WEB/api/v1/nodes" | grep -q '"name":"remote","machine":"machine-b"'; }
 for _ in $(seq 30); do joined && break; sleep 1; done
