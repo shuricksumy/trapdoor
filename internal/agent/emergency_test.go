@@ -170,7 +170,7 @@ func TestEmergency(t *testing.T) {
 	if _, err := e.c.StartEmergency(ctx, api.EmergencyRequest{Client: "alice", Minutes: 60}); !IsStatus(err, http.StatusConflict) {
 		t.Errorf("second client: %v", err)
 	}
-	if st, err = e.c.StartEmergency(ctx, api.EmergencyRequest{Client: "cabin", Minutes: 240}); err != nil || st.Active.Until.Sub(time.Now()) < 3*time.Hour {
+	if st, err = e.c.StartEmergency(ctx, api.EmergencyRequest{Client: "cabin", Minutes: 240}); err != nil || time.Until(st.Active.Until) < 3*time.Hour {
 		t.Errorf("extend = %+v, %v", st.Active, err)
 	}
 
