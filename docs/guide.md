@@ -720,13 +720,17 @@ Other nodes run an agent with TLS and join the web UI by themselves:
 **A node on another machine** (`docker-compose.remote.yml`: the `vpn` container and the
 agent, no web UI):
 
-1. In the web UI: **Nodes → Add a node → With a join token**: a name (e.g. `vps`), how long
-   the token is valid, the machine and the node's address. It shows the lines for the
-   node's `.env`: `TD_JOIN_URL` (this web UI), `TD_JOIN_TOKEN` (one-time, `tdj_…`),
-   `TD_NODE_NAME`, `TD_NODE_URL` (how the web UI reaches the node's agent, e.g.
-   `https://203.0.113.5:9443`) and `TD_MACHINE`.
-2. On the other machine: `.env` with its own `TD_AGENT_TOKEN` and those lines, then
-   `docker compose -f docker-compose.remote.yml up -d`.
+1. In the web UI: **Nodes → Add a node → With a join token**: a name (e.g. `vps`), the
+   machine, the node's address (how the web UI reaches its agent, e.g.
+   `https://203.0.113.5:9443`; its port is the agent's), this web UI's address as the node
+   reaches it, the VPN servers on the node (OpenVPN port and protocol, WireGuard, AmneziaWG,
+   NAT) and how long the token is valid. **Make the join token and files** gives the node's
+   `docker-compose.yml` (the repository's `docker-compose.remote.yml`) and `.env` with
+   everything filled in: a fresh `TD_AGENT_TOKEN` made in the browser, `TD_JOIN_URL`,
+   `TD_JOIN_TOKEN` (one-time, `tdj_…`), `TD_NODE_NAME`, `TD_NODE_URL`, `TD_MACHINE`, the
+   ports and the image of this web UI's release; plus the next steps with the firewall ports.
+   The same code writes the files as the [configurator](https://shuricksumy.github.io/trapdoor/).
+2. On the other machine: save both files in a folder, `chmod 600 .env`, `docker compose up -d`.
 
 At start the agent sends the token, its address, its certificate fingerprint and its agent
 token to `TD_JOIN_URL/api/v1/nodes/join`. The web UI connects back with that certificate

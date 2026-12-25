@@ -22,9 +22,14 @@ directly; if machine A is down, they keep working (only the UI and the traffic h
 
 ## Setup
 
+The easy way: in the web UI on **machine A**, **Nodes → Add a node → With a join token** asks
+for the node's name, address and VPN servers and gives machine B's `docker-compose.yml` and
+`.env`, filled in (join token, a fresh agent token, ports), with the commands to run. Save both
+on machine B, then `chmod 600 .env && docker compose up -d`. By hand, step by step:
+
 1. In the web UI on **machine A**: **Nodes → Add a node → With a join token**. Give the node a
    name (e.g. `vps`), the machine name and its address as machine A reaches it
-   (`https://<machine B>:9443`). It shows five lines for the node's `.env`:
+   (`https://<machine B>:9443`). Its `.env` tab has, among the rest, these lines:
 
    ```bash
    TD_JOIN_URL=https://vpn-admin.example.com   # this web UI, as machine B reaches it
