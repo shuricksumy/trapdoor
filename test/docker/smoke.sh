@@ -450,7 +450,7 @@ F=$(python3 -c 'import json,sys; print([f["name"] for f in json.load(open(sys.ar
 [[ $(dc exec -T web head -c 8 "/data/backups/$F") == TDBACKUP ]] || fail "scheduled backup not encrypted in the volume"
 api "$WEB/api/v1/backups/files/$F" -o "$WORK/scheduled.tdbackup" && [[ $(head -c 8 "$WORK/scheduled.tdbackup") == TDBACKUP ]] || fail "download a scheduled backup"
 api -X POST -H "Content-Type: application/json" -d '{}' "$WEB/api/v1/backups/files/$F/check" >"$WORK/check.json" || fail "check a scheduled backup"
-grep -q '"encrypted":true' "$WORK/check.json" && grep -q '"id":"ovpn-tcp"' "$WORK/check.json" && ! grep -q '"problems"' "$WORK/check.json" || fail "scheduled backup's check: $(cat "$WORK/check.json")"
+grep -q '"encrypted":true' "$WORK/check.json" && grep -q '"type":"openvpn","id":"openvpn"' "$WORK/check.json" && ! grep -q '"problems"' "$WORK/check.json" || fail "scheduled backup's check: $(cat "$WORK/check.json")"
 log "scheduled backups: files written, encrypted, listed, downloadable and checked"
 
 log "backup: download through the web API (encrypted), restore into a fresh setup"
