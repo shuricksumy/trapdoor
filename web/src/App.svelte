@@ -1,7 +1,8 @@
 <script>
-  import { readOnly, route, session, navigate, toasts, toast, settings, servers, setServers, currentServer, multi, repoURL, versionURL, shortVersion } from './lib/state.svelte.js';
+  import { readOnly, route, session, navigate, toasts, toast, settings, servers, setServers, setNodes, currentServer, multi, repoURL, versionURL, shortVersion } from './lib/state.svelte.js';
   import { api, poll, reloadServers, loadSummaries } from './lib/api.js';
-  import { typeNames, where } from './lib/location.js';
+  import { typeNames, nodeOf, where } from './lib/location.js';
+  import { vpnSilentText } from './lib/home.js';
   import ServerChips from './lib/ServerChips.svelte';
   import Home from './pages/Home.svelte';
 
@@ -140,6 +141,18 @@
       .catch(() => {});
   });
 
+  // Then every minute only how the nodes are doing: a new server list could
+  // reset a form that is being filled in.
+  $effect(() => {
+    if (!session.user) return;
+    const t = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      api('/status').then((st) => { if (st.agent) setNodes(st.agent.hosts ?? [], st.agent); }, () => {});
+    }, 60_000);
+    return () => clearInterval(t);
+  });
+  const silent = $derived(currentServer() ? nodeOf(currentServer()) : null);
+
   // Setup state of the selected server.
   $effect(() => {
     if (!session.user || !servers.current) return;
@@ -254,6 +267,9 @@
         </a>
       </div>
       {/if}
+      {#if silent?.silentSince && !free}
+        <div class="banner bad silent-banner" role="alert">{vpnSilentText(silent.name, silent.silentSince)} On its machine: <code>docker compose ps</code> shows whether it is up, <code>docker compose up -d</code> starts it.</div>
+      {/if}
       {#if currentServer()?.stopped && !free}
         <div class="banner warn stopped-banner" role="status">
           <span><strong>{currentServer().name}</strong> is stopped: clients cannot connect.</span>
@@ -353,6 +369,7 @@
   }
   .where-chip strong { color: var(--ink); font-weight: 600; }
   .where-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .silent-banner { margin-bottom: var(--space-4); }
   .stopped-banner { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
   .avatar {
     display: grid;

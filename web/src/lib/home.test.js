@@ -45,6 +45,16 @@ test('attention: worst first, with where to go', () => {
   assert.deepEqual(attention([ovpn, wg], { now }), []);
 });
 
+test('a VPN container that stopped applying changes', () => {
+  const since = '2026-12-23T11:00:00Z';
+  const a = attention([ovpn, wg], { hosts: [{ name: 'vps', vpn_silent_since: since }], own: { name: 'main', silentSince: since }, now });
+  assert.equal(a.length, 2);
+  assert.ok(a.every((x) => x.tone === 'bad' && x.path === '/nodes'));
+  assert.match(a[0].text, /^Node main: its VPN container has given no sign of life since /);
+  assert.match(a[1].text, /^Node vps: /);
+  assert.deepEqual(attention([ovpn], { own: { name: 'main', silentSince: '' }, now }), []);
+});
+
 test('chips only for a few servers on a wide screen', () => {
   assert.equal(chipsFit(3, 1400), true);
   assert.equal(chipsFit(1, 1400), false);

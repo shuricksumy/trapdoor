@@ -5,7 +5,7 @@
   import { api } from '../lib/api.js';
   import { navigate, selectServer, servers, settings, summaries } from '../lib/state.svelte.js';
   import { bytes } from '../lib/format.js';
-  import { machines, typeNames } from '../lib/location.js';
+  import { machines, nodeOf, typeNames } from '../lib/location.js';
   import { serverState, totals, bars, attention } from '../lib/home.js';
 
   let backups = $state(null);
@@ -15,7 +15,7 @@
 
   const list = $derived(summaries.list ?? []);
   const sum = $derived(totals(list));
-  const issues = $derived(attention(list, { hosts: servers.hosts, backups, warnDays: settings.expiryWarnDays }));
+  const issues = $derived(attention(list, { hosts: servers.hosts, own: nodeOf(''), backups, warnDays: settings.expiryWarnDays }));
   const issuesOf = (id) => issues.filter((i) => i.server === id);
   const nodes = $derived(machines().flatMap((m) => m.nodes));
   const groups = $derived(nodes.map((n) => ({ node: n, items: list.filter((s) => (s.host ?? '') === n.key) })));

@@ -9,6 +9,7 @@
   import remoteCompose from '../../../docker-compose.remote.yml?raw';
   import Dialog from '../lib/Dialog.svelte';
   import { machines, typeNames } from '../lib/location.js';
+  import { vpnSilentText } from '../lib/home.js';
 
   // Machines › nodes › VPN servers, and adding a node.
   let loadError = $state('');
@@ -157,6 +158,9 @@
               <button class="btn small ghost danger" onclick={() => (removing = { open: true, name: n.name, busy: false })}>Remove</button>
             {/if}
           </div>
+          {#if n.silentSince && !n.error}
+            <p class="bad small" role="alert">{vpnSilentText(n.name, n.silentSince)}</p>
+          {/if}
           {#if n.containers}
             {#each byContainer(n.containers) as [c, types] (c)}
               <p class="small runs"><span class="tag">Container</span> <span class="mono">{c || '–'}</span>: {types.join(', ')}</p>
