@@ -12,15 +12,15 @@ export const typeNames = { openvpn: 'OpenVPN', wireguard: 'WireGuard', amneziawg
 const hostKey = (hostOrServer) => (typeof hostOrServer === 'string' ? hostOrServer : (hostOrServer?.host ?? ''));
 
 /**
- * A node by its name ('' = the own one): { key, name, machine, containers, error, hostname, version, url }.
+ * A node by its name ('' = the own one): { key, name, machine, containers, error, hostname, version, url, silentSince }.
  */
 export function nodeOf(hostOrServer) {
   const key = hostKey(hostOrServer);
   if (!key) {
-    return { key: '', name: servers.node || 'main', machine: servers.machine || 'This machine', containers: servers.containers, own: true };
+    return { key: '', name: servers.node || 'main', machine: servers.machine || 'This machine', containers: servers.containers, silentSince: servers.vpnSilentSince, own: true };
   }
   const h = servers.hosts.find((x) => x.name === key);
-  return { key, name: key, machine: h?.machine || key, containers: h?.containers ?? null, error: h?.error, hostname: h?.hostname, version: h?.version, url: h?.url };
+  return { key, name: key, machine: h?.machine || key, containers: h?.containers ?? null, error: h?.error, hostname: h?.hostname, version: h?.version, url: h?.url, silentSince: h?.vpn_silent_since ?? '' };
 }
 
 /** All nodes grouped by machine: [{ machine, nodes: [...] }], the own machine first. */

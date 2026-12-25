@@ -50,7 +50,8 @@ export const readOnly = () => session.user?.role === 'viewer';
 // hosts: the other nodes (agents) this web UI manages (their servers have a "host").
 // containers: where the own node runs each type (type → container name).
 // machine, node: the own node's TD_MACHINE and TD_NODE_NAME.
-export const servers = $state({ list: [], current: '', hosts: [], containers: null, machine: '', node: '' });
+// vpnSilentSince: when the own node's VPN container stopped applying changes ('' = it works).
+export const servers = $state({ list: [], current: '', hosts: [], containers: null, machine: '', node: '', vpnSilentSince: '' });
 
 export function selectServer(id) {
   servers.current = id;
@@ -66,10 +67,16 @@ export function currentServer() {
   return servers.list.find((s) => s.id === servers.current);
 }
 
+/** How the nodes are doing, without touching the server list. */
+export function setNodes(hosts = [], own = {}) {
+  servers.hosts = hosts;
+  servers.vpnSilentSince = own.vpn_silent_since ?? '';
+}
+
 /** Keep the selected server if it still exists, else the remembered one, else the first one. */
 export function setServers(list, hosts = [], containers = null, own = {}) {
   servers.list = list;
-  servers.hosts = hosts;
+  setNodes(hosts, own);
   servers.containers = containers;
   servers.machine = own.machine ?? '';
   servers.node = own.node ?? '';

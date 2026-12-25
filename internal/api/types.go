@@ -36,6 +36,9 @@ type AgentInfo struct {
 	// Containers: where new servers of each type run on this machine
 	// (TypeOpenVPN etc. → container name); only the types it can run.
 	Containers map[string]string `json:"containers,omitempty"`
+	// VPNSilentSince is set when the VPN container stopped applying changes:
+	// its last sign of life.
+	VPNSilentSince *time.Time `json:"vpn_silent_since,omitempty"`
 }
 
 // ServerSummary is one row of GET /api/v1/servers (web): the server and
@@ -104,8 +107,9 @@ type HostStatus struct {
 	Version  string `json:"version,omitempty"`
 	Hostname string `json:"hostname,omitempty"`
 	Error    string `json:"error,omitempty"`
-	// Containers as in AgentInfo, for that host.
-	Containers map[string]string `json:"containers,omitempty"`
+	// Containers and VPNSilentSince as in AgentInfo, for that host.
+	Containers     map[string]string `json:"containers,omitempty"`
+	VPNSilentSince *time.Time        `json:"vpn_silent_since,omitempty"`
 }
 
 // CRLInfo is one CRL in a file of server.conf's crl-verify lines (a file

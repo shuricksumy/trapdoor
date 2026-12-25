@@ -525,9 +525,16 @@ glance and what needs attention anywhere.
 
 - **Totals**: connected now, clients, and today's traffic over all servers.
 - **Needs attention**, worst first, each with *Open* to the page that fixes it: a node that
-  does not answer, a failed backup, a server that is not running or not set up, a CA, CRL or
+  does not answer, a VPN container that stopped applying changes, a failed backup, a server that is not running or not set up, a CA, CRL or
   server certificate that ends soon, clients that kept reconnecting, clients that end within
   `TD_EXPIRY_WARN_DAYS`.
+- **A VPN container that stopped**: in Docker the `vpn` container applies what you change here
+  (clients, access rules, scripts, speed limits). It gives a sign of life every 10 seconds;
+  after 2 minutes without one, Home, the server's pages and Admin → Nodes say since when.
+  `docker compose up -d --force-recreate` on that machine starts it again, whether it is down or
+  stuck (VPN clients reconnect); `docker compose logs vpn` may say why it stopped.
+  Update the `vpn` container together with the others: one from before this version gives no
+  sign of life, and is not watched.
 - **A card per server**, grouped by machine › node: its state, who is online, today's traffic
   per hour, and a badge with its own issues. A card opens the server's *Overview*.
 - The menu has *Home* on top and the selected server's pages below it, under its name. The

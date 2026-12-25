@@ -18,7 +18,7 @@ server). Below, `…` stands for that prefix.
 | POST | `/api/v1/auth/logout` | 204 |
 | GET | `/api/v1/auth/me` | `{"username","method":"session\|token","role":"admin\|viewer","via":"password\|oidc","source":"local\|oidc"}`; a viewer gets 403 for every change and for client profiles / configs and backup files |
 | POST | `/api/v1/auth/password` | `{"current_password","new_password"}` → 204, logs out everywhere |
-| GET | `/api/v1/status` | web version, agent reachability, `agent.servers` (id, type, name, PKI and OpenVPN state) |
+| GET | `/api/v1/status` | web version, agent reachability, `agent.servers` (id, type, name, PKI and OpenVPN state); `agent.vpn_silent_since` (also per node in `agent.hosts`) only when the VPN container stopped applying changes: its last sign of life |
 | GET | `…/sessions` | live sessions (from the agent) |
 | GET | `…/attempts` | OpenVPN: refused connection attempts and reconnect loops: `?days=` (1 to 90, default 7) → `{"failed":[{"kind","name","ip","detail","count","first","last"}],"loops":[{"name","count","ips","first","last"}],"agent_old"}`. `kind`: `login`, `revoked`, `expired`, `cert`, `key`, `timeout`, `junk`, `cipher` (detail: the client's ciphers), `tls` (detail: OpenSSL's reason), `duplicate` (a second device with the same profile), `source` (detail: the address it sent from), `rejected` (the server's own settings; detail: `disable`, `client-connect`, `tls-verify`, `remote-cert-eku`, `remote-cert-ku`, `remote-cert-tls`, `verify-x509-name`, `options`, or empty); `loops` covers the last 24 hours; `agent_old`: the node's version does not report attempts |
 | GET | `…/check/{name}` | Check this client: `?target=` (an IPv4 address it should reach, optional) and `port=` (TCP; needs `target`) → `{"name","target","status":"ok\|warn\|bad","answer","steps":[{"title","status":"ok\|warn\|bad\|info","text","fix":{"label","path"}}]}`. With a target the server pings it (or opens the port) |
@@ -111,7 +111,7 @@ given in full.
 | GET | `/api/v1/servers` | every server (with `container`, `host`) with `clients`, `connected`, `today_in`, `today_out` (bytes since midnight in `TD_TZ`), `hours` (bytes per hour since midnight, the current hour last), `expiring` (clients that end within `TD_EXPIRY_WARN_DAYS`), `server_cert_end` (OpenVPN: when the server certificate ends, if within 90 days), `loops` (OpenVPN: clients that kept reconnecting in the last 24 hours), `stopped`, `autostart` |
 | POST | `/api/v1/servers/{server}/start`, `…/stop` | start / stop a server (answer: its info, `note` when there is something to do, e.g. start OpenVPN with systemd) |
 | PUT | `/api/v1/servers/{server}/autostart` | `{"autostart": true\|false}` |
-| GET | `/api/v1/nodes` | the other nodes: `[{"name","machine","url","version","hostname","containers","error"}]` (asks each one) |
+| GET | `/api/v1/nodes` | the other nodes: `[{"name","machine","url","version","hostname","containers","vpn_silent_since","error"}]` (asks each one) |
 | POST | `/api/v1/nodes` | add a node by hand: `{"name":"vps","url":"https://203.0.113.5:9443","token","fingerprint":"sha256:…"}`: connects once, then saves (same name: replaced); 400 when the agent does not answer, the token or the certificate is wrong |
 | DELETE | `/api/v1/nodes/{name}` | forget a node (its servers keep running there) |
 | POST | `/api/v1/nodes/tokens` | `{"name":"vps","hours":24}` (both optional; name empty: any) → 201 `{"token":"tdj_…","name","expires_at"}`, a one-time join token (shown once; at most 30 days) |
@@ -147,7 +147,7 @@ under `/v1/servers/{server}/` (`…` below); an unknown server is 404.
 | Method | Path | Body | Result |
 |---|---|---|---|
 | GET | `/healthz` | – | `{"status":"ok"}` (no token) |
-| GET | `/v1/info` | – | version, hostname, `servers` (as `…/info`) |
+| GET | `/v1/info` | – | version, hostname, `servers` (as `…/info`), `vpn_silent_since` (the VPN container stopped applying changes) |
 | POST | `/v1/servers/{id}/start`, `/v1/servers/{id}/stop` | – | server info with `stopped`; restart of a stopped OpenVPN server: 409 |
 | PUT | `/v1/servers/{id}/autostart` | `{"autostart"}` | server info |
 | GET | `/v1/servers/{id}/backup` | – | tar of one server: `server.json`, then `state.json` (WireGuard) or `files/…` (OpenVPN; `pki/`, `ccd/` when elsewhere) |
