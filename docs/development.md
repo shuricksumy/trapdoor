@@ -39,7 +39,8 @@ export TD_AGENT_TOKEN=dev TD_OPENVPN_DIR=/tmp/td TD_CRL_COPIES=- TD_FIREWALL=off
 ```
 make test                # unit tests
 sudo test/e2e/run.sh     # real OpenVPN server and clients on this machine (needs openvpn, iproute2)
-test/docker/smoke.sh <image>   # the compose setup with a real VPN client
+test/docker/smoke.sh <image>   # the compose setup from the configurator's files, with a real VPN client (needs node)
+test/docker/remove-race.sh <image>   # servers removed while the vpn container reads their files
 node --test 'configurator/*.test.js'   # the configurator; node configurator/build.mjs /tmp/site to look at it
 ```
 
@@ -59,7 +60,8 @@ node --test 'configurator/*.test.js'   # the configurator; node configurator/bui
 The configurator uses the repository's compose files as they are and edits only a few exact
 lines (port lines, the backups folder, the certificate resolver). If a compose file changes so
 that one of those lines is gone, its tests fail; CI's `compose` job also runs every preset's
-output through `docker compose config`.
+output through `docker compose config`, and the smoke test starts a full setup and a joining
+node from its files (`configurator/render.mjs`).
 
 ### Making a release
 

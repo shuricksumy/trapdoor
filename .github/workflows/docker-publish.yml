@@ -57,6 +57,9 @@ jobs:
       - name: Install openvpn and wireguard-tools (VPN clients on the host)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq openvpn wireguard-tools
 
+      - name: Servers removed while the vpn container reads them
+        run: test/docker/remove-race.sh trapdoor:smoke
+
       - name: Smoke test
         run: test/docker/smoke.sh trapdoor:smoke
 
