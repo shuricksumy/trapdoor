@@ -147,9 +147,13 @@ type Deps struct {
 	PasswordFrom []netip.Prefix
 	// ExpiryWarnDays flags certificates expiring within this many days.
 	ExpiryWarnDays int
-	Location       *time.Location
-	Log            *slog.Logger
-	Now            func() time.Time // nil = time.Now
+	// UpdateCheck: look for newer releases (TD_UPDATE_CHECK); ReleasesURL is
+	// where (empty = GitHub; replaced in tests).
+	UpdateCheck bool
+	ReleasesURL string
+	Location    *time.Location
+	Log         *slog.Logger
+	Now         func() time.Time // nil = time.Now
 }
 
 // Server is the web HTTP server.
@@ -161,6 +165,7 @@ type Server struct {
 	presence presenceWatch
 	attempts attemptWatch
 	limitsMu sync.Mutex // the "limits" setting
+	updates  updateWatch
 }
 
 // New returns a web server.
@@ -204,6 +209,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerAttemptRoutes(api)
 	s.registerCheckRoutes(api)
 	s.registerLimitRoutes(api)
+	s.registerUpdateRoutes(api)
 	s.registerAdminRoutes(api)
 	s.registerAuditRoutes(api)
 	s.registerRetentionRoutes(api)
@@ -249,6 +255,9 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	} else {
 		st.AgentOK = true
 		st.Agent = &info
+	}
+	if us, err := s.updateState(r.Context()); err == nil {
+		st.Update = s.updatesInfo(us).Update
 	}
 	httpx.WriteJSON(w, http.StatusOK, st)
 }

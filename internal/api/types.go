@@ -421,6 +421,15 @@ type Status struct {
 	AgentOK        bool       `json:"agent_ok"`
 	Agent          *AgentInfo `json:"agent,omitempty"`
 	AgentError     string     `json:"agent_error,omitempty"`
+	// Update is a release newer than this web process.
+	Update *Update `json:"update,omitempty"`
+}
+
+// Update is a newer release of trapdoor.
+type Update struct {
+	Version   string    `json:"version"` // 1.2.3
+	URL       string    `json:"url"`     // its release notes
+	Published time.Time `json:"published"`
 }
 
 // Error is the JSON body of every non-2xx response.

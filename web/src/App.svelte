@@ -1,5 +1,5 @@
 <script>
-  import { readOnly, route, session, navigate, toasts, toast, settings, servers, setServers, setNodes, currentServer, multi, repoURL, versionURL, shortVersion } from './lib/state.svelte.js';
+  import { readOnly, updateShown, route, session, navigate, toasts, toast, settings, servers, setServers, setNodes, currentServer, multi, repoURL, versionURL, shortVersion } from './lib/state.svelte.js';
   import { api, poll, reloadServers, loadSummaries } from './lib/api.js';
   import { typeNames, nodeOf, where } from './lib/location.js';
   import { vpnSilentText } from './lib/home.js';
@@ -136,6 +136,7 @@
       .then((st) => {
         if (st.expiry_warn_days) settings.expiryWarnDays = st.expiry_warn_days;
         settings.version = st.web_version ?? '';
+        settings.update = st.update ?? null;
         setServers(st.agent?.servers ?? [], st.agent?.hosts ?? [], st.agent?.containers ?? null, st.agent ?? {});
       })
       .catch(() => {});
@@ -147,7 +148,10 @@
     if (!session.user) return;
     const t = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
-      api('/status').then((st) => { if (st.agent) setNodes(st.agent.hosts ?? [], st.agent); }, () => {});
+      api('/status').then((st) => {
+        settings.update = st.update ?? null;
+        if (st.agent) setNodes(st.agent.hosts ?? [], st.agent);
+      }, () => {});
     }, 60_000);
     return () => clearInterval(t);
   });
@@ -232,6 +236,7 @@
           <a class="who" href="/servers" class:active={adminArea()} aria-current={adminArea() ? 'page' : undefined} title="Servers, nodes, admins, backups, notifications and the audit log">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d={gear} fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
             <span>Admin</span>
+            {#if updateShown()}<span class="new-dot" title="Trapdoor {settings.update.version} is out"></span>{/if}
           </a>
           <a class="who" href="/account" class:active={route.path === '/account'} aria-current={route.path === '/account' ? 'page' : undefined} title="My account: password, log out">
             <span class="avatar" aria-hidden="true">{session.user.username.slice(0, 1).toUpperCase()}</span>
@@ -264,6 +269,7 @@
         <a class="manage" href="/servers" title="Servers, nodes, admins, backups, notifications and the audit log">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d={gear} fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>Admin</span>
+          {#if updateShown()}<span class="new-dot" title="Trapdoor {settings.update.version} is out"></span>{/if}
         </a>
       </div>
       {/if}
@@ -369,6 +375,7 @@
   }
   .where-chip strong { color: var(--ink); font-weight: 600; }
   .where-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .new-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
   .silent-banner { margin-bottom: var(--space-4); }
   .stopped-banner { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
   .avatar {

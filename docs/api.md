@@ -103,6 +103,7 @@ given in full.
 | POST | `/api/v1/servers/{server}/emails/{name}/send` | `{"email","note","qr_gif"}` (all optional; email: another address, stored; qr_gif: base64 GIF attached) → emails the client's `.ovpn` / `.conf` with instructions |
 | GET | `/api/v1/backups` | scheduled backups: `{"schedule","last","next","dir","encrypted","files":[{"name","size","time"}],"running"}`; 501 with `TD_BACKUP_DIR=-` |
 | PUT | `/api/v1/backups/schedule` | `{"every":"off\|daily\|weekly","weekday":0-6,"hour":0-23,"keep":1-365,"servers":true}` |
+| GET, PUT | `/api/v1/updates` | the daily look for a newer release: `{"enabled","available","current","checked","error","latest","update":{"version","url","published"}}`; PUT `{"enabled"}`, 409 with `TD_UPDATE_CHECK=off`. `/api/v1/status` has the same `update` when one is out |
 | GET | `/api/v1/history/retention` | how long the connection history is kept: `{"days","oldest","older"}` (`days` 0 = forever; `older`: what `?days=N` would delete now, `{"sessions","hours","attempts"}`; without `days` the saved limit) |
 | PUT | `/api/v1/history/retention` | `{"days":0-3650}`: saves and deletes what is older now → `{"days","deleted"}`; audited |
 | POST | `/api/v1/backups/run` | back up now (answer: the run's `{"time","ok","error","files"}`); 409 while one runs |

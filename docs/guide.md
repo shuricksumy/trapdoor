@@ -1141,6 +1141,23 @@ opens the Admin area: **Admins**, **Servers** (*Add a server*), **Nodes**, **Bac
 **Notifications** (email, Telegram, online / offline messages) and the **Audit log**. Your name
 just below it opens **My account** (password, theme, log out).
 
+### New releases
+
+Once a day trapdoor asks GitHub for its latest release. When that is newer than what runs, the
+Admin pages show it with a link to the release notes, and a dot marks *Admin* in the menu. *Hide*
+puts the notice away until the next release; read-only accounts do not see it.
+
+- The request (`https://api.github.com/repos/shuricksumy/trapdoor/releases/latest`) carries no
+  version, address or other detail of your setup. Nothing is downloaded or installed: you
+  update when you want to, with `docker compose pull && docker compose up -d`. If `TD_IMAGE` in
+  `.env` names a version (e.g. `:0.17.1`), change it first. Other machines' nodes are updated there.
+- Off: Admin → Notifications → *New releases*, or `TD_UPDATE_CHECK=off` for the web service, which
+  also prevents the first request.
+- An image of the main branch (`:latest` between two releases) compares by date: a release counts
+  as newer when it came out after the image's code.
+
+### Accounts and the audit log
+
 **Audit log** (admins only): every change, sign-in and failed sign-in, with who, how they signed
 in (password, single sign-on, API token), from which address, on which server and what. Filter by
 period, person, kind (sign-ins, clients, access rules, limits, servers, backups, accounts, tools…)

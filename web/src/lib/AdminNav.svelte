@@ -3,6 +3,7 @@
   // running trapdoor itself, apart from the pages of one server. My account is
   // separate, under your name.
   import { route, session } from './state.svelte.js';
+  import UpdateNotice from './UpdateNotice.svelte';
 
   const isAdmin = $derived(session.user?.role !== 'viewer');
   const tabs = $derived(
@@ -23,6 +24,7 @@
     <a href={path} class:on={active(path)} aria-current={active(path) ? 'page' : undefined}>{label}</a>
   {/each}
 </nav>
+<UpdateNotice />
 
 <style>
   .admin-nav { display: flex; gap: 2px; flex-wrap: wrap; margin-bottom: var(--space-5); padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
