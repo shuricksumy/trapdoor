@@ -154,12 +154,12 @@ func Check(r io.Reader, passphrase string) (Report, error) {
 }
 
 func partTitle(name string) string {
-	switch {
-	case name == "agent":
+	switch name {
+	case "agent":
 		return "this node"
-	case name == "web":
+	case "web":
 		return "the web database"
-	case name == "server":
+	case "server":
 		return "the server"
 	}
 	return "node " + strings.TrimPrefix(name, "hosts/")
