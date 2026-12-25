@@ -181,6 +181,9 @@ func loadWGDir(ctx context.Context, cfg config.Agent, log *slog.Logger, dir, typ
 	}
 	var out []*WGServer
 	for _, f := range files {
+		if strings.HasSuffix(f, ".scripts.json") {
+			continue // a server's scripts (scripts.go), not a server
+		}
 		b, err := os.ReadFile(f)
 		if err != nil {
 			return nil, err

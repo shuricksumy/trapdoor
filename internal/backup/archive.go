@@ -55,7 +55,7 @@ func skip(rel string, d fs.DirEntry) bool {
 			return true
 		}
 	}
-	return base == "trapdoor-firewall.status" || base == "openvpn-status.log"
+	return base == "trapdoor-firewall.status" || base == "trapdoor-vpn.alive" || base == "openvpn-status.log"
 }
 
 // AddDir writes the files below dir into tw under prefix (e.g.

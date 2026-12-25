@@ -36,15 +36,24 @@ export function bars(hours, height = 24) {
   return hours.map((n, x) => ({ x, h: n ? Math.max(1, (n / max) * height) : 0 })).filter((b) => b.h > 0);
 }
 
+/** A node whose VPN container stopped applying changes (since: its last sign of life). */
+export function vpnSilentText(node, since) {
+  const at = new Date(since).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  return `Node ${node}: its VPN container has given no sign of life since ${at}. Changes made here are not applied until it runs again.`;
+}
+
 /**
  * What needs attention, worst first: [{ tone, server, text, path }]. server is
  * the id to select before following path ('' = not one server's).
- * hosts: other nodes (with error when they do not answer); backups: GET /backups.
+ * hosts: other nodes (with error when they do not answer); own: the own node
+ * ({ name, silentSince }); backups: GET /backups.
  */
-export function attention(list, { hosts = [], backups = null, warnDays = 30, now = new Date() } = {}) {
+export function attention(list, { hosts = [], own = null, backups = null, warnDays = 30, now = new Date() } = {}) {
   const out = [];
   const add = (tone, server, text, path) => out.push({ tone, server, text, path });
+  if (own?.silentSince) add('bad', '', vpnSilentText(own.name, own.silentSince), '/nodes');
   for (const h of hosts) {
+    if (h.vpn_silent_since) add('bad', '', vpnSilentText(h.name, h.vpn_silent_since), '/nodes');
     if (h.error) add('bad', '', `Node ${h.name} does not answer: ${h.error}`, '/nodes');
   }
   if (backups?.last && !backups.last.ok) add('bad', '', `The last backup failed: ${backups.last.error}`, '/backups');

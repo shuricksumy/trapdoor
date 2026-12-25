@@ -95,6 +95,7 @@ func TestAddDirExtract(t *testing.T) {
 	write(t, filepath.Join(src, "pki/private/ca.key"), "KEY")
 	write(t, filepath.Join(src, "ccd/alice"), "#2FA_KEY:00\n")
 	write(t, filepath.Join(src, "wg0.dump"), "state")
+	write(t, filepath.Join(src, "trapdoor-vpn.alive"), "")
 	write(t, filepath.Join(src, "servers/x/server.conf"), "port 443\n")
 	if err := os.Symlink("server.conf", filepath.Join(src, "link.conf")); err != nil {
 		t.Fatal(err)
@@ -136,6 +137,9 @@ func TestAddDirExtract(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dst, "wg0.dump")); err == nil {
 		t.Error("runtime state backed up")
+	}
+	if _, err := os.Stat(filepath.Join(dst, "trapdoor-vpn.alive")); err == nil {
+		t.Error("the VPN container's sign of life backed up")
 	}
 	if _, err := os.Stat(filepath.Join(dst, "servers")); err == nil {
 		t.Error("excluded directory backed up")

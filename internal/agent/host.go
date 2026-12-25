@@ -208,7 +208,7 @@ func (h *Host) Handler() http.Handler {
 func (h *Host) handleInfo(w http.ResponseWriter, r *http.Request) {
 	host, _ := os.Hostname()
 	info := api.AgentInfo{Version: version.Version, Hostname: host, Servers: []api.ServerInfo{}, Containers: h.containers(),
-		Machine: h.machine, Node: h.node}
+		Machine: h.machine, Node: h.node, VPNSilentSince: h.vpnSilentSince(time.Now())}
 	for _, s := range h.list() {
 		info.Servers = append(info.Servers, s.Info(r.Context()))
 	}

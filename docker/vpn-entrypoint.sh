@@ -30,6 +30,18 @@ if [ ! -c /dev/net/tun ]; then
 	chmod 600 /dev/net/tun
 fi
 
+# Sign of life for the agent: this file's time is renewed every 10 s while the
+# loop below applies changes; when that stops the web UI says so
+# (internal/agent/vpnalive.go).
+ALIVE=$(dirname "$CONF")/trapdoor-vpn.alive
+alive_at=0
+alive() {
+	t=$(date +%s)
+	[ "$t" -ge "$alive_at" ] && [ $((t - alive_at)) -lt 10 ] && return 0
+	touch "$ALIVE" 2>/dev/null || true
+	alive_at=$t
+}
+
 # Access rules from trapdoor (TD_FIREWALL=file): the agent writes the
 # rules file, this container (the one with NET_ADMIN) applies it and reports
 # "ok <sha256>" or "error <sha256> <message>" in the status file.
@@ -218,6 +230,7 @@ sc_dev() { # <iface>: the device ("tun+" = the first tun<N> there is)
 	esac
 }
 sc_exec() { # <env file> <script>: runs it with the server's variables, 30 s at most
+	alive # several slow scripts in a row are not a stopped loop
 	(
 		SERVER_ID=$(sed -n 's/^SERVER_ID=//p' "$1")
 		TYPE=$(sed -n 's/^TYPE=//p' "$1")
@@ -357,6 +370,7 @@ shaping_sync() {
 # trips over that must not end the loop (set -e): the next round, a second
 # later, sees the new state.
 (while :; do
+	alive || true
 	if [ -f "$FW_RULES" ]; then fw_apply || true; fi
 	wg_sync "$WG_DIR" wg wg-quick || true
 	wg_sync "$AWG_DIR" awg awg-quick || true
