@@ -144,6 +144,9 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
       (`EASYRSA_DN` org mode: country, province, city, org, OU, email) from `<pki>/vars`, set in
       the setup and on the Server page, so new certificates match what easyrsa and openvpn-ui
       made (checked against easyrsa 3.2 in CI) (#170)
+- [x] Configurator on GitHub Pages: pick the servers, ports and Traefik, get `docker-compose.yml`
+      and `.env` with fresh secrets (made in the browser, nothing sent); all in one or a remote node
+- [ ] In the web UI: Nodes → Add a node gives the new node's compose file and `.env`, filled in
 - [ ] easyrsa `vars`, the rest: key type and size (`EASYRSA_ALGO`, `_CURVE`, `_KEY_SIZE`) and
       digest (`EASYRSA_DIGEST`) for new keys; a `vars` file outside the PKI folder
       (`TD_EASYRSA_VARS`, openvpn-ui keeps it next to easyrsa)

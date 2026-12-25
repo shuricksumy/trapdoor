@@ -8,15 +8,18 @@
 [![Go](https://img.shields.io/github/go-mod/go-version/shuricksumy/trapdoor)](go.mod)
 [![Image](https://img.shields.io/badge/image-ghcr.io%2Fshuricksumy%2Ftrapdoor-2496ED?logo=docker&logoColor=white)](https://github.com/shuricksumy/trapdoor/pkgs/container/trapdoor)
 [![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-555)](https://github.com/shuricksumy/trapdoor/pkgs/container/trapdoor)
+[![Configurator](https://img.shields.io/badge/set%20up-configurator-0e6e78)](https://shuricksumy.github.io/trapdoor/)
 
 A web UI for your own OpenVPN, WireGuard and AmneziaWG servers: several of them, on one
 machine or several. Set a server up in a few clicks, create a profile for every phone and
 laptop, see who is connected and how much traffic each device used, decide which networks
 each device may reach, and back it all up.
 
-trapdoor is the successor to [openvpn-ui](https://github.com/shuricksumy/openvpn-ui) and
-works with an existing openvpn-ui directory as it is: same certificates, same profiles,
-same two-factor logins.
+> **New here? Start with the [configurator](https://shuricksumy.github.io/trapdoor/).** Pick the VPN servers and ports, and it
+> gives you a ready `docker-compose.yml` and `.env` with fresh secrets, plus the commands to
+> run. It works entirely in your browser: nothing is sent anywhere.
+>
+> [<img src="docs/screenshots/configurator.png" width="800" alt="The configurator: choices on the left, the files on the right">](https://shuricksumy.github.io/trapdoor/)
 
 | Home: every server at a glance |
 | --- |
@@ -158,6 +161,10 @@ same two-factor logins.
 You need a Linux server with Docker and a UDP port reachable from the internet (one per VPN
 server; the compose file publishes OpenVPN UDP 1194, a second OpenVPN on TCP 1195, WireGuard
 UDP 51820 and AmneziaWG UDP 51830 by default).
+
+**Easiest:** the [configurator](https://shuricksumy.github.io/trapdoor/) writes `docker-compose.yml` and `.env` for you: pick the
+VPN servers, ports, Traefik or not, and get the files with fresh secrets and the commands to run.
+It runs in your browser only: nothing is sent anywhere. Or by hand:
 
 ```bash
 mkdir trapdoor && cd trapdoor

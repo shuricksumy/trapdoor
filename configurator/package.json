@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "trapdoor configurator: a static page (GitHub Pages) that writes docker-compose.yml and .env"
+}

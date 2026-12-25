@@ -32,6 +32,7 @@ export TD_AGENT_TOKEN=dev TD_OPENVPN_DIR=/tmp/td TD_CRL_COPIES=- TD_FIREWALL=off
 | `internal/mgmt`, `internal/ovpn` | OpenVPN management interface, `.ovpn` profiles |
 | `web/` | Svelte 5 UI |
 | `docker/`, `Dockerfile`, `docker-compose*.yml` | image and compose files |
+| `configurator/` | the compose configurator on GitHub Pages: `configure.js` (options → files, tested), `page.js`, `build.mjs` |
 
 ## Tests
 
@@ -39,6 +40,7 @@ export TD_AGENT_TOKEN=dev TD_OPENVPN_DIR=/tmp/td TD_CRL_COPIES=- TD_FIREWALL=off
 make test                # unit tests
 sudo test/e2e/run.sh     # real OpenVPN server and clients on this machine (needs openvpn, iproute2)
 test/docker/smoke.sh <image>   # the compose setup with a real VPN client
+node --test 'configurator/*.test.js'   # the configurator; node configurator/build.mjs /tmp/site to look at it
 ```
 
 ## GitHub Actions
@@ -48,10 +50,16 @@ test/docker/smoke.sh <image>   # the compose setup with a real VPN client
 | CI | push, PR | Go tests, UI type-check, PKI compatibility with real easyrsa + openssl, end-to-end test with real OpenVPN, lint |
 | Build and publish Docker image | push to main, PR | smoke test of the compose setup; on main pushes `ghcr.io/shuricksumy/trapdoor:latest` + a short-sha tag (amd64, arm64) |
 | Release | manual | enter a version: tests, tag `vX.Y.Z`, GitHub release with Linux binaries (amd64, arm64, armv7) and checksums, images `X.Y.Z`, `X.Y`, `latest` |
+| Configurator | push to main (configurator or compose files changed) | publishes the configurator to GitHub Pages |
 | CodeQL | push, PR, weekly | code scanning (Go, JavaScript) |
 | GHCR package cleanup | weekly | deletes old short-sha image tags; keeps `latest` and releases |
 | Branch cleanup | weekly | deletes merged branches |
 | Dependabot auto-merge | Dependabot PRs | merges patch updates once checks pass |
+
+The configurator uses the repository's compose files as they are and edits only a few exact
+lines (port lines, the backups folder, the certificate resolver). If a compose file changes so
+that one of those lines is gone, its tests fail; CI's `compose` job also runs every preset's
+output through `docker compose config`.
 
 ### Making a release
 

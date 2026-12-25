@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nothing leaves the page: no requests at all, no forms sent anywhere. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>trapdoor configurator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 16a8 8 0 0 1 16 0M8 16a4 4 0 0 1 8 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    <span>trapdoor</span>
+  </div>
+  <a href="https://github.com/shuricksumy/trapdoor" rel="noopener noreferrer">GitHub</a>
+</header>
+
+<main>
+  <section class="intro">
+    <h1>Set up trapdoor with Docker</h1>
+    <p>Pick what you need: the page writes <code>docker-compose.yml</code> and <code>.env</code> with fresh secrets, ready to copy to your server.</p>
+    <p class="safe"><strong>Made in this browser.</strong> Nothing is sent anywhere and nothing is stored: reload the page and the secrets are gone. You can also save the page and open it offline.</p>
+  </section>
+
+  <div class="cols">
+    <form id="form" autocomplete="off" novalidate>
+      <fieldset>
+        <legend>This machine runs</legend>
+        <label class="choice"><input type="radio" name="layout" value="all" checked> <span><strong>Everything</strong><small>The web UI and the VPN servers</small></span></label>
+        <label class="choice"><input type="radio" name="layout" value="node"> <span><strong>A node</strong><small>VPN servers managed from a web UI on another machine</small></span></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>VPN servers</legend>
+        <div class="row">
+          <label>OpenVPN port <input name="ovpnPort" inputmode="numeric" value="1194"></label>
+          <label>Protocol
+            <select name="ovpnProto"><option value="udp">UDP</option><option value="tcp">TCP</option><option value="both">UDP + TCP</option></select>
+          </label>
+        </div>
+        <small class="err" data-err="ovpnPort"></small>
+        <p class="hint" data-show="ovpnProto=both">UDP + TCP needs OpenVPN 2.7 (in the image); turn it on after the setup in Server → Protocol.</p>
+
+        <label class="check"><input type="checkbox" name="ovpn2"> A second OpenVPN server <small>e.g. TCP 443 for networks that block everything else</small></label>
+        <div class="row sub" data-show="ovpn2">
+          <label>Port <input name="ovpn2Port" inputmode="numeric" value="443"></label>
+          <label>Protocol <select name="ovpn2Proto"><option value="tcp">TCP</option><option value="udp">UDP</option></select></label>
+        </div>
+        <small class="err" data-err="ovpn2Port"></small>
+
+        <label class="check"><input type="checkbox" name="wg"> WireGuard</label>
+        <div class="row sub" data-show="wg"><label>UDP port <input name="wgPort" inputmode="numeric" value="51820"></label></div>
+        <small class="err" data-err="wgPort"></small>
+
+        <label class="check"><input type="checkbox" name="awg"> AmneziaWG <small>WireGuard that is harder to detect and block</small></label>
+        <div class="row sub" data-show="awg"><label>UDP port <input name="awgPort" inputmode="numeric" value="51830"></label></div>
+        <small class="err" data-err="awgPort"></small>
+
+        <label class="check"><input type="checkbox" name="nat" checked> NAT for VPN clients <small>Turn off only if your router has a route to the VPN subnets</small></label>
+      </fieldset>
+
+      <fieldset data-show="layout=all">
+        <legend>Web UI</legend>
+        <label class="choice"><input type="radio" name="web" value="local" checked> <span><strong>A port on this machine</strong><small>Reach it with an SSH tunnel, or put your own HTTPS proxy in front</small></span></label>
+        <label class="choice"><input type="radio" name="web" value="traefik"> <span><strong>Behind Traefik</strong><small>A host name with HTTPS, on your Traefik network</small></span></label>
+        <div class="row sub" data-show="web=local">
+          <label>Address
+            <select name="webBind"><option value="127.0.0.1">127.0.0.1 (only this machine)</option><option value="0.0.0.0">0.0.0.0 (every address)</option></select>
+          </label>
+          <label>Port <input name="webPort" inputmode="numeric" value="8080"></label>
+        </div>
+        <small class="err" data-err="webBind"></small><small class="err" data-err="webPort"></small>
+        <div class="sub" data-show="web=traefik">
+          <label>Host name <input name="hostname" placeholder="vpn-admin.example.com" spellcheck="false"></label>
+          <small class="err" data-err="hostname"></small>
+          <div class="row">
+            <label>Traefik network <input name="traefikNetwork" value="proxy" spellcheck="false"></label>
+            <label>Certificate resolver <input name="certResolver" placeholder="letsencrypt (optional)" spellcheck="false"></label>
+          </div>
+          <small class="err" data-err="traefikNetwork"></small><small class="err" data-err="certResolver"></small>
+        </div>
+      </fieldset>
+
+      <fieldset data-show="layout=node">
+        <legend>The web UI that manages it</legend>
+        <div class="row">
+          <label>Agent API listens on <input name="agentBind" value="0.0.0.0" spellcheck="false"></label>
+          <label>Port <input name="agentPort" inputmode="numeric" value="9443"></label>
+        </div>
+        <p class="hint">0.0.0.0 is every address; a Tailscale or WireGuard address keeps it off the internet. Either way, allow the port only from the web UI’s machine.</p>
+        <small class="err" data-err="agentBind"></small><small class="err" data-err="agentPort"></small>
+        <label class="check"><input type="checkbox" name="join" checked> Join the web UI by itself <small>Otherwise you add it by hand in Nodes</small></label>
+        <div class="sub" data-show="join">
+          <label>Web UI address <input name="joinUrl" placeholder="https://vpn-admin.example.com" spellcheck="false"></label>
+          <small class="err" data-err="joinUrl"></small>
+          <label>Join token <input name="joinToken" placeholder="tdj_… from Nodes → Add a node, or the web UI’s TD_JOIN_SECRET" spellcheck="false"></label>
+          <small class="err" data-err="joinToken"></small>
+          <label>This machine’s agent address, as the web UI reaches it <input name="nodeUrl" placeholder="https://203.0.113.5:9443" spellcheck="false"></label>
+          <small class="err" data-err="nodeUrl"></small>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>More</legend>
+        <div class="row">
+          <label>Machine <input name="machine" placeholder="optional, e.g. home-server" spellcheck="false"></label>
+          <label>Node name <input name="node" placeholder="optional, e.g. main" spellcheck="false"></label>
+        </div>
+        <small class="err" data-err="machine"></small><small class="err" data-err="node"></small>
+        <div class="row">
+          <label data-show="layout=all">Time zone <input name="tz" value="UTC" spellcheck="false"></label>
+          <label>Image tag <input name="tag" value="latest" spellcheck="false"></label>
+        </div>
+        <small class="err" data-err="tz"></small><small class="err" data-err="tag"></small>
+        <div data-show="layout=all">
+          <label class="check"><input type="checkbox" name="passphrase"> Encrypt backups <small>A passphrase for scheduled backups and restores</small></label>
+          <label class="check"><input type="checkbox" name="backupFolder"> Scheduled backups in a folder on the host <small>./backups instead of the container’s volume</small></label>
+          <label class="check"><input type="checkbox" name="joinSecret"> A join secret for nodes <small>Nodes you start with it join without a one-time token</small></label>
+        </div>
+      </fieldset>
+    </form>
+
+    <section class="out" aria-label="Result">
+      <div class="out-head">
+        <div class="tabs" role="tablist" id="tabs"></div>
+        <button type="button" class="btn" id="renew" title="Make new random secrets">New secrets</button>
+      </div>
+      <div class="problems" id="problems" hidden>Fix the fields marked in red to get the files.</div>
+      <div id="panel"></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  trapdoor is open source for private use. The compose files are the repository’s own; this page only fills in your choices.
+  <span id="built"></span>
+</footer>
+<script src="templates.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
