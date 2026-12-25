@@ -2,7 +2,11 @@
   import AdminNav from '../lib/AdminNav.svelte';
   import { listenText } from '../lib/format.js';
   import { api, poll, reloadServers } from '../lib/api.js';
-  import { navigate, selectServer, servers, toast } from '../lib/state.svelte.js';
+  import { navigate, selectServer, servers, settings, toast } from '../lib/state.svelte.js';
+  import SetupFiles from '../lib/SetupFiles.svelte';
+  import { newSecrets, nodeFiles, vpnDefaults } from '../lib/nodeSetup.js';
+  // The repository's compose file for a node, built in (the configurator uses it too).
+  import remoteCompose from '../../../docker-compose.remote.yml?raw';
   import Dialog from '../lib/Dialog.svelte';
   import { machines, typeNames } from '../lib/location.js';
 
@@ -26,46 +30,34 @@
     navigate('/overview');
   }
 
-  // Add a node: a join token (the node connects itself) or by hand.
+  // Add a node: a join token (the node connects itself) or by hand. With a
+  // token the page also writes the node's docker-compose.yml and .env.
   let mode = $state('token');
-  let t = $state({ name: '', hours: 24, machine: '', url: '' });
+  let t = $state({ name: '', hours: 24, machine: '', url: '', joinUrl: location.origin, vpn: vpnDefaults() });
   let made = $state(null); // { token, name, expires_at }
+  let secrets = $state(newSecrets((b) => crypto.getRandomValues(b)));
   let busy = $state(false);
   let error = $state('');
   const nameRe = /^[a-z][a-z0-9-]{0,30}$/;
-  const tokenNameOk = $derived(t.name === '' || nameRe.test(t.name));
+
+  // The files, or what is missing: checked before the token exists with a stand-in token.
+  const setup = $derived(
+    nodeFiles({ ...t, name: made ? made.name : t.name, token: made?.token ?? 'tdj_' + 'x'.repeat(32), version: settings.version, vpn: { ...t.vpn } }, remoteCompose, secrets),
+  );
+  const err = $derived({ ...setup.errors, url: setup.errors.nodeUrl ?? setup.errors.agentPort });
+  const ready = $derived(Object.keys(setup.errors).length === 0);
 
   async function makeToken(e) {
     e.preventDefault();
     busy = true;
     error = '';
     try {
+      secrets = newSecrets((b) => crypto.getRandomValues(b));
       made = await api('/nodes/tokens', { method: 'POST', body: { name: t.name.trim(), hours: Number(t.hours) } });
     } catch (err) {
       error = err.message;
     } finally {
       busy = false;
-    }
-  }
-
-  const snippet = $derived(
-    made
-      ? [
-          `TD_JOIN_URL=${location.origin}`,
-          `TD_JOIN_TOKEN=${made.token}`,
-          `TD_NODE_NAME=${made.name || t.name || 'node-name'}`,
-          `TD_NODE_URL=${t.url.trim() || 'https://203.0.113.5:9443'}`,
-          `TD_MACHINE=${t.machine.trim() || made.name || t.name || 'machine-name'}`,
-        ].join('\n')
-      : '',
-  );
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(snippet);
-      toast('Copied.');
-    } catch {
-      toast('Select the text and copy it.', 'bad');
     }
   }
 
@@ -205,48 +197,83 @@
 
     {#if mode === 'token'}
       <p class="muted small">
-        Start the node (<code>docker-compose.remote.yml</code>: the VPN and the agent, no web UI) with these settings in its
-        <code>.env</code>. It connects to this web UI by itself; the token works once. Nodes in this web UI's own compose file join with
-        <code>TD_JOIN_SECRET</code> instead.
+        Describe the new node: this page makes a one-time join token and writes the node's <code>docker-compose.yml</code> and
+        <code>.env</code>, with fresh secrets made in this browser. Copy them to the other machine and start it: the node connects to
+        this web UI by itself. Nodes in this web UI's own compose file join with <code>TD_JOIN_SECRET</code> instead.
       </p>
       <form class="grid-form" onsubmit={makeToken}>
         <div class="grid">
           <label class="field">
             <span>Node name</span>
-            <input bind:value={t.name} placeholder="e.g. vps" maxlength="31" autocomplete="off" autocapitalize="none" spellcheck="false" />
-            <span class="hint" class:bad={!tokenNameOk}>Lower-case letters, digits and dashes. Empty: any name.</span>
-          </label>
-          <label class="field">
-            <span>Valid for</span>
-            <select bind:value={t.hours}>
-              <option value={1}>1 hour</option>
-              <option value={24}>1 day</option>
-              <option value={168}>7 days</option>
-            </select>
+            <input bind:value={t.name} placeholder="e.g. vps" maxlength="31" autocomplete="off" autocapitalize="none" spellcheck="false" disabled={!!made} />
+            <span class={{ hint: true, bad: t.name && err.node }}>{t.name && err.node ? err.node : 'Lower-case letters, digits and dashes.'}</span>
           </label>
           <label class="field">
             <span>Machine</span>
             <input bind:value={t.machine} placeholder="e.g. vps-frankfurt" autocomplete="off" spellcheck="false" />
-            <span class="hint">Nodes with the same machine name are shown together.</span>
+            <span class={{ hint: true, bad: err.machine }}>{err.machine ?? 'Nodes with the same machine name are shown together.'}</span>
           </label>
           <label class="field">
             <span>Node address</span>
             <input bind:value={t.url} placeholder="https://203.0.113.5:9443" class="mono" autocomplete="off" autocapitalize="none" spellcheck="false" />
-            <span class="hint">How this web UI reaches the node's agent.</span>
+            <span class={{ hint: true, bad: t.url && err.url }}>{t.url && err.url ? err.url : "How this web UI reaches the node's agent; its port is the agent's."}</span>
+          </label>
+          <label class="field">
+            <span>This web UI's address</span>
+            <input bind:value={t.joinUrl} class="mono" autocomplete="off" autocapitalize="none" spellcheck="false" />
+            <span class={{ hint: true, bad: err.joinUrl }}>{err.joinUrl ?? 'How the node reaches this web UI (HTTPS).'}</span>
           </label>
         </div>
+        <fieldset class="vpn">
+          <legend>VPN servers on the node</legend>
+          <div class="grid three">
+            <label class="field">
+              <span>OpenVPN port</span>
+              <input bind:value={t.vpn.ovpnPort} inputmode="numeric" />
+            </label>
+            <label class="field">
+              <span>Protocol</span>
+              <select bind:value={t.vpn.ovpnProto}><option value="udp">UDP</option><option value="tcp">TCP</option><option value="both">UDP + TCP</option></select>
+            </label>
+            <label class="field">
+              <span>Join token valid for</span>
+              <select bind:value={t.hours} disabled={!!made}>
+                <option value={1}>1 hour</option>
+                <option value={24}>1 day</option>
+                <option value={168}>7 days</option>
+              </select>
+            </label>
+          </div>
+          {#if err.ovpnPort}<span class="hint bad">{err.ovpnPort}</span>{/if}
+          <div class="checks">
+            <label class="check"><input type="checkbox" bind:checked={t.vpn.wg} /> WireGuard</label>
+            {#if t.vpn.wg}<label class="inline">UDP port <input bind:value={t.vpn.wgPort} inputmode="numeric" /></label>{/if}
+          </div>
+          {#if err.wgPort}<span class="hint bad">{err.wgPort}</span>{/if}
+          <div class="checks">
+            <label class="check"><input type="checkbox" bind:checked={t.vpn.awg} /> AmneziaWG</label>
+            {#if t.vpn.awg}<label class="inline">UDP port <input bind:value={t.vpn.awgPort} inputmode="numeric" /></label>{/if}
+          </div>
+          {#if err.awgPort}<span class="hint bad">{err.awgPort}</span>{/if}
+          <label class="check"><input type="checkbox" bind:checked={t.vpn.nat} /> NAT for VPN clients <span class="faint small">(off only if a router routes the VPN subnets)</span></label>
+        </fieldset>
         <div class="actions">
-          <button class="btn primary" type="submit" disabled={busy || !tokenNameOk}>{busy ? 'Making…' : made ? 'Make another token' : 'Make a join token'}</button>
+          {#if made}<button class="btn" type="button" onclick={() => (made = null)}>Start over</button>{/if}
+          <button class="btn primary" type="submit" disabled={busy || !ready || !!made}>{busy ? 'Making…' : 'Make the join token and files'}</button>
         </div>
       </form>
       {#if made}
         <div class="made">
           <p class="small">
-            For the node's <code>.env</code>, valid until {new Date(made.expires_at).toLocaleString()}. The token is shown only now.
+            Join token for <strong>{made.name}</strong>, valid until {new Date(made.expires_at).toLocaleString()}, works once. It is in the
+            <code>.env</code> below and shown only now; changes above update the files.
           </p>
-          <pre class="mono small">{snippet}</pre>
-          <div class="actions"><button class="btn small" onclick={copy}>Copy</button></div>
-          <p class="faint small">Then <code>docker compose -f docker-compose.remote.yml up -d</code> on that machine. The node shows up here within a minute.</p>
+          {#if ready}
+            <SetupFiles files={setup.files} steps={setup.steps} />
+          {:else}
+            <div class="banner warn">Fix the fields above to get the files.</div>
+          {/if}
+          <p class="faint small">The node shows up here within a minute of starting.</p>
         </div>
       {/if}
     {:else}
@@ -324,10 +351,18 @@
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; justify-self: start; }
   .seg button { background: none; border: 0; padding: 6px 14px; border-radius: 999px; color: var(--ink-2); font: inherit; cursor: pointer; }
   .seg button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--accent); }
-  .made { display: grid; gap: var(--space-2); }
-  .made pre { margin: 0; padding: var(--space-3); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; white-space: pre; user-select: all; }
+  .made { display: grid; gap: var(--space-2); min-width: 0; }
+  .add, .add .panel-body, .grid-form > * { min-width: 0; }
+  .actions { gap: var(--space-2); }
+  .vpn { margin: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: 8px; display: grid; gap: var(--space-2); }
+  .vpn legend { padding: 0 var(--space-1); font-weight: 600; }
+  .grid.three { grid-template-columns: 1fr 1fr 1fr; }
+  .checks { display: flex; align-items: center; gap: var(--space-4); min-height: 36px; flex-wrap: wrap; }
+  .check { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+  .inline { display: flex; align-items: center; gap: var(--space-2); color: var(--ink-2); }
+  .inline input { width: 100px; }
   @media (max-width: 600px) {
-    .grid { grid-template-columns: 1fr; }
+    .grid, .grid.three { grid-template-columns: 1fr; }
     .nodes { grid-template-columns: 1fr; padding: var(--space-3); }
   }
 </style>

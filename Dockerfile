@@ -8,6 +8,9 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
+# Nodes → Add a node writes a node's compose file with the configurator's code
+COPY configurator/configure.js ../configurator/
+COPY docker-compose.remote.yml ../
 RUN mkdir -p ../internal/webui/dist && npm run check && npm run build
 
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS go

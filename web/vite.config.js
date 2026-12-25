@@ -12,5 +12,7 @@ export default defineConfig({
   server: {
     // npm run dev: talk to a local `trapdoor web` on :8080
     proxy: { '/api': 'http://127.0.0.1:8080' },
+    // configurator/configure.js and docker-compose.remote.yml (Nodes → Add a node)
+    fs: { allow: ['..'] },
   },
 });
