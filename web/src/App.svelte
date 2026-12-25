@@ -1,9 +1,10 @@
 <script>
-  import { readOnly, updateShown, route, session, navigate, toasts, toast, settings, servers, setServers, setNodes, currentServer, multi, repoURL, versionURL, shortVersion } from './lib/state.svelte.js';
+  import { readOnly, updateShown, route, session, navigate, toasts, toast, settings, servers, setServers, setNodes, setEmergencies, currentServer, multi, repoURL, versionURL, shortVersion } from './lib/state.svelte.js';
   import { api, poll, reloadServers, loadSummaries } from './lib/api.js';
   import { typeNames, nodeOf, where } from './lib/location.js';
   import { vpnSilentText } from './lib/home.js';
   import ServerChips from './lib/ServerChips.svelte';
+  import EmergencyBanner from './lib/EmergencyBanner.svelte';
   import Home from './pages/Home.svelte';
 
   // Pages that do not belong to the selected server.
@@ -150,7 +151,10 @@
       if (document.visibilityState !== 'visible') return;
       api('/status').then((st) => {
         settings.update = st.update ?? null;
-        if (st.agent) setNodes(st.agent.hosts ?? [], st.agent);
+        if (st.agent) {
+          setNodes(st.agent.hosts ?? [], st.agent);
+          setEmergencies(st.agent.servers);
+        }
       }, () => {});
     }, 60_000);
     return () => clearInterval(t);
@@ -273,6 +277,7 @@
         </a>
       </div>
       {/if}
+      <EmergencyBanner />
       {#if silent?.silentSince && !free}
         <div class="banner bad silent-banner" role="alert">{vpnSilentText(silent.name, silent.silentSince)} To start it again, on its machine: <code>docker compose up -d --force-recreate</code> (VPN clients reconnect).</div>
       {/if}

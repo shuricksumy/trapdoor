@@ -107,6 +107,7 @@ func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 				sum.SummaryError = err.Error()
 				return
 			}
+			sum.Refused = s.refusedClients(ctx, sum.ID, certs)
 			now := s.Now()
 			soon := now.Add(time.Duration(s.ExpiryWarnDays) * 24 * time.Hour)
 			for _, c := range certs {
@@ -155,7 +156,11 @@ func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 		return // nothing runs that could have sessions
 	}
 	if live, err := a.Sessions(ctx); err == nil {
-		sum.Connected = len(live.Sessions)
+		for _, x := range live.Sessions {
+			if !x.Emergency { // shown apart
+				sum.Connected++
+			}
+		}
 	} else if sum.SummaryError == "" {
 		sum.SummaryError = err.Error()
 	}

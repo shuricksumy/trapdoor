@@ -2,7 +2,7 @@
   // The servers in the header: a chip per server with its state and who is
   // online (a few servers on a wide screen), else one button that opens the
   // list grouped by machine › node. Picking one opens its Overview.
-  import { navigate, selectServer, servers, summaryOf, currentServer } from './state.svelte.js';
+  import { navigate, selectServer, servers, summaryOf, currentServer, emergencies } from './state.svelte.js';
   import { bytes } from './format.js';
   import { machines, typeNames, where } from './location.js';
   import { serverState, chipsFit } from './home.js';
@@ -44,6 +44,8 @@
   {/if}
 {/snippet}
 
+{#snippet sos()}<span class="sos" title="Emergency access is on">SOS</span>{/snippet}
+
 {#if chips}
   <div class="chips" role="list" aria-label="Servers">
     {#each servers.list as s (s.id)}
@@ -53,6 +55,7 @@
           <span class="dot {st.key}" aria-hidden="true"></span>
           <span class="name">{s.name}</span>
           {#if online(sum)}<span class="count" title="Connected now">{online(sum)}</span>{/if}
+          {#if emergencies.map[s.id]}{@render sos()}{/if}
         </button>
         <span class="pop" role="tooltip">{@render details(s, sum, st)}</span>
       </div>
@@ -66,6 +69,7 @@
       <span class="dot {ci?.st.key ?? ''}" aria-hidden="true"></span>
       <span class="name">{cur?.name ?? 'Pick a server'}</span>
       {#if ci && online(ci.sum)}<span class="count">{online(ci.sum)}</span>{/if}
+      {#if Object.keys(emergencies.map).length}{@render sos()}{/if}
       <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
     </button>
     {#if open}
@@ -77,7 +81,7 @@
             <button class="row" role="option" aria-selected={s.id === servers.current} class:active={s.id === servers.current} onclick={() => pick(s.id)}>
               <span class="dot {st.key}" aria-hidden="true"></span>
               <span class="row-main">
-                <span class="name">{s.name}</span>
+                <span class="name">{s.name} {#if emergencies.map[s.id]}{@render sos()}{/if}</span>
                 <span class="faint small">{typeNames[s.type] ?? s.type} · {st.label}{online(sum) ? ` · ${sum.connected} of ${sum.clients} online` : ''}</span>
               </span>
               {#if sum}<span class="mono faint small">↓{bytes(sum.today_out)} ↑{bytes(sum.today_in)}</span>{/if}
@@ -100,6 +104,7 @@
     font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; color: var(--ink-2);
   }
   .small { font-size: var(--step--1); }
+  .sos { padding: 0 6px; border-radius: 999px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; }
 
   .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .chip-wrap { position: relative; }

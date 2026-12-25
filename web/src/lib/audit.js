@@ -18,6 +18,10 @@ const labels = {
   'client.send': 'emailed a client its profile',
   'client2fa.update': 'changed two-factor sign-in',
   'session.kill': 'disconnected a client',
+  'emergency.start': 'turned emergency access on',
+  'emergency.end': 'ended emergency access',
+  'emergency.connected': 'emergency access: the device connected',
+  'emergency.over': 'emergency access ended by itself',
   'peer.add': 'added a client',
   'peer.update': 'changed a client',
   'peer.remove': 'deleted a client',
@@ -75,7 +79,7 @@ export function actionText(action) {
 /** A sign-in that failed, or a removal: shown in red. */
 export function actionTone(action) {
   if (action === 'login.failed') return 'bad';
-  if (/\.(remove|delete|revoke|disable)$/.test(action ?? '') || action === 'session.kill') return 'warn';
+  if (/\.(remove|delete|revoke|disable)$/.test(action ?? '') || action === 'session.kill' || action === 'emergency.start') return 'warn';
   return '';
 }
 

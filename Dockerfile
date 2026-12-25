@@ -51,7 +51,8 @@ FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c60
 # wireguard-tools: wg / wg-quick for WireGuard servers (the kernel module comes from the host;
 # also pulls in bash, which awg-quick needs too)
 # iproute2, iproute2-tc: ip and tc for speed limits (since Alpine 3.25 tc is no longer pulled in)
-RUN apk add --no-cache openvpn iptables ca-certificates wireguard-tools iproute2 iproute2-tc \
+# libfaketime, conntrack-tools: emergency access for devices with an expired certificate
+RUN apk add --no-cache openvpn iptables ca-certificates wireguard-tools iproute2 iproute2-tc libfaketime conntrack-tools \
  && addgroup -g 10001 trapdoor \
  && adduser -D -H -u 10001 -G trapdoor trapdoor \
  && mkdir -p /data /run/trapdoor \

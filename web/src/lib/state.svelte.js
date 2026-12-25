@@ -76,6 +76,7 @@ export function setNodes(hosts = [], own = {}) {
 /** Keep the selected server if it still exists, else the remembered one, else the first one. */
 export function setServers(list, hosts = [], containers = null, own = {}) {
   servers.list = list;
+  setEmergencies(list);
   setNodes(hosts, own);
   servers.containers = containers;
   servers.machine = own.machine ?? '';
@@ -99,6 +100,18 @@ export const summaryOf = (id) => summaries.list?.find((s) => s.id === id);
 
 /** More than one server: Home is the start page and the header lists them. */
 export const multi = () => servers.list.length > 1;
+
+// Emergency access that is on now: server id → its state. Kept apart from
+// servers.list, which must not change while a form is being filled in.
+export const emergencies = $state({ map: {} });
+export function setEmergencies(list) {
+  emergencies.map = Object.fromEntries((list ?? []).filter((s) => s.emergency).map((s) => [s.id, s.emergency]));
+}
+/** The selected server's emergency access when it is on for this client. */
+export const emergencyFor = (name) => {
+  const e = emergencies.map[servers.current];
+  return e && e.client === name ? e : null;
+};
 
 // Server-side settings shown in the UI (from /api/v1/status).
 export const settings = $state({ expiryWarnDays: 30, setupNeeded: false, version: '', update: null });

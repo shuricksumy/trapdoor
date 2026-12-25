@@ -3,7 +3,7 @@
   // anywhere. A card opens that server's own pages.
   import { onMount } from 'svelte';
   import { api } from '../lib/api.js';
-  import { navigate, selectServer, servers, settings, summaries } from '../lib/state.svelte.js';
+  import { navigate, selectServer, servers, settings, summaries, emergencies } from '../lib/state.svelte.js';
   import { bytes } from '../lib/format.js';
   import { machines, nodeOf, typeNames } from '../lib/location.js';
   import { serverState, totals, bars, attention } from '../lib/home.js';
@@ -79,12 +79,13 @@
         {#each g.items as s (s.id)}
           {@const st = serverState(s)}
           {@const mine = issuesOf(s.id)}
-          <button class="card" class:current={s.id === servers.current} onclick={() => open(s.id)}>
+          <button class="card" class:emergency={!!emergencies.map[s.id]} class:current={s.id === servers.current} onclick={() => open(s.id)}>
             <span class="top">
               <span class="dot {st.key}" title={st.label}></span>
               <strong class="name">{s.name}</strong>
               {#if mine.length}<span class="pill {mine.some((x) => x.tone === 'bad') ? 'bad' : 'warn'}" title={mine.map((x) => x.text).join('\n')}>{mine.length}</span>{/if}
             </span>
+            {#if emergencies.map[s.id]}<span class="pill bad">Emergency access: {emergencies.map[s.id].label || emergencies.map[s.id].client}</span>{/if}
             <span class="type faint small">{typeNames[s.type] ?? s.type} · {st.label}</span>
             <span class="online">
               <span class="v">{st.key === 'ok' ? s.connected : '–'}</span>
@@ -157,6 +158,8 @@
   }
   .card:hover, .card:focus-visible { border-color: var(--accent); box-shadow: var(--shadow); transform: translateY(-1px); }
   .card.current { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  .card.emergency { border-color: var(--bad); }
+  .card > .pill { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .top { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .top .pill { margin-left: auto; }

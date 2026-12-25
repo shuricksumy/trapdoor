@@ -131,6 +131,8 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
       apply, does the target answer, with a plain answer at the end
 - [x] More from OpenVPN's log: no cipher in common, failed TLS handshakes, a profile used on two
       devices, dropped connections, packets from an unknown address, and the device's app
+- [x] Emergency access: devices that are back but refused are shown, and one of them can be let in
+      with its old profile for a limited time to install a new one
 - [x] Home: every server on every node at a glance with what needs attention anywhere; server
       chips above every page instead of the dropdown
 - [x] NAT off for a routed network: per WireGuard / AmneziaWG server on the Network page, and

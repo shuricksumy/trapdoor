@@ -38,6 +38,7 @@ export const kind = (a) => {
     cipher: (d) => `The device offers ${d}.`,
     tls: (d) => `OpenSSL says: ${d}.`,
     source: (d) => `Sent from ${d}.`,
+    login: (d) => (d === 'missing' ? 'The profile sends no password at all: it is from before the server asked for one.' : ''),
     rejected: (d) => REJECTED[d],
   }[a.kind];
   const more = said && a.detail ? said(a.detail) : '';

@@ -120,6 +120,9 @@ each device may reach, and back it all up.
 - **Failed attempts**: who was turned away and why (wrong password, revoked or expired
   certificate, old profile, no cipher in common, failed TLS handshake), profiles used on two
   devices, and clients that keep reconnecting
+- **Emergency access**: an old device comes back online after years and is refused (password,
+  expired certificate, old ciphers)? You see it, and can let that one device in for a limited time
+  to install a new profile ([how](docs/guide.md#emergency-access-for-an-old-device))
   ([how](docs/guide.md#failed-attempts))
 - **Traffic history** per client and for the whole server: any date range, by day, month or
   year, CSV export; kept forever or for a set time (e.g. 90 days, for privacy rules)

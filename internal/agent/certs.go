@@ -148,6 +148,7 @@ func (s *Server) handleRevokeCert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.Info("certificate revoked", "name", name)
+	s.emergency().endFor(name, "the client was revoked")
 	s.disconnect(r.Context(), name)
 	s.respondCert(w, r, name)
 }
@@ -194,6 +195,7 @@ func (s *Server) handleRemoveCert(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("remove ccd file", "name", name, "err", err)
 	}
 	s.log.Info("certificate removed", "name", name)
+	s.emergency().endFor(name, "the client was removed")
 	s.disconnect(r.Context(), name)
 	s.refreshFirewall(r.Context())
 	w.WriteHeader(http.StatusNoContent)

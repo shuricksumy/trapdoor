@@ -3,11 +3,12 @@
   import { api, poll } from '../lib/api.js';
   import { money } from '../lib/limits.js';
   import { bytes, duration, relative, certState, date } from '../lib/format.js';
-  import { settings, toast, servers } from '../lib/state.svelte.js';
+  import { settings, toast, servers, emergencyFor } from '../lib/state.svelte.js';
   import Dialog from '../lib/Dialog.svelte';
   import TodayTrace from '../lib/TodayTrace.svelte';
   import { setClientNames, clientName, clientTitle } from '../lib/names.svelte.js';
   import { crlAttention } from '../lib/crl.js';
+  import { refusedWhy, stuck } from '../lib/emergency.js';
   import { looping, loopHint, times } from '../lib/attempts.js';
 
   let status = $state(null);
@@ -20,6 +21,9 @@
   let cost = $state(null); // this month's traffic cost (prices on the Limits page)
   let certs = $state([]);
   let loops = $state([]); // clients that connect again and again (last 24 hours)
+  let refusedList = $state([]);
+  // Devices that are back but cannot connect, without the one emergency access is on for.
+  const refused = $derived(refusedList.filter((r) => !emergencyFor(r.name)));
   let now = $state(new Date());
 
   async function refresh() {
@@ -33,7 +37,7 @@
     if (st.status === 'fulfilled') status = st.value;
     if (hs.status === 'fulfilled') history = hs.value;
     if (rep.status === 'fulfilled') today = rep.value;
-    api('/attempts?days=1').then((a) => (loops = a.loops), () => {});
+    api('/attempts?days=1').then((a) => { loops = a.loops; refusedList = stuck(a.refused); }, () => {});
     api('/cost').then((c) => (cost = c), () => {});
     if (cs.status === 'fulfilled') {
       certs = cs.value;
@@ -144,7 +148,7 @@
       <ul class="list">
         {#each live.sessions as s (s.client_id)}
           <li>
-            <span class="pill ok" title={clientTitle(s.name)}>{clientName(s.name)}</span>
+            <span class="pill {s.emergency ? 'bad' : 'ok'}" title={s.emergency ? 'Connected through emergency access' : clientTitle(s.name)}>{clientName(s.name)}{s.emergency ? ' · emergency' : ''}</span>
             <span class="mono faint">{s.virtual_address}</span>
             <span class="muted small right">{duration((now - new Date(s.connected_since)) / 1000)}, {bytes(s.bytes_sent + s.bytes_received)}</span>
           </li>
@@ -158,7 +162,7 @@
       <h2>Needs attention</h2>
       <a class="small" href="/clients?show=expiring">Clients</a>
     </div>
-    {#if attention.length === 0 && caDays >= 90 && crls.length === 0 && loops.length === 0}
+    {#if attention.length === 0 && caDays >= 90 && crls.length === 0 && loops.length === 0 && refused.length === 0}
       <p class="empty">No certificates expire in the next {settings.expiryWarnDays} days.</p>
     {:else}
       <ul class="list">
@@ -178,6 +182,12 @@
             {:else}
               <span class="muted small right">Expires {relative(c.next_update)} ({date(c.next_update)}). Every client stops working then.</span>
             {/if}
+          </li>
+        {/each}
+        {#each refused as r (r.name)}
+          <li>
+            <span class="pill bad" title={clientTitle(r.name)}>{clientName(r.name)}</span>
+            <span class="muted small right">Back, but cannot connect: {refusedWhy(r)}. <a href="/clients?q={encodeURIComponent(r.name)}">Help it</a></span>
           </li>
         {/each}
         {#each loops as l (l.name)}
