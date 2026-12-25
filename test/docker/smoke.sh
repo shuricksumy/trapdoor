@@ -346,6 +346,17 @@ grep -q '"applied":true' "$WORK/fw2.json" || fail "second server's rules not app
 dc exec -T vpn iptables -C FORWARD -i ovpn-tcp -j TD-ovpn-tcp || fail "no jump to TD-ovpn-tcp"
 sudo kill "$BOB_PID" 2>/dev/null || true
 BOB_PID=
+log "the vpn container's sign of life: paused, the web UI hears that it stopped applying changes; resumed, it is fine again"
+ALIVE=$WORK/openvpn/trapdoor-vpn.alive
+sudo test -f "$ALIVE" || fail "the vpn container gives no sign of life"
+! api "$WEB/api/v1/status" | grep -q vpn_silent_since || fail "a working vpn container is reported as silent"
+dc pause vpn >/dev/null 2>&1
+sudo touch -d "10 minutes ago" "$ALIVE"
+api "$WEB/api/v1/status" | grep -q vpn_silent_since || fail "a stuck vpn container is not reported: $(api "$WEB/api/v1/status")"
+dc unpause vpn >/dev/null 2>&1
+for _ in $(seq 20); do api "$WEB/api/v1/status" | grep -q vpn_silent_since || break; sleep 1; done
+! api "$WEB/api/v1/status" | grep -q vpn_silent_since || fail "still reported as silent after it went on"
+
 log "per-server backup: ovpn-tcp saved, removed, restored from the file; bob connects with his old profile"
 api -H "Content-Type: application/json" -d '{"passphrase":"server pass"}' "$WEB/api/v1/servers/ovpn-tcp/backup" -o "$WORK/ovpn-tcp.tdbackup" || fail "server backup"
 [[ $(head -c 8 "$WORK/ovpn-tcp.tdbackup") == TDBACKUP ]] || fail "server backup not encrypted"

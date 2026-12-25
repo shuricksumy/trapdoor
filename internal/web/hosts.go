@@ -119,6 +119,7 @@ func (m *MultiAgent) remoteInfo(ctx context.Context) ([]api.HostStatus, []api.Se
 				return
 			}
 			st.Version, st.Hostname, st.Containers, st.Machine = info.Version, info.Hostname, info.Containers, info.Machine
+			st.VPNSilentSince = info.VPNSilentSince
 			for _, s := range info.Servers {
 				s.ID, s.Host = n+"."+s.ID, n
 				res[i].servers = append(res[i].servers, s)
