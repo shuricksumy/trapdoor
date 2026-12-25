@@ -15,10 +15,6 @@ machine or several. Set a server up in a few clicks, create a profile for every 
 laptop, see who is connected and how much traffic each device used, decide which networks
 each device may reach, and back it all up.
 
-trapdoor is the successor to [openvpn-ui](https://github.com/shuricksumy/openvpn-ui) and
-works with an existing openvpn-ui directory as it is: same certificates, same profiles,
-same two-factor logins.
-
 > **New here? Start with the [configurator](https://shuricksumy.github.io/trapdoor/).** Pick the VPN servers and ports, and it
 > gives you a ready `docker-compose.yml` and `.env` with fresh secrets, plus the commands to
 > run. It works entirely in your browser: nothing is sent anywhere.
