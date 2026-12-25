@@ -204,7 +204,10 @@ test('what the form has no field for is kept', () => {
   assert.equal(e.TD_COOKIE_SECURE, 'false');
   assert.equal(e.COMPOSE_FILE, 'docker-compose.yml:docker-compose.traefik.yml:my.yml');
   assert.equal(e.TD_PUBLIC_URL, 'https://other.example.com');
-  assert.ok(notes.some((n) => n.includes('my.yml')) && notes.some((n) => n.includes('registry.example.com')));
+  assert.deepEqual(notes.filter((n) => !n.startsWith('Not in this file')), [
+    'The image stays registry.example.com/trapdoor@sha256:abc; the image tag field is not used.',
+    'Your own compose files stay in COMPOSE_FILE: my.yml.',
+  ]);
   assert.equal(readEnv('TD_AGENT_TOKEN=x\nVPN_NAT_SUBNET=\n', fresh).options.nat, false);
   assert.equal(readEnv('TD_AGENT_TOKEN=x\n', fresh).options.nat, true);
 });
