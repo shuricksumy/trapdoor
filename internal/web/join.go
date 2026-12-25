@@ -82,10 +82,11 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	// Allowed: the same node again (its certificate is pinned already), the
-	// shared secret, or an unused token.
+	// Allowed: the same node again (its pinned certificate and its agent
+	// token), the shared secret, or an unused token. Checked before anything
+	// connects to the address in the request.
 	useToken := false
-	if old, ok := s.Hosts.HostFingerprint(req.Name); ok && old == fp {
+	if s.Hosts.IsKnownHost(req.Name, fp, req.AgentToken) {
 		// a restart of a known node
 	} else if s.JoinSecret != "" && subtle.ConstantTimeCompare([]byte(req.Token), []byte(s.JoinSecret)) == 1 {
 		// started with this web UI's TD_JOIN_SECRET

@@ -57,8 +57,8 @@ token to machine A. The web UI connects back with that certificate pinned and li
 under **Nodes** (the agent retries every 10 seconds until machine A answers). Then **Add a
 server**, node `vps`.
 
-The token works once; later restarts of machine B join with the same certificate and need
-none. `TD_JOIN_URL` must be reachable from machine B and should be HTTPS (the join request
+The token works once; later restarts of machine B join with the same certificate and
+agent token and need none. `TD_JOIN_URL` must be reachable from machine B and should be HTTPS (the join request
 carries the agent token): your reverse proxy in front of the web UI.
 
 **Without a join token** (e.g. machine A is not reachable from machine B): leave the join

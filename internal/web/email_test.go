@@ -58,7 +58,7 @@ func (f *fakeHosts) AddHost(context.Context, api.Host) (api.HostStatus, error) {
 	return api.HostStatus{}, errors.New("no")
 }
 func (f *fakeHosts) RemoveHost(context.Context, string) error { return nil }
-func (f *fakeHosts) HostFingerprint(string) (string, bool)    { return "", false }
+func (f *fakeHosts) IsKnownHost(string, string, string) bool  { return false }
 
 func TestEmail(t *testing.T) {
 	ctx := context.Background()

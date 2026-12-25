@@ -735,7 +735,8 @@ agent, no web UI):
 At start the agent sends the token, its address, its certificate fingerprint and its agent
 token to `TD_JOIN_URL/api/v1/nodes/join`. The web UI connects back with that certificate
 pinned and adds the node (it retries every 10 seconds until the web UI answers). The token is
-used up then; later starts of the same node (same certificate) join without one.
+used up then; later starts of the same node (same certificate and same `TD_AGENT_TOKEN`) join
+without one.
 
 **Nodes in the web UI's own compose file** join with `TD_JOIN_SECRET` (set on the web
 service, at least 24 characters) as their `TD_JOIN_TOKEN`: see
@@ -757,7 +758,7 @@ setup.
   host key) and sends the token with every request. Still, allow the agent port only from the
   machine with the web UI.
 - A join token is shown once; only its hash is kept. A join with a different certificate
-  for an existing node name needs a new token (or the secret).
+  or a changed `TD_AGENT_TOKEN` for an existing node name needs a new token (or the secret).
 - `TD_JOIN_URL` should be `https://` when the node is on another machine: the join request
   carries the node's agent token.
 - The node list (with tokens) is kept in the web database. Removing a node only forgets it:
