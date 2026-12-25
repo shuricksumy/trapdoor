@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -100,6 +102,38 @@ func TestNodeJoin(t *testing.T) {
 	}
 	if rec := join("", "wg", node.URL, fp, "node-secret"); rec.Code != http.StatusCreated {
 		t.Errorf("rejoin of the same node: %d %s", rec.Code, rec.Body)
+	}
+	// Name and fingerprint are no secret: without the node's agent token a
+	// stranger must not make the web UI connect anywhere.
+	var probed atomic.Int32
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			probed.Add(1)
+			_ = c.Close()
+		}
+	}()
+	for _, guess := range []string{"", "guess"} {
+		if rec := join("", "wg", "https://"+ln.Addr().String(), fp, guess); rec.Code != http.StatusUnauthorized {
+			t.Errorf("rejoin with agent token %q: %d %s", guess, rec.Code, rec.Body)
+		}
+	}
+	if n := probed.Load(); n != 0 {
+		t.Errorf("a refused rejoin made %d connections", n)
+	}
+	// A restarted web UI knows its nodes' tokens from the database.
+	if m2, err := NewMultiAgent(ctx, agent.NewClient(local.URL, "local-secret", 5*time.Second), db, 5*time.Second); err != nil {
+		t.Error(err)
+	} else if !m2.IsKnownHost("wg", fp, "node-secret") || m2.IsKnownHost("wg", fp, "guess") || m2.IsKnownHost("nope", fp, "node-secret") {
+		t.Error("known nodes after a restart")
 	}
 	// The compose file's shared secret.
 	if rec := join(secret, "other", other.URL, otherFP, "other-secret"); rec.Code != http.StatusCreated {

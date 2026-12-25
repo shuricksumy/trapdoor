@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"net/http"
@@ -35,14 +36,16 @@ type HostManager interface {
 	Hosts(ctx context.Context) []api.HostStatus
 	AddHost(ctx context.Context, h api.Host) (api.HostStatus, error)
 	RemoveHost(ctx context.Context, name string) error
-	// HostFingerprint is the pinned fingerprint of a node, if it exists.
-	HostFingerprint(name string) (string, bool)
+	// IsKnownHost: a node with this name, pinned fingerprint and agent token.
+	IsKnownHost(name, fingerprint, token string) bool
 }
 
-// HostFingerprint returns a node's pinned certificate fingerprint.
-func (m *MultiAgent) HostFingerprint(name string) (string, bool) {
+// IsKnownHost reports whether name is a node with this fingerprint and agent
+// token. The fingerprint alone proves nothing: everyone who reaches the
+// agent's port sees its certificate. The token is the node's own secret.
+func (m *MultiAgent) IsKnownHost(name, fingerprint, token string) bool {
 	r, ok := m.host(name)
-	return r.fingerprint, ok
+	return ok && token != "" && r.fingerprint == fingerprint && subtle.ConstantTimeCompare([]byte(r.token), []byte(token)) == 1
 }
 
 // MultiAgent is an Agent spanning the own agent and the other hosts'.
@@ -57,8 +60,8 @@ type MultiAgent struct {
 }
 
 type remoteHost struct {
-	url, fingerprint string
-	c                *agent.Client
+	url, fingerprint, token string
+	c                       *agent.Client
 }
 
 // NewMultiAgent loads the other hosts from db.
@@ -69,7 +72,7 @@ func NewMultiAgent(ctx context.Context, local *agent.Client, db *store.DB, timeo
 		return nil, err
 	}
 	for _, h := range hosts {
-		m.remote[h.Name] = remoteHost{url: h.URL, fingerprint: h.Fingerprint, c: agent.NewPinnedClient(h.URL, h.Token, h.Fingerprint, timeout)}
+		m.remote[h.Name] = remoteHost{url: h.URL, fingerprint: h.Fingerprint, token: h.Token, c: agent.NewPinnedClient(h.URL, h.Token, h.Fingerprint, timeout)}
 	}
 	return m, nil
 }
@@ -211,7 +214,7 @@ func (m *MultiAgent) AddHost(ctx context.Context, h api.Host) (api.HostStatus, e
 		return api.HostStatus{}, err
 	}
 	m.mu.Lock()
-	m.remote[h.Name] = remoteHost{url: h.URL, fingerprint: h.Fingerprint, c: c}
+	m.remote[h.Name] = remoteHost{url: h.URL, fingerprint: h.Fingerprint, token: h.Token, c: c}
 	m.mu.Unlock()
 	return api.HostStatus{Name: h.Name, Machine: info.Machine, URL: h.URL, Version: info.Version, Hostname: info.Hostname, Containers: info.Containers}, nil
 }
