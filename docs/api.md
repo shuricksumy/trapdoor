@@ -106,6 +106,8 @@ given in full.
 | GET | `/api/v1/history/retention` | how long the connection history is kept: `{"days","oldest","older"}` (`days` 0 = forever; `older`: what `?days=N` would delete now, `{"sessions","hours","attempts"}`; without `days` the saved limit) |
 | PUT | `/api/v1/history/retention` | `{"days":0-3650}`: saves and deletes what is older now → `{"days","deleted"}`; audited |
 | POST | `/api/v1/backups/run` | back up now (answer: the run's `{"time","ok","error","files"}`); 409 while one runs |
+| POST | `/api/v1/backups/files/{name}/check` | reads the file to its end, restores nothing: `{"passphrase"}` (empty: `TD_BACKUP_PASSPHRASE`) → `{"kind","created","hostname","version","encrypted","contents":[{"name","files","bytes","servers"}],"problems"}`; 400 for a wrong passphrase or a damaged file |
+| POST | `/api/v1/backups/check` | the same for an uploaded file: a form with `passphrase`, then `file` (2 GB at most) |
 | GET, DELETE | `/api/v1/backups/files/{name}` | download / delete a file of the backup folder (only `trapdoor-all-…` / `trapdoor-server-…` names) |
 | GET | `/api/v1/servers` | every server (with `container`, `host`) with `clients`, `connected`, `today_in`, `today_out` (bytes since midnight in `TD_TZ`), `hours` (bytes per hour since midnight, the current hour last), `expiring` (clients that end within `TD_EXPIRY_WARN_DAYS`), `server_cert_end` (OpenVPN: when the server certificate ends, if within 90 days), `loops` (OpenVPN: clients that kept reconnecting in the last 24 hours), `stopped`, `autostart` |
 | POST | `/api/v1/servers/{server}/start`, `…/stop` | start / stop a server (answer: its info, `note` when there is something to do, e.g. start OpenVPN with systemd) |

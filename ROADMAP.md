@@ -150,6 +150,7 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
       and single sign-on settings
 - [x] In the web UI: Nodes → Add a node gives the new node's compose file and `.env`, filled in
       (join token, fresh agent token, VPN ports, the web UI's release), from the configurator's code
+- [x] Check a backup without restoring it: passphrase, every byte, and what is inside
 - [ ] easyrsa `vars`, the rest: key type and size (`EASYRSA_ALGO`, `_CURVE`, `_KEY_SIZE`) and
       digest (`EASYRSA_DIGEST`) for new keys; a `vars` file outside the PKI folder
       (`TD_EASYRSA_VARS`, openvpn-ui keeps it next to easyrsa)

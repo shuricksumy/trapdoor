@@ -75,6 +75,7 @@ func (s *Server) registerBackupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/backup", s.handleBackup)
 	mux.HandleFunc("POST /api/v1/servers/{server}/backup", s.handleServerBackup)
 	mux.HandleFunc("POST /api/v1/servers/restore", s.handleRestoreServer)
+	s.registerBackupCheckRoutes(mux)
 }
 
 // machineBackup is everything a backup of the whole setup needs, opened
@@ -320,6 +321,30 @@ func (s *Server) handleServerBackup(w http.ResponseWriter, r *http.Request) {
 // maxRestoreUpload bounds an uploaded server backup.
 const maxRestoreUpload = 2 << 30
 
+// backupForm reads an uploaded backup: the form's fields, and the file, which
+// has to come last. ok = false: an error was answered.
+func backupForm(w http.ResponseWriter, r *http.Request) (fields map[string]string, file io.Reader, ok bool) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxRestoreUpload)
+	mr, err := r.MultipartReader()
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "send the backup as a form upload")
+		return nil, nil, false
+	}
+	fields = map[string]string{}
+	for {
+		part, err := mr.NextPart()
+		if err != nil {
+			httpx.WriteError(w, http.StatusBadRequest, "no backup file in the upload")
+			return nil, nil, false
+		}
+		if part.FormName() == "file" {
+			return fields, part, true
+		}
+		b, _ := io.ReadAll(io.LimitReader(part, 4096))
+		fields[part.FormName()] = string(b)
+	}
+}
+
 // handleRestoreServer restores a server from an uploaded backup
 // (multipart: passphrase, host, replace, then file).
 func (s *Server) handleRestoreServer(w http.ResponseWriter, r *http.Request) {
@@ -327,27 +352,11 @@ func (s *Server) handleRestoreServer(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusNotImplemented, "backups are not available")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxRestoreUpload)
-	mr, err := r.MultipartReader()
-	if err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "send the backup as a form upload")
+	fields, file, ok := backupForm(w, r)
+	if !ok {
 		return
 	}
-	fields := map[string]string{}
-	var file io.Reader
-	for file == nil {
-		part, err := mr.NextPart()
-		if err != nil {
-			httpx.WriteError(w, http.StatusBadRequest, "no backup file in the upload")
-			return
-		}
-		if part.FormName() == "file" {
-			file = part
-			break
-		}
-		b, _ := io.ReadAll(io.LimitReader(part, 4096))
-		fields[part.FormName()] = string(b)
-	}
+	var err error
 	host, replace := fields["host"], fields["replace"] == "1" || fields["replace"] == "true"
 
 	br := bufio.NewReader(file)
