@@ -233,7 +233,7 @@ func runWeb(ctx context.Context, log *slog.Logger) error {
 		Agent: agents, Hosts: agents, Backup: agents, JoinSecret: cfg.JoinSecret, Stats: &history.Stats{DB: db},
 		Auth: authSvc, APIToken: cfg.APIToken, CookieSecure: cfg.CookieSecure,
 		TrustedProxies: cfg.TrustedProxies, PasswordFrom: cfg.PasswordFrom, Location: cfg.Location, Log: log,
-		ExpiryWarnDays: cfg.ExpiryWarnDays, BackupDir: cfg.BackupDir, BackupPassphrase: cfg.BackupPassphrase,
+		ExpiryWarnDays: cfg.ExpiryWarnDays, BackupDir: cfg.BackupDir, BackupPassphrase: cfg.BackupPassphrase, UpdateCheck: cfg.UpdateCheck,
 		PublicURL: cfg.PublicURL, FrameAncestors: cfg.FrameAncestors,
 		OIDC: sso, OIDCName: cfg.OIDCName, OIDCUser: cfg.OIDCUser, OIDCAdminGroups: cfg.OIDCGroups,
 	})
@@ -244,6 +244,7 @@ func runWeb(ctx context.Context, log *slog.Logger) error {
 	go srv.WatchAttempts(ctx)
 	go srv.WatchLimits(ctx)
 	go srv.WatchRetention(ctx)
+	go srv.WatchUpdates(ctx)
 	log.Info("listening", "addr", cfg.Listen, "agent", cfg.AgentURL, "db", cfg.DBPath,
 		"tz", cfg.Location.String(), "version", version.Version)
 	return httpx.Serve(ctx, l, srv.Handler())

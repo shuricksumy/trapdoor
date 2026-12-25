@@ -50,6 +50,7 @@ const labels = {
   'backup.schedule': 'changed the backup schedule',
   'backup.delete': 'deleted a backup file',
   'history.retention': 'changed how long the connection history is kept',
+  'updates.settings': 'turned the check for new releases on or off',
   'email.settings': 'changed email settings',
   'email.test': 'sent a test email',
   'telegram.settings': 'changed Telegram settings',

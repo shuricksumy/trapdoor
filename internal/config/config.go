@@ -145,6 +145,8 @@ type Web struct {
 	// next to the database; "-" turns them off). BackupPassphrase encrypts
 	// them (TD_BACKUP_PASSPHRASE).
 	BackupDir, BackupPassphrase string
+	// UpdateCheck: ask GitHub once a day for a newer release. TD_UPDATE_CHECK
+	UpdateCheck bool
 	// PublicURL is the web UI's address for links in emails (TD_PUBLIC_URL).
 	PublicURL string
 	// OIDC sign-in (TD_OIDC_ISSUER set = on): TD_OIDC_CLIENT_ID,
@@ -310,6 +312,12 @@ func LoadWeb() (Web, error) {
 		c.BackupDir = ""
 	}
 	c.BackupPassphrase = os.Getenv("TD_BACKUP_PASSPHRASE")
+	switch v := env("TD_UPDATE_CHECK", "on"); v {
+	case "on", "off":
+		c.UpdateCheck = v == "on"
+	default:
+		return c, fmt.Errorf("TD_UPDATE_CHECK must be on or off")
+	}
 	c.PublicURL = strings.TrimRight(os.Getenv("TD_PUBLIC_URL"), "/")
 	c.OIDCIssuer = strings.TrimRight(os.Getenv("TD_OIDC_ISSUER"), "/")
 	c.OIDCClientID = os.Getenv("TD_OIDC_CLIENT_ID")

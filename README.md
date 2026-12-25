@@ -293,6 +293,7 @@ Set in `.env` next to `docker-compose.yml`:
 | `TD_SCRIPTS` | `off` | `on` for an agent: own start / stop scripts editable in the web UI |
 | `TD_WEB_API_TOKEN` | — | Optional token for scripts: `Authorization: Bearer …` ([API](docs/api.md)) |
 | `TD_EXPIRY_WARN_DAYS` | `30` | Warn this many days before a client certificate expires |
+| `TD_UPDATE_CHECK` | `on` | Ask GitHub once a day for a newer release and show it in the Admin area; `off` = never ([details](docs/guide.md#new-releases)) |
 | `TD_SESSION_IDLE` | `12h` | Admin logout after this much inactivity |
 | `TD_TOTP_ISSUER` | `trapdoor` | Name shown in authenticator apps |
 | `TD_IMAGE` | `…/trapdoor:latest` | Image to run |

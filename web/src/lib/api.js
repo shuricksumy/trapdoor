@@ -8,7 +8,7 @@ export class ApiError extends Error {
 }
 
 // Paths that do not belong to one VPN server.
-const hostPaths = /^\/(auth\/|status$|servers($|\/)|(hosts|nodes)($|\/)|backup$|backups($|\/)|email($|\/)|telegram($|\/)|presence$|admins($|[/?])|audit($|[/?]|\.csv)|history\/retention($|\?))/;
+const hostPaths = /^\/(auth\/|status$|servers($|\/)|(hosts|nodes)($|\/)|backup$|backups($|\/)|email($|\/)|telegram($|\/)|presence$|updates$|admins($|[/?])|audit($|[/?]|\.csv)|history\/retention($|\?))/;
 
 /**
  * URL of an API path. Per-server paths (everything but auth and status) go

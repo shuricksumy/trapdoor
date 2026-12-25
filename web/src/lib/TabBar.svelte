@@ -1,7 +1,7 @@
 <script>
   // The menu on a phone: four pages used most and "More", a panel with the
   // rest (the ten pages do not fit in one row).
-  import { route, session, settings, repoURL, versionURL, shortVersion } from './state.svelte.js';
+  import { route, session, settings, updateShown, repoURL, versionURL, shortVersion } from './state.svelte.js';
   import ThemeSwitch from './ThemeSwitch.svelte';
 
   let { pages, gear, isActive = (p) => route.path === p.path } = $props();
@@ -50,7 +50,7 @@
       {/each}
     </div>
     <div class="admin">
-      <a href="/servers" class="row" onclick={close}>{@render icon(gear, 1.6)}<span>Admin<small>Servers, nodes, admins, backups, notifications, audit log</small></span></a>
+      <a href="/servers" class="row" onclick={close}>{@render icon(gear, 1.6)}<span>Admin<small>{updateShown() ? `Trapdoor ${settings.update.version} is out` : 'Servers, nodes, admins, backups, notifications, audit log'}</small></span></a>
       <a href="/account" class="row" onclick={close}>
         <span class="avatar" aria-hidden="true">{session.user.username.slice(0, 1).toUpperCase()}</span><span>{session.user.username}<small>My account, log out</small></span>
       </a>
