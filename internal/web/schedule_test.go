@@ -17,6 +17,7 @@ import (
 	"github.com/shuricksumy/trapdoor/internal/agent"
 	"github.com/shuricksumy/trapdoor/internal/api"
 	"github.com/shuricksumy/trapdoor/internal/auth"
+	"github.com/shuricksumy/trapdoor/internal/backup"
 	"github.com/shuricksumy/trapdoor/internal/history"
 	"github.com/shuricksumy/trapdoor/internal/store"
 )
@@ -176,6 +177,22 @@ func TestScheduledBackups(t *testing.T) {
 	rec = call(http.MethodGet, "/api/v1/backups/files/"+wg, "")
 	if files := readBackup(t, rec.Body.Bytes(), "backup pass"); !strings.Contains(files["manifest.json"], `"kind": "server"`) {
 		t.Errorf("server backup: %v", keys(files))
+	}
+
+	// Check: the server's own passphrase unless one is given.
+	rec = call(http.MethodPost, "/api/v1/backups/files/"+all+"/check", `{}`)
+	var rep backup.Report
+	if err := json.Unmarshal(rec.Body.Bytes(), &rep); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("check: %d %s", rec.Code, rec.Body)
+	}
+	if len(rep.Problems) != 0 || len(rep.Contents) != 2 || len(rep.Contents[0].Servers) != 2 || rep.Contents[0].Servers[1].ID != "wg0" {
+		t.Errorf("check: %s", rec.Body)
+	}
+	if rec := call(http.MethodPost, "/api/v1/backups/files/"+wg+"/check", `{"passphrase":"another"}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "wrong passphrase") {
+		t.Errorf("check with a wrong passphrase: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(http.MethodPost, "/api/v1/backups/files/notes.txt/check", `{}`); rec.Code != http.StatusNotFound {
+		t.Errorf("check of another file: %d", rec.Code)
 	}
 
 	// Run now: a manual run, the scheduled slot still runs.

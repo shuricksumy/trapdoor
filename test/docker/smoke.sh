@@ -438,7 +438,9 @@ grep -q '"encrypted":true' "$WORK/backups.json" && grep -q '"name":"trapdoor-all
 F=$(python3 -c 'import json,sys; print([f["name"] for f in json.load(open(sys.argv[1]))["files"] if f["name"].startswith("trapdoor-all-")][0])' "$WORK/backups.json")
 [[ $(dc exec -T web head -c 8 "/data/backups/$F") == TDBACKUP ]] || fail "scheduled backup not encrypted in the volume"
 api "$WEB/api/v1/backups/files/$F" -o "$WORK/scheduled.tdbackup" && [[ $(head -c 8 "$WORK/scheduled.tdbackup") == TDBACKUP ]] || fail "download a scheduled backup"
-log "scheduled backups: files written, encrypted, listed and downloadable"
+api -X POST -H "Content-Type: application/json" -d '{}' "$WEB/api/v1/backups/files/$F/check" >"$WORK/check.json" || fail "check a scheduled backup"
+grep -q '"encrypted":true' "$WORK/check.json" && grep -q '"id":"ovpn-tcp"' "$WORK/check.json" && ! grep -q '"problems"' "$WORK/check.json" || fail "scheduled backup's check: $(cat "$WORK/check.json")"
+log "scheduled backups: files written, encrypted, listed, downloadable and checked"
 
 log "backup: download through the web API (encrypted), restore into a fresh setup"
 cainfo() { api "$WEB/api/v1/status" | python3 -c 'import json,sys; s=[x for x in json.load(sys.stdin)["agent"]["servers"] if x["id"]=="openvpn"][0]; print(s["ca_name"], s["ca_not_after"])'; }
@@ -448,6 +450,9 @@ api -H "Content-Type: application/json" -d '{"passphrase":"smoke backup pass"}' 
 [[ $(head -c 8 "$WORK/backup.tdbackup") == TDBACKUP ]] || fail "backup is not encrypted"
 ! grep -qa "BEGIN" "$WORK/backup.tdbackup" || fail "keys readable in the encrypted backup"
 chmod 644 "$WORK/backup.tdbackup"
+api -F passphrase="smoke backup pass" -F file=@"$WORK/backup.tdbackup" "$WEB/api/v1/backups/check" >"$WORK/check.json" || fail "check the uploaded backup"
+! grep -q '"problems"' "$WORK/check.json" || fail "uploaded backup's check: $(cat "$WORK/check.json")"
+[[ $(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" -F passphrase=wrong -F file=@"$WORK/backup.tdbackup" "$WEB/api/v1/backups/check") == 400 ]] || fail "a wrong passphrase passed the check"
 dc down -v >/dev/null 2>&1
 for d in openvpn wireguard amneziawg; do sudo mv "$WORK/$d" "$WORK/$d.before"; mkdir -p "$WORK/$d"; done
 run_restore() { # <service> <part>

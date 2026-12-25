@@ -245,7 +245,7 @@ func TestServerBackupMove(t *testing.T) {
 		t.Fatalf("backup content: %v", files["manifest.json"])
 	}
 
-	restore := func(fields map[string]string) *httptest.ResponseRecorder {
+	send := func(path string, fields map[string]string) *httptest.ResponseRecorder {
 		var body bytes.Buffer
 		mw := multipart.NewWriter(&body)
 		for k, v := range fields {
@@ -254,9 +254,18 @@ func TestServerBackupMove(t *testing.T) {
 		fw, _ := mw.CreateFormFile("file", "b.tdbackup")
 		_, _ = fw.Write(file)
 		_ = mw.Close()
-		req := httptest.NewRequest(http.MethodPost, "/api/v1/servers/restore", &body)
+		req := httptest.NewRequest(http.MethodPost, path, &body)
 		req.Header.Set("Content-Type", mw.FormDataContentType())
 		return call(req)
+	}
+	restore := func(fields map[string]string) *httptest.ResponseRecorder {
+		return send("/api/v1/servers/restore", fields)
+	}
+	for pass, want := range map[string]string{"": "enter its passphrase", "wrong": "wrong passphrase", "pw": `"kind":"server"`} {
+		rec := send("/api/v1/backups/check", map[string]string{"passphrase": pass})
+		if (rec.Code == http.StatusOK) != (pass == "pw") || !strings.Contains(rec.Body.String(), want) || strings.Contains(rec.Body.String(), "problems") {
+			t.Errorf("check with %q: %d %s", pass, rec.Code, rec.Body)
+		}
 	}
 	if rec := restore(map[string]string{"passphrase": "wrong"}); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "passphrase") {
 		t.Errorf("wrong passphrase: %d %s", rec.Code, rec.Body)

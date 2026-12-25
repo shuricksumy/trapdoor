@@ -5,6 +5,7 @@
   import { nodeOf } from './location.js';
   import { bytes } from './format.js';
   import Dialog from './Dialog.svelte';
+  import BackupReport from './BackupReport.svelte';
 
   // Scheduled backups: when, how many to keep, the files, run now.
   let info = $state(null);
@@ -70,6 +71,28 @@
       await load();
     } catch (err) {
       toast(err.message, 'bad');
+    }
+  }
+
+  // Check a file on the server: with its own passphrase first; another one can
+  // be entered when that is not the file's (it was changed since).
+  let checking = $state({ open: false, name: '', busy: false, error: '', report: null, pass: '' });
+  function openCheck(name) {
+    checking = { open: true, name, busy: false, error: '', report: null, pass: '' };
+    check();
+  }
+  async function check(e) {
+    e?.preventDefault();
+    const name = checking.name;
+    checking.busy = true;
+    checking.error = '';
+    try {
+      const report = await api(`/backups/files/${encodeURIComponent(name)}/check`, { method: 'POST', body: { passphrase: checking.pass } });
+      if (checking.name === name) checking.report = report;
+    } catch (err) {
+      if (checking.name === name) checking.error = err.message;
+    } finally {
+      if (checking.name === name) checking.busy = false;
     }
   }
 
@@ -176,6 +199,7 @@
                   <td class="small nowrap">{fmt(file.time)}</td>
                   <td class="num mono small nowrap">{bytes(file.size)}</td>
                   <td class="acts">
+                    <button class="btn small" onclick={() => openCheck(file.name)}>Check</button>
                     <a class="btn small" href="/api/v1/backups/files/{encodeURIComponent(file.name)}" download>Download</a>
                     <button class="btn small ghost danger" onclick={() => (deleting = { open: true, name: file.name })}>Delete</button>
                   </td>
@@ -190,6 +214,30 @@
     </div>
   {/if}
 </Fold>
+
+<Dialog bind:open={checking.open} title="Check this backup">
+  <p class="mono small name">{checking.name}</p>
+  {#if checking.report}
+    <BackupReport report={checking.report} />
+  {:else if checking.busy}
+    <p class="muted">Reading the whole file…</p>
+  {:else if checking.error}
+    <div class="banner bad" role="alert">{checking.error}</div>
+    {#if /passphrase/.test(checking.error)}
+      <form class="retry" onsubmit={check}>
+        <label class="field">
+          <span>Its passphrase</span>
+          <input type="password" bind:value={checking.pass} autocomplete="off" />
+          <span class="hint">The current TD_BACKUP_PASSPHRASE did not open it. If it was changed since, enter the one from then.</span>
+        </label>
+        <button class="btn primary" type="submit" disabled={!checking.pass}>Check again</button>
+      </form>
+    {/if}
+  {/if}
+  {#snippet actions()}
+    <button class="btn" onclick={() => (checking.open = false)}>Close</button>
+  {/snippet}
+</Dialog>
 
 <Dialog bind:open={deleting.open} title="Delete this backup?">
   <p class="mono small">{deleting.name}</p>
@@ -211,9 +259,18 @@
   .acts { white-space: nowrap; text-align: right; }
   .acts .btn { margin-left: var(--space-1); }
   .btn.danger { color: var(--bad); }
+  .name { overflow-wrap: anywhere; }
+  .retry { display: grid; gap: var(--space-3); justify-items: start; margin-top: var(--space-3); }
+  .retry .field { width: 100%; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   @media (max-width: 700px) {
     .grid { grid-template-columns: 1fr 1fr; }
-    .files th:nth-child(3), .files td:nth-child(3) { display: none; }
+    /* A file per block: what and when, then its buttons. */
+    .files thead, .files td:nth-child(3) { display: none; }
+    .files, .files tbody { display: block; }
+    .files tr { display: grid; padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+    .files td { border: 0; padding: 2px 0; }
+    .acts { text-align: left; }
+    .acts .btn { margin: var(--space-1) var(--space-1) 0 0; }
   }
 </style>
