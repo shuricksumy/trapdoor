@@ -348,9 +348,11 @@ func (e *emergency) start(ctx context.Context, req api.EmergencyRequest) error {
 	if err != nil {
 		return err
 	}
-	if len(certs) == 0 {
+	if len(certs) == 0 || !pki.ValidName(req.Client) {
 		return bad(http.StatusNotFound, "no client %s", req.Client)
 	}
+	// From here on the PKI's own name: it becomes a file name and a config line.
+	client := certs[len(certs)-1].Name
 	if c := certs[len(certs)-1]; c.Status == pki.StatusRevoked && !req.AllowRevoked {
 		return bad(http.StatusConflict, "%s is revoked; letting it in needs a separate confirmation (allow_revoked)", req.Client)
 	}
@@ -372,7 +374,7 @@ func (e *emergency) start(ctx context.Context, req api.EmergencyRequest) error {
 		e.mu.Unlock()
 		return bad(http.StatusConflict, "emergency access is on for %s; end it first", st.Client)
 	}
-	next := emState{Client: req.Client, Since: now}
+	next := emState{Client: client, Since: now}
 	if st != nil {
 		next = *st
 	} else {
