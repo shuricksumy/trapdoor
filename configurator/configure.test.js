@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaults, render, validate, hex, newSecrets, ports, steps, dropLine, L } from './configure.js';
+import { readFileSync } from 'node:fs';
+import { defaults, render, validate, hex, newSecrets, parseEnv, ports, readEnv, steps, dropLine, L } from './configure.js';
 import { presets, templates, secrets } from './presets.mjs';
 
 const file = (r, n) => r.files.find((f) => f.name === n)?.text;
@@ -132,4 +133,92 @@ test('ports and firewall lines', () => {
   const cmds = steps(o).map(([, c]) => c).filter(Boolean);
   assert.ok(cmds.includes('sudo ufw allow 1194/tcp') && cmds.includes('sudo ufw allow 51820/udp'));
   assert.ok(cmds.includes('ssh -L 8080:127.0.0.1:8080 you@your-server'));
+});
+
+test('single sign-on', () => {
+  const o = presets['all-sso'];
+  const r = render(o, templates, secrets);
+  const e = envOf(r);
+  assert.equal(e.TD_PUBLIC_URL, 'https://vpn-admin.example.com');
+  assert.equal(e.TD_OIDC_ISSUER, 'https://auth.example.com');
+  assert.equal(e.TD_OIDC_CLIENT_ID, 'trapdoor');
+  assert.equal(e.TD_OIDC_CLIENT_SECRET, "'p@ss $word #1'", 'quoted: compose would read $ and #');
+  assert.equal(e.TD_OIDC_GROUPS, 'admin,vpn-admins');
+  assert.equal(e.TD_OIDC_VIEWER_GROUPS, 'family');
+  assert.ok(steps(o).some(([, c]) => c === 'https://vpn-admin.example.com/api/v1/auth/oidc/callback'));
+  assert.ok(validate({ ...o, publicUrl: '' }).publicUrl, 'the callback needs the address');
+  assert.deepEqual(validate({ ...o, publicUrl: '', web: 'traefik', hostname: 'vpn.example.com' }), {});
+  assert.ok(validate({ ...o, ssoIssuer: 'auth.example.com' }).ssoIssuer);
+  assert.ok(validate({ ...o, ssoClientSecret: '' }).ssoClientSecret);
+  assert.match(validate({ ...o, ssoClientSecret: '$pbkdf2-sha512$310000$abc' }).ssoClientSecret, /hash/);
+  assert.ok(!('TD_OIDC_ISSUER' in envOf(render(defaults(), templates, secrets))));
+});
+
+const fresh = { agentToken: 'f'.repeat(64), passphrase: 'e'.repeat(48), joinSecret: 'd'.repeat(48) };
+
+test('every preset survives opening its .env: same files again', () => {
+  for (const [name, o] of Object.entries(presets)) {
+    const a = render(o, templates, secrets);
+    const back = readEnv(file(a, '.env'), fresh);
+    assert.equal(back.error, undefined, name);
+    assert.deepEqual(back.notes, [], name);
+    assert.deepEqual(render(back.options, templates, back.secrets).files, a.files, name);
+  }
+});
+
+test('add WireGuard to an existing setup: secrets and unknown settings stay', () => {
+  const text = file(render({ ...defaults(), passphrase: true }, templates, secrets), '.env') + 'TD_SESSION_IDLE=2h # short\nOPENVPN_DIR="/srv/my vpn"\nTD_SCRIPTS=\n';
+  const { options, secrets: s, notes } = readEnv(text, fresh);
+  assert.equal(options.wg, false);
+  const r = render({ ...options, wg: true }, templates, s);
+  const e = envOf(r);
+  assert.equal(e.WG_PORT, '51820');
+  assert.equal(e.TD_AGENT_TOKEN, secrets.agentToken);
+  assert.equal(e.TD_BACKUP_PASSPHRASE, secrets.passphrase);
+  assert.equal(e.TD_SESSION_IDLE, '2h');
+  assert.equal(e.OPENVPN_DIR, '"/srv/my vpn"');
+  assert.ok(notes.some((n) => n.includes('TD_SESSION_IDLE') && n.includes('OPENVPN_DIR')));
+  assert.ok(file(r, 'docker-compose.yml').includes(L.wg));
+  const cmds = r.steps.map(([, c]) => c).filter(Boolean).join('\n');
+  assert.ok(cmds.includes('.bak') && !cmds.includes('user add') && !cmds.includes('mkdir -p trapdoor'));
+});
+
+test('a .env made from .env.example: what its compose file publishes stays published', () => {
+  const example = readFileSync(new URL('../.env.example', import.meta.url), 'utf8').replace('TD_AGENT_TOKEN=', "TD_AGENT_TOKEN='my own $ecret'");
+  const { options, secrets: s, notes } = readEnv(example, fresh);
+  assert.deepEqual(validate(options), {});
+  assert.deepEqual([options.layout, options.ovpn2, options.ovpn2Port, options.wg, options.awg, options.passphrase, options.sso], ['all', true, '1195', true, true, false, false]);
+  assert.equal(envOf(render(options, templates, s)).TD_AGENT_TOKEN, "'my own $ecret'");
+  assert.ok(notes.some((n) => n.includes('UDP + TCP')), 'what .env cannot tell is said');
+  const short = readEnv('TD_AGENT_TOKEN=x\nWG_PORT=443\n', fresh).options;
+  assert.deepEqual([short.wgPort, short.awg, short.awgPort, short.ovpn2Port], ['443', true, 51830, 1195], 'defaults of the compose file');
+});
+
+test('what the form has no field for is kept', () => {
+  const { options, secrets: s, notes } = readEnv(
+    'TD_AGENT_TOKEN=x\nTD_IMAGE=registry.example.com/trapdoor@sha256:abc\nVPN_NAT_SUBNET=10.8.0.0/24\nTD_COOKIE_SECURE=false\n' +
+      'COMPOSE_FILE=docker-compose.yml:docker-compose.traefik.yml:my.yml\nTD_HOSTNAME=vpn.example.com\nTD_PUBLIC_URL=https://other.example.com/', fresh);
+  const e = envOf(render(options, templates, s));
+  assert.equal(e.TD_IMAGE, 'registry.example.com/trapdoor@sha256:abc');
+  assert.equal(e.VPN_NAT_SUBNET, '10.8.0.0/24');
+  assert.equal(e.TD_COOKIE_SECURE, 'false');
+  assert.equal(e.COMPOSE_FILE, 'docker-compose.yml:docker-compose.traefik.yml:my.yml');
+  assert.equal(e.TD_PUBLIC_URL, 'https://other.example.com');
+  assert.ok(notes.some((n) => n.includes('my.yml')) && notes.some((n) => n.includes('registry.example.com')));
+  assert.equal(readEnv('TD_AGENT_TOKEN=x\nVPN_NAT_SUBNET=\n', fresh).options.nat, false);
+  assert.equal(readEnv('TD_AGENT_TOKEN=x\n', fresh).options.nat, true);
+});
+
+test('files that are not a trapdoor .env, and one without a token', () => {
+  assert.ok(readEnv('', fresh).error);
+  assert.ok(readEnv('services:\n  web:\n', fresh).error);
+  const r = readEnv('VPN_PORT=1194\n', fresh);
+  assert.equal(r.secrets.agentToken, fresh.agentToken);
+  assert.ok(r.notes.some((n) => n.includes('TD_AGENT_TOKEN')));
+});
+
+test('parseEnv reads values as compose does', () => {
+  const v = parseEnv('A=1\r\n# B=2\nexport C = x y # note\nD="q # \\" z" # c\nE=\'$x\'\nF="two\nlines"\nG=a#b\nA=3\nH=\nI= # nothing');
+  assert.deepEqual(Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.value])), { A: '3', C: 'x y', D: 'q # \\" z', E: '$x', F: 'two\nlines', G: 'a#b', H: '', I: '' });
+  assert.equal(v.F.line, 'F="two\nlines"');
 });

@@ -164,7 +164,8 @@ UDP 51820 and AmneziaWG UDP 51830 by default).
 
 **Easiest:** the [configurator](https://shuricksumy.github.io/trapdoor/) writes `docker-compose.yml` and `.env` for you: pick the
 VPN servers, ports, Traefik or not, and get the files with fresh secrets and the commands to run.
-It runs in your browser only: nothing is sent anywhere. Or by hand:
+It runs in your browser only: nothing is sent anywhere. Later, open your `.env` there to change
+the setup, e.g. add WireGuard: secrets and other settings stay. Or by hand:
 
 ```bash
 mkdir trapdoor && cd trapdoor

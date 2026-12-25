@@ -52,6 +52,10 @@ Restart Authelia (or let it reload the file) and check its log for errors.
 
 ## 2. Set up trapdoor
 
+The [configurator](https://shuricksumy.github.io/trapdoor/) writes these settings too (*Single
+sign-on*), for a new setup or an existing one (open your `.env` there), and shows the redirect
+address to register. By hand:
+
 For the **web** service (`.env` next to `docker-compose.yml`; the compose files pass these on):
 
 ```bash

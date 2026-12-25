@@ -26,6 +26,21 @@
     <p class="safe"><strong>Made in this browser.</strong> Nothing is sent anywhere and nothing is stored: reload the page and the secrets are gone. You can also save the page and open it offline.</p>
   </section>
 
+  <details class="open-env" id="open">
+    <summary>Already running trapdoor? Open your .env to change the setup</summary>
+    <p>Your secrets and settings stay; you get updated files. The file is read in this browser only.</p>
+    <textarea id="env-text" rows="6" spellcheck="false" autocomplete="off" aria-label="Contents of .env" placeholder="Paste the contents of .env here"></textarea>
+    <div class="open-actions">
+      <button type="button" class="btn" id="env-read">Open</button>
+      <label class="btn file">Choose a file <input type="file" id="env-file"></label>
+    </div>
+    <small class="err" id="env-err" role="alert"></small>
+  </details>
+  <div class="opened" id="opened" role="status" hidden>
+    <strong>Your .env is open.</strong> Change what you need and take the new files. <button type="button" class="btn" id="env-reset">Start from scratch</button>
+    <ul id="env-notes"></ul>
+  </div>
+
   <div class="cols">
     <form id="form" autocomplete="off" novalidate>
       <fieldset>
@@ -68,11 +83,10 @@
         <label class="choice"><input type="radio" name="web" value="local" checked> <span><strong>A port on this machine</strong><small>Reach it with an SSH tunnel, or put your own HTTPS proxy in front</small></span></label>
         <label class="choice"><input type="radio" name="web" value="traefik"> <span><strong>Behind Traefik</strong><small>A host name with HTTPS, on your Traefik network</small></span></label>
         <div class="row sub" data-show="web=local">
-          <label>Address
-            <select name="webBind"><option value="127.0.0.1">127.0.0.1 (only this machine)</option><option value="0.0.0.0">0.0.0.0 (every address)</option></select>
-          </label>
+          <label>Listens on <input name="webBind" value="127.0.0.1" spellcheck="false"></label>
           <label>Port <input name="webPort" inputmode="numeric" value="8080"></label>
         </div>
+        <p class="hint" data-show="web=local">127.0.0.1 is only this machine, 0.0.0.0 every address.</p>
         <small class="err" data-err="webBind"></small><small class="err" data-err="webPort"></small>
         <div class="sub" data-show="web=traefik">
           <label>Host name <input name="hostname" placeholder="vpn-admin.example.com" spellcheck="false"></label>
@@ -82,6 +96,25 @@
             <label>Certificate resolver <input name="certResolver" placeholder="letsencrypt (optional)" spellcheck="false"></label>
           </div>
           <small class="err" data-err="traefikNetwork"></small><small class="err" data-err="certResolver"></small>
+        </div>
+        <label>The web UI’s HTTPS address <input name="publicUrl" placeholder="optional, https://vpn-admin.example.com" spellcheck="false"></label>
+        <small class="err" data-err="publicUrl"></small>
+        <p class="hint">For links in notifications and for single sign-on. Behind Traefik, empty means the host name above.</p>
+        <label class="check"><input type="checkbox" name="sso"> Single sign-on <small>Sign in with Authelia or another OpenID Connect provider; the password login stays</small></label>
+        <div class="sub" data-show="sso">
+          <label>Provider’s address <input name="ssoIssuer" placeholder="https://auth.example.com" spellcheck="false"></label>
+          <small class="err" data-err="ssoIssuer"></small>
+          <div class="row">
+            <label>Client ID <input name="ssoClientId" value="trapdoor" spellcheck="false"></label>
+            <label>Client secret <input name="ssoClientSecret" placeholder="plain, not the hash" spellcheck="false"></label>
+          </div>
+          <small class="err" data-err="ssoClientId"></small><small class="err" data-err="ssoClientSecret"></small>
+          <div class="row">
+            <label>Admin groups <input name="ssoGroups" value="admin" spellcheck="false"></label>
+            <label>Read-only groups <input name="ssoViewerGroups" placeholder="optional" spellcheck="false"></label>
+          </div>
+          <small class="err" data-err="ssoGroups"></small><small class="err" data-err="ssoViewerGroups"></small>
+          <p class="hint"><a href="https://github.com/shuricksumy/trapdoor/blob/main/docs/oidc.md" target="_blank" rel="noopener noreferrer">How to register trapdoor in Authelia</a></p>
         </div>
       </fieldset>
 
