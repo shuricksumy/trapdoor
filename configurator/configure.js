@@ -38,6 +38,13 @@ export const defaults = () => ({
   backupFolder: false,
   passphrase: false,
   joinSecret: false,
+  publicUrl: '', // the web UI's HTTPS address; behind Traefik empty means https://<hostname>
+  sso: false, // sign in with Authelia or another OIDC provider (docs/oidc.md)
+  ssoIssuer: '',
+  ssoClientId: 'trapdoor',
+  ssoClientSecret: '',
+  ssoGroups: 'admin',
+  ssoViewerGroups: '',
   // node
   agentBind: '0.0.0.0',
   agentPort: 9443,
@@ -45,6 +52,13 @@ export const defaults = () => ({
   joinUrl: '',
   joinToken: '',
   nodeUrl: '',
+  // Only from an existing .env (readEnv): what the form has no field for
+  update: false, // the setup exists: other next steps
+  cookieSecure: true,
+  natSubnet: '', // a CIDR instead of auto
+  image: '', // an image that is not ghcr.io/shuricksumy/trapdoor:<tag>
+  composeFiles: [], // more files in COMPOSE_FILE
+  extra: [], // other settings, [[name, the line as it was]]
 });
 
 /** A random hex string of n bytes. rand fills a Uint8Array (crypto.getRandomValues). */
@@ -70,6 +84,8 @@ const re = {
   machine: /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/,
   ipv4: /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/,
   token: /^[A-Za-z0-9_-]{24,200}$/,
+  clientId: /^[A-Za-z0-9_.~-]{1,100}$/,
+  groups: /^[A-Za-z0-9_.@:-]+( *, *[A-Za-z0-9_.@:-]+)*$/,
 };
 
 const port = (v) => Number.isInteger(+v) && +v >= 1 && +v <= 65535 && String(v).trim() !== '';
@@ -131,6 +147,16 @@ export function validate(o) {
       if (!re.host.test(o.hostname)) e.hostname = 'A host name like vpn-admin.example.com.';
       if (!re.word.test(o.traefikNetwork)) e.traefikNetwork = 'The name of your Traefik network.';
       if (o.certResolver && !re.word.test(o.certResolver)) e.certResolver = 'A name like letsencrypt, or empty.';
+    }
+    if (o.publicUrl && !httpsURL(o.publicUrl, false)) e.publicUrl = 'An address like https://vpn-admin.example.com, or empty.';
+    if (o.sso) {
+      if (o.web === 'local' && !o.publicUrl) e.publicUrl = 'Single sign-on needs the web UI’s HTTPS address.';
+      if (!httpsURL(o.ssoIssuer, false)) e.ssoIssuer = 'The provider’s address, like https://auth.example.com.';
+      if (!re.clientId.test(o.ssoClientId)) e.ssoClientId = 'The client_id registered at the provider.';
+      if (!o.ssoClientSecret || /['\r\n]/.test(o.ssoClientSecret)) e.ssoClientSecret = 'The client secret in plain text (not its hash).';
+      else if (/^\$(pbkdf2|argon2|2[aby]\$|5\$|6\$)/.test(o.ssoClientSecret)) e.ssoClientSecret = 'This is the hash for the provider; trapdoor needs the plain secret.';
+      if (!re.groups.test(o.ssoGroups)) e.ssoGroups = 'One or more group names, separated by commas.';
+      if (o.ssoViewerGroups && !re.groups.test(o.ssoViewerGroups)) e.ssoViewerGroups = 'Group names separated by commas, or empty.';
     }
   } else {
     if (!re.ipv4.test(o.agentBind)) e.agentBind = 'An IPv4 address, or 0.0.0.0 for every address.';
@@ -216,16 +242,26 @@ function traefik(o, t) {
   return head(o, 'docker-compose.traefik.yml') + c;
 }
 
+/** The web UI's address: as given, or from the Traefik host name. */
+export const publicURL = (o) => (o.publicUrl || (o.web === 'traefik' ? `https://${o.hostname}` : '')).replace(/\/+$/, '');
+
+// A value for .env: single quotes keep characters that compose would read ($, #, spaces).
+const quote = (v) => (/^[A-Za-z0-9_.,:/@%+=~-]*$/.test(v) ? v : `'${v}'`);
+
 function env(o, s) {
   const all = o.layout === 'all';
-  const out = ['# trapdoor settings, made with the configurator. Keep this file private (chmod 600 .env): it holds secrets.', ''];
+  const out = ['# trapdoor settings, made with the configurator. Keep this file private (chmod 600 .env): it holds secrets.',
+    `# In the compose file, for opening this file in the configurator again: ovpnProto=${o.ovpnProto} backupFolder=${all && o.backupFolder} certResolver=${all && o.web === 'traefik' ? o.certResolver : ''}`,
+    ''];
+  const set = new Set();
   const kv = (k, v, note) => {
+    set.add(k);
     if (note) out.push(`# ${note}`);
     out.push(`${k}=${v}`);
   };
   kv('TD_AGENT_TOKEN', s.agentToken, all ? 'Shared secret between the web UI and the agent' : 'The agent API’s token (sent to the web UI when the node joins)');
   if (all) kv('TD_TZ', o.tz, 'Time zone for day / month / year boundaries in traffic reports');
-  kv('TD_IMAGE', `${IMAGE}:${o.tag}`);
+  kv('TD_IMAGE', o.image || `${IMAGE}:${o.tag}`);
   out.push('');
   kv('VPN_PORT', o.ovpnPort, 'OpenVPN: the port published for clients (it listens on 1194 inside)');
   kv('VPN_PROTO', o.ovpnProto === 'tcp' ? 'tcp' : 'udp');
@@ -235,18 +271,28 @@ function env(o, s) {
   }
   if (o.wg) kv('WG_PORT', o.wgPort, 'WireGuard: create the server with this port');
   if (o.awg) kv('AWG_PORT', o.awgPort, 'AmneziaWG: create the server with this port');
-  kv('VPN_NAT_SUBNET', o.nat ? 'auto' : '', o.nat ? 'NAT for VPN clients (auto: each server’s subnet)' : 'No NAT: your router has a route to the VPN subnets');
+  kv('VPN_NAT_SUBNET', o.nat ? o.natSubnet || 'auto' : '', o.nat ? 'NAT for VPN clients (auto: each server’s subnet)' : 'No NAT: your router has a route to the VPN subnets');
   out.push('');
+  if (o.composeFiles.length || (all && o.web === 'traefik')) {
+    const files = ['docker-compose.yml', ...(all && o.web === 'traefik' ? ['docker-compose.traefik.yml'] : []), ...o.composeFiles];
+    kv('COMPOSE_FILE', files.join(':'), 'The compose files used together');
+  }
   if (all) {
     if (o.web === 'local') {
       kv('WEB_BIND', `${o.webBind}:${o.webPort}`, 'The web UI on the host: keep it local and use an SSH tunnel or an HTTPS proxy');
     } else {
-      kv('COMPOSE_FILE', 'docker-compose.yml:docker-compose.traefik.yml', 'Behind Traefik');
-      kv('TD_HOSTNAME', o.hostname);
+      kv('TD_HOSTNAME', o.hostname, 'Behind Traefik');
       kv('TRAEFIK_NETWORK', o.traefikNetwork);
-      kv('TD_PUBLIC_URL', `https://${o.hostname}`, 'Link in notification emails');
     }
-    kv('TD_COOKIE_SECURE', 'true');
+    if (publicURL(o)) kv('TD_PUBLIC_URL', publicURL(o), 'This web UI’s address: links in notifications, single sign-on');
+    kv('TD_COOKIE_SECURE', o.cookieSecure);
+    if (o.sso) {
+      kv('TD_OIDC_ISSUER', o.ssoIssuer.replace(/\/+$/, ''), 'Single sign-on; the password login stays');
+      kv('TD_OIDC_CLIENT_ID', o.ssoClientId);
+      kv('TD_OIDC_CLIENT_SECRET', quote(o.ssoClientSecret));
+      kv('TD_OIDC_GROUPS', o.ssoGroups.replace(/\s/g, ''), 'Groups that sign in as admins');
+      if (o.ssoViewerGroups) kv('TD_OIDC_VIEWER_GROUPS', o.ssoViewerGroups.replace(/\s/g, ''), 'Groups that sign in read-only');
+    }
     if (o.passphrase) kv('TD_BACKUP_PASSPHRASE', s.passphrase, 'Encrypts backups; keep a copy somewhere else than the backups');
     if (o.joinSecret) kv('TD_JOIN_SECRET', s.joinSecret, 'Nodes started with this as TD_JOIN_TOKEN join by themselves');
   } else {
@@ -260,6 +306,8 @@ function env(o, s) {
   }
   if (o.machine) kv('TD_MACHINE', o.machine, 'Shown in the web UI as machine › node');
   if (o.node) kv('TD_NODE_NAME', o.node, o.machine ? '' : 'Shown in the web UI as machine › node');
+  const extra = o.extra.filter(([k]) => !set.has(k));
+  if (extra.length) out.push('', '# Kept from your .env', ...extra.map(([, line]) => line));
   return out.filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n').trimEnd() + '\n';
 }
 
@@ -268,12 +316,18 @@ export function steps(o) {
   const all = o.layout === 'all';
   const files = ['docker-compose.yml', '.env', ...(all && o.web === 'traefik' ? ['docker-compose.traefik.yml'] : [])];
   const s = [
-    ['A folder for trapdoor', 'mkdir -p trapdoor && cd trapdoor'],
+    o.update
+      ? ['In trapdoor’s folder: keep a copy of the files you have', 'for f in docker-compose*.yml .env; do cp -p "$f" "$f.bak"; done']
+      : ['A folder for trapdoor', 'mkdir -p trapdoor && cd trapdoor'],
+    ...(o.update ? [['If you changed docker-compose.yml yourself, make the same changes in the new one']] : []),
     [`Save ${files.join(', ')} in it, then keep .env private`, 'chmod 600 .env'],
   ];
   if (all && o.backupFolder) s.push(['The folder for scheduled backups (the web UI runs as uid 10001)', 'mkdir -p backups && sudo chown 10001 backups']);
-  s.push(['Start', 'docker compose up -d']);
-  if (all) {
+  s.push([o.update ? 'Apply (VPN clients reconnect if the VPN container is recreated)' : 'Start', 'docker compose up -d']);
+  if (all && o.sso) s.push(['Register trapdoor at the sign-in provider (docs/oidc.md in the repository) with this redirect address', `${publicURL(o)}/api/v1/auth/oidc/callback`]);
+  if (o.update) {
+    // the admin or the node is there already
+  } else if (all) {
     s.push(['The first admin (asks for a password)', 'docker compose exec -it web trapdoor user add admin']);
     if (o.web === 'traefik') s.push([`Open https://${o.hostname} and follow the setup`]);
     else if (o.webBind === '127.0.0.1') s.push([`From your computer: an SSH tunnel, then open http://127.0.0.1:${o.webPort}`, `ssh -L ${o.webPort}:127.0.0.1:${o.webPort} you@your-server`]);
@@ -305,4 +359,140 @@ export function render(o, t, s) {
   ];
   if (o.layout === 'all' && o.web === 'traefik') files.push({ name: 'docker-compose.traefik.yml', text: traefik(o, t) });
   return { errors, files, steps: steps(o) };
+}
+
+// Opening an existing .env.
+
+/** Lines of a .env as { name: { value, raw, line } }; the last one of a name counts, as in compose. */
+export function parseEnv(text) {
+  const vars = {};
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(lines[i]);
+    if (!m) continue;
+    let raw = m[2];
+    const q = raw[0];
+    let value;
+    if (q === '"' || q === "'") {
+      const end = () => { // the closing quote; in "…" a backslash escapes one
+        for (let j = 1; j < raw.length; j++) {
+          if (q === '"' && raw[j] === '\\') j++;
+          else if (raw[j] === q) return j;
+        }
+        return -1;
+      };
+      while (end() < 0 && i + 1 < lines.length) raw += '\n' + lines[++i];
+      const at = end();
+      if (at > 0) raw = raw.slice(0, at + 1);
+      value = at > 0 ? raw.slice(1, -1) : raw;
+    } else {
+      raw = raw.replace(/(^|\s)#.*$/, '').trim();
+      value = raw;
+    }
+    delete vars[m[1]]; // keeps the order of the last one
+    vars[m[1]] = { value, raw, line: `${m[1]}=${raw}` };
+  }
+  return vars;
+}
+
+/**
+ * An existing .env → { options, secrets, notes } for the form, or { error }.
+ * Secrets stay as they are, settings without a field are kept (extra), and
+ * notes say what to check. fresh: newSecrets() for the ones the file lacks.
+ */
+export function readEnv(text, fresh) {
+  const vars = parseEnv(text);
+  const known = ['TD_AGENT_TOKEN', 'TD_IMAGE', 'TD_TZ', 'VPN_PORT', 'OPENVPN_DIR'];
+  if (!known.some((k) => k in vars)) return { error: 'This does not look like trapdoor’s .env: none of its settings are in it.' };
+  const o = { ...defaults(), update: true };
+  const notes = [];
+  const used = new Set();
+  const take = (k) => {
+    used.add(k);
+    return vars[k]?.value ?? '';
+  };
+  const has = (k) => Boolean(vars[k]?.value);
+  const mark = /^# In the compose file, for opening this file in the configurator again: ovpnProto=(\S*) backupFolder=(\S*) certResolver=(\S*)\s*$/m.exec(text);
+  const ours = Boolean(mark) || text.includes('# trapdoor settings, made with the configurator.');
+
+  o.layout = ['AGENT_PORT', 'AGENT_BIND', 'TD_JOIN_URL', 'TD_NODE_URL'].some(has) ? 'node' : 'all';
+  const all = o.layout === 'all';
+  const image = take('TD_IMAGE');
+  if (image.startsWith(`${IMAGE}:`)) o.tag = image.slice(IMAGE.length + 1);
+  else if (image) {
+    o.image = vars.TD_IMAGE.raw;
+    notes.push(`The image stays ${image}; the image tag field is not used.`);
+  }
+  const proto = (k, d) => {
+    const v = take(k) || d;
+    if (v === 'udp' || v === 'tcp') return v;
+    notes.push(`${k}=${v} is not a choice here: ${d.toUpperCase()} is set instead.`);
+    return d;
+  };
+  o.ovpnPort = take('VPN_PORT') || o.ovpnPort;
+  o.ovpnProto = proto('VPN_PROTO', 'udp');
+  if (mark) {
+    if (mark[1] === 'both') o.ovpnProto = 'both';
+    o.backupFolder = mark[2] === 'true';
+    o.certResolver = mark[3];
+  } else {
+    notes.push(`Not in this file, so check them: OpenVPN on UDP + TCP${all ? ', the backups folder on the host, Traefik’s certificate resolver' : ''}.`);
+  }
+  // The repository's compose file publishes every port, with a default when .env has none.
+  o.ovpn2 = has('VPN2_PORT') || !ours;
+  o.ovpn2Port = take('VPN2_PORT') || 1195;
+  o.ovpn2Proto = proto('VPN2_PROTO', 'tcp');
+  o.wg = has('WG_PORT') || !ours;
+  o.wgPort = take('WG_PORT') || o.wgPort;
+  o.awg = has('AWG_PORT') || !ours;
+  o.awgPort = take('AWG_PORT') || o.awgPort;
+  const nat = take('VPN_NAT_SUBNET');
+  o.nat = !('VPN_NAT_SUBNET' in vars) || nat !== '';
+  if (nat && nat !== 'auto') o.natSubnet = nat;
+  o.machine = take('TD_MACHINE');
+  o.node = take('TD_NODE_NAME');
+  const files = take('COMPOSE_FILE').split(':').filter(Boolean);
+  o.composeFiles = files.filter((f) => !/^(\.\/)?docker-compose(\.traefik|\.remote)?\.yml$/.test(f));
+  if (o.composeFiles.length) notes.push(`Your own compose files stay in COMPOSE_FILE: ${o.composeFiles.join(', ')}.`);
+
+  if (all) {
+    o.tz = take('TD_TZ') || 'UTC';
+    o.web = files.some((f) => f.includes('traefik')) || has('TD_HOSTNAME') ? 'traefik' : 'local';
+    const bind = /^(?:(.*):)?(\d+)$/.exec(take('WEB_BIND'));
+    if (bind) [o.webBind, o.webPort] = [bind[1] ?? '0.0.0.0', bind[2]];
+    o.hostname = take('TD_HOSTNAME');
+    o.traefikNetwork = take('TRAEFIK_NETWORK') || o.traefikNetwork;
+    const url = take('TD_PUBLIC_URL').replace(/\/+$/, '');
+    if (!(o.web === 'traefik' && url === `https://${o.hostname}`)) o.publicUrl = url;
+    o.cookieSecure = take('TD_COOKIE_SECURE') !== 'false';
+    o.passphrase = has('TD_BACKUP_PASSPHRASE');
+    o.joinSecret = has('TD_JOIN_SECRET');
+    o.sso = has('TD_OIDC_ISSUER');
+    o.ssoIssuer = take('TD_OIDC_ISSUER');
+    o.ssoClientId = take('TD_OIDC_CLIENT_ID') || o.ssoClientId;
+    o.ssoClientSecret = take('TD_OIDC_CLIENT_SECRET');
+    o.ssoGroups = take('TD_OIDC_GROUPS') || o.ssoGroups;
+    o.ssoViewerGroups = take('TD_OIDC_VIEWER_GROUPS');
+  } else {
+    o.agentBind = take('AGENT_BIND') || o.agentBind;
+    o.agentPort = take('AGENT_PORT') || o.agentPort;
+    o.joinUrl = take('TD_JOIN_URL');
+    o.joinToken = take('TD_JOIN_TOKEN');
+    o.nodeUrl = take('TD_NODE_URL');
+    o.join = o.joinUrl !== '';
+  }
+  // Secrets as they are written, quotes included.
+  const secret = (k, d) => {
+    used.add(k);
+    return has(k) ? vars[k].raw : d;
+  };
+  const secrets = { agentToken: secret('TD_AGENT_TOKEN', fresh.agentToken), passphrase: fresh.passphrase, joinSecret: fresh.joinSecret };
+  if (!has('TD_AGENT_TOKEN')) notes.push('There was no TD_AGENT_TOKEN: a new one was made.');
+  if (all) {
+    secrets.passphrase = secret('TD_BACKUP_PASSPHRASE', fresh.passphrase);
+    secrets.joinSecret = secret('TD_JOIN_SECRET', fresh.joinSecret);
+  }
+  o.extra = Object.entries(vars).filter(([k, v]) => !used.has(k) && v.value !== '').map(([k, v]) => [k, v.line]);
+  if (o.extra.length) notes.push(`Kept as they are, at the end of the file: ${o.extra.map(([k]) => k).join(', ')}.`);
+  return { options: o, secrets, notes };
 }

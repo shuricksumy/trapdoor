@@ -17,6 +17,10 @@ export const presets = {
     traefikNetwork: 'proxy', certResolver: 'letsencrypt', backupFolder: true, passphrase: true, joinSecret: true,
   },
   'all-tcp-local': { ...defaults(), ovpnProto: 'tcp', ovpnPort: 443, wg: true, webBind: '0.0.0.0', webPort: 8081 },
+  'all-sso': {
+    ...defaults(), publicUrl: 'https://vpn-admin.example.com', sso: true, ssoIssuer: 'https://auth.example.com', ssoClientSecret: 'p@ss $word #1',
+    ssoGroups: 'admin, vpn-admins', ssoViewerGroups: 'family',
+  },
   'node-by-hand': { ...defaults(), layout: 'node', join: false, node: 'vps' },
   'node-join': {
     ...defaults(), layout: 'node', ovpnProto: 'both', ovpn2: true, ovpn2Proto: 'udp', ovpn2Port: 1195, wg: true, awg: true, nat: false,

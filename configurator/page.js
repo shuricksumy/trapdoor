@@ -1,6 +1,6 @@
 // The page: reads the form, shows render()'s files and steps. build.mjs puts
 // configure.js (defaults, render, newSecrets) and this file into app.js.
-/* global TD_TEMPLATES, TD_BUILT, defaults, render, newSecrets */
+/* global TD_TEMPLATES, TD_BUILT, defaults, render, newSecrets, readEnv */
 
 (() => {
   const form = document.getElementById('form');
@@ -9,18 +9,20 @@
   const problems = document.getElementById('problems');
   const rand = (b) => crypto.getRandomValues(b);
   let secrets = newSecrets(rand);
+  let opened = {}; // options from an opened .env that have no field
   let current = 'docker-compose.yml';
   const shown = { tabs: null, panel: null };
 
   // A sensible default time zone: the browser's own.
+  let zone = '';
   try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (tz) form.elements.tz.value = tz;
+    zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (zone) form.elements.tz.value = zone;
   } catch { /* keep UTC */ }
   if (typeof TD_BUILT === 'string') document.getElementById('built').textContent = TD_BUILT;
 
   function options() {
-    const o = defaults();
+    const o = { ...defaults(), ...opened };
     for (const k of Object.keys(o)) {
       const el = form.elements[k];
       if (!el) continue;
@@ -133,6 +135,47 @@
   form.addEventListener('input', update);
   form.addEventListener('change', update);
   form.addEventListener('submit', (e) => e.preventDefault());
+
+  // An existing .env: fills the form, keeps its secrets.
+  const byId = (id) => document.getElementById(id);
+  function openEnv(text) {
+    const r = readEnv(text, newSecrets(rand));
+    byId('env-err').textContent = r.error ?? '';
+    if (r.error) return;
+    opened = r.options;
+    secrets = r.secrets;
+    for (const [k, v] of Object.entries(r.options)) {
+      const input = form.elements[k];
+      if (!input) continue;
+      if (input.type === 'checkbox') input.checked = v;
+      else input.value = v;
+    }
+    byId('env-text').value = '';
+    byId('env-file').value = '';
+    byId('env-notes').replaceChildren(...r.notes.map((n) => el('li', { textContent: n })));
+    byId('open').hidden = true;
+    byId('opened').hidden = false;
+    byId('renew').hidden = true; // new secrets would lock out what is running
+    update();
+  }
+  byId('env-read').onclick = () => openEnv(byId('env-text').value);
+  byId('env-file').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    if (f.size > 100_000) byId('env-err').textContent = 'This file is too big for a .env.';
+    else openEnv(await f.text());
+  };
+  byId('env-reset').onclick = () => {
+    opened = {};
+    secrets = newSecrets(rand);
+    form.reset();
+    if (zone) form.elements.tz.value = zone;
+    byId('open').hidden = false;
+    byId('opened').hidden = true;
+    byId('renew').hidden = false;
+    update();
+  };
+
   document.getElementById('renew').onclick = () => { secrets = newSecrets(rand); update(); };
   update();
 })();

@@ -146,6 +146,8 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
       made (checked against easyrsa 3.2 in CI) (#170)
 - [x] Configurator on GitHub Pages: pick the servers, ports and Traefik, get `docker-compose.yml`
       and `.env` with fresh secrets (made in the browser, nothing sent); all in one or a remote node
+- [x] Configurator: open an existing `.env` to change the setup (secrets and unknown settings stay),
+      and single sign-on settings
 - [x] In the web UI: Nodes → Add a node gives the new node's compose file and `.env`, filled in
       (join token, fresh agent token, VPN ports, the web UI's release), from the configurator's code
 - [ ] easyrsa `vars`, the rest: key type and size (`EASYRSA_ALGO`, `_CURVE`, `_KEY_SIZE`) and
