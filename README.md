@@ -71,7 +71,7 @@ each device may reach, and back it all up.
   and today's traffic; start, stop, autostart on / off, backup, remove
 - **Backup and restore**: one server (also to move it to another machine) or everything at
   once, optionally encrypted with a passphrase; **scheduled** daily or weekly into a folder,
-  the newest N kept ([how](docs/guide.md#backup-and-restore))
+  the newest N kept; **check** a file without restoring it ([how](docs/guide.md#backup-and-restore))
 - **Scripts and extra rules** per server: presets (DNS redirect to your AdGuard / Pi-hole,
   block DNS-over-TLS, isolate clients) and own start / stop scripts, run by the vpn
   container while the server is up ([how](docs/guide.md#scripts-and-extra-rules))

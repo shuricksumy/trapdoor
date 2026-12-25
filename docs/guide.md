@@ -808,7 +808,7 @@ same id: so a server can also be moved to another machine.
 
 ### Everything
 
-Account → *Download a backup* (or `POST /api/v1/backup` with `{"passphrase": "…"}`) makes one
+Admin → Backups → *Download a backup* (or `POST /api/v1/backup` with `{"passphrase": "…"}`) makes one
 file:
 
 | In the file | From |
@@ -847,9 +847,23 @@ overwrite a machine that is set up already (`server.conf` or a CA) or an existin
 database as `trapdoor.db.before-restore-<time>`. A restored agent keeps its TLS certificate,
 so the hosts' fingerprints stay valid.
 
+### Check a backup
+
+A backup is only worth something if it opens. Admin → Backups checks one without restoring
+anything: *Check* next to a scheduled file, or *Check a backup* for a file on your device (up
+to 2 GB; `POST /api/v1/backups/check`). The file is read to its end, so the passphrase and
+every byte are verified, and you see what is inside: when and where it was made, which nodes
+and servers it holds, and what is missing (e.g. a node that did not answer that night).
+
+- A scheduled file is opened with the current `TD_BACKUP_PASSPHRASE`; if that was changed
+  since, the page asks for the old one.
+- An uploaded file is read as it arrives and not kept.
+- A good check means the file is complete, not that the servers in it will start: for that,
+  restore it on a spare machine now and then.
+
 ### Scheduled
 
-Account → *Scheduled backups*: every day or every week at a set hour (in `TD_TZ`), into
+Admin → Backups → *Scheduled backups*: every day or every week at a set hour (in `TD_TZ`), into
 `TD_BACKUP_DIR` on the web UI's machine (default `backups/` next to the database: `/data/backups`
 in Docker, in the `web-data` volume).
 

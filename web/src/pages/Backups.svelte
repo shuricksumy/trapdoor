@@ -3,6 +3,7 @@
   import Fold from '../lib/Fold.svelte';
   import AdminNav from '../lib/AdminNav.svelte';
   import ScheduledBackups from '../lib/ScheduledBackups.svelte';
+  import CheckBackup from '../lib/CheckBackup.svelte';
   import HistoryRetention from '../lib/HistoryRetention.svelte';
   import { download } from '../lib/api.js';
   import { toast } from '../lib/state.svelte.js';
@@ -62,6 +63,7 @@
   </Fold>
 
   <ScheduledBackups />
+  <CheckBackup />
   <HistoryRetention />
 </div>
 
