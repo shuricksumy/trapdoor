@@ -531,7 +531,8 @@ glance and what needs attention anywhere.
 - **A VPN container that stopped**: in Docker the `vpn` container applies what you change here
   (clients, access rules, scripts, speed limits). It gives a sign of life every 10 seconds;
   after 2 minutes without one, Home, the server's pages and Admin → Nodes say since when.
-  `docker compose ps` on that machine shows whether it runs, `docker compose up -d` starts it.
+  `docker compose up -d --force-recreate` on that machine starts it again, whether it is down or
+  stuck (VPN clients reconnect); `docker compose logs vpn` may say why it stopped.
   Update the `vpn` container together with the others: one from before this version gives no
   sign of life, and is not watched.
 - **A card per server**, grouped by machine › node: its state, who is online, today's traffic

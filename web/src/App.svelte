@@ -268,7 +268,7 @@
       </div>
       {/if}
       {#if silent?.silentSince && !free}
-        <div class="banner bad silent-banner" role="alert">{vpnSilentText(silent.name, silent.silentSince)} On its machine: <code>docker compose ps</code> shows whether it is up, <code>docker compose up -d</code> starts it.</div>
+        <div class="banner bad silent-banner" role="alert">{vpnSilentText(silent.name, silent.silentSince)} To start it again, on its machine: <code>docker compose up -d --force-recreate</code> (VPN clients reconnect).</div>
       {/if}
       {#if currentServer()?.stopped && !free}
         <div class="banner warn stopped-banner" role="status">
