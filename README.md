@@ -159,6 +159,10 @@ You need a Linux server with Docker and a UDP port reachable from the internet (
 server; the compose file publishes OpenVPN UDP 1194, a second OpenVPN on TCP 1195, WireGuard
 UDP 51820 and AmneziaWG UDP 51830 by default).
 
+**Easiest:** the [configurator](https://shuricksumy.github.io/trapdoor/) writes `docker-compose.yml` and `.env` for you: pick the
+VPN servers, ports, Traefik or not, and get the files with fresh secrets and the commands to run.
+It runs in your browser only: nothing is sent anywhere. Or by hand:
+
 ```bash
 mkdir trapdoor && cd trapdoor
 curl -fsSLO https://raw.githubusercontent.com/shuricksumy/trapdoor/main/docker-compose.yml

@@ -13,6 +13,9 @@ server*. Three setups:
 | [Nodes](nodes/) | one machine, one compose file: the web UI and several nodes (`main`, `office`, `guest`), each an agent + `vpn` container with its own folder | groups of VPN servers that must not share a network stack, or need different networking (e.g. one node on the host network) |
 | [Remote machines](remote/) | the web UI on one machine, nodes on others, joining with a one-time token | VPN servers in several places (a VPS, home, an office), managed from one UI |
 
+The [configurator](https://shuricksumy.github.io/trapdoor/) writes the compose file and `.env` for *All in one* and for a node on
+a remote machine, with fresh secrets, in your browser.
+
 The setups combine: a remote machine can run several nodes too, and every node shows up
 under **Nodes**.
 
