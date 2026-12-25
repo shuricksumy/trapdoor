@@ -67,6 +67,9 @@ type Server struct {
 	dcoAt time.Time
 	dcoOn bool
 
+	emOnce sync.Once
+	em     *emergency // use emergency()
+
 	restartMu   sync.Mutex
 	restartWait time.Duration // tests shorten it
 }
@@ -119,6 +122,7 @@ func (s *Server) routes() http.Handler {
 	s.registerFirewallRoutes(mux)
 	s.registerControlRoutes(mux)
 	registerScripts(mux, s.scripts)
+	s.registerEmergencyRoutes(mux)
 	registerTools(mux)
 	registerShaping(mux, s.shaper())
 	return mux
@@ -189,6 +193,7 @@ func (s *Server) Info(ctx context.Context) api.ServerInfo {
 	} else {
 		info.OpenVPNVersion = v
 	}
+	info.Emergency = s.emergency().active(ctx)
 	return info
 }
 

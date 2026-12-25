@@ -167,6 +167,26 @@ func (c *Client) ConnLog(ctx context.Context) (api.ConnLog, error) {
 	return out, err
 }
 
+// Emergency tells whether emergency access is possible and on.
+func (c *Client) Emergency(ctx context.Context) (api.EmergencyState, error) {
+	var out api.EmergencyState
+	err := c.doJSON(ctx, http.MethodGet, c.path("/emergency"), nil, &out)
+	return out, err
+}
+
+// StartEmergency lets one refused client in for a limited time, or sets the
+// time anew when it is on for this client already.
+func (c *Client) StartEmergency(ctx context.Context, req api.EmergencyRequest) (api.EmergencyState, error) {
+	var out api.EmergencyState
+	err := c.doJSON(ctx, http.MethodPost, c.path("/emergency"), req, &out)
+	return out, err
+}
+
+// EndEmergency switches emergency access off.
+func (c *Client) EndEmergency(ctx context.Context) error {
+	return c.doJSON(ctx, http.MethodDelete, c.path("/emergency"), nil, nil)
+}
+
 // KillSession disconnects one session by client ID.
 func (c *Client) KillSession(ctx context.Context, clientID int64) error {
 	return c.doJSON(ctx, http.MethodDelete, c.path("/sessions/"+strconv.FormatInt(clientID, 10)), nil, nil)

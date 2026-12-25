@@ -195,6 +195,9 @@ func (s *Server) remove(ctx context.Context) (string, error) {
 		}
 		dst = filepath.Join(trash, fmt.Sprintf("%s-%s-%d", s.id, time.Now().UTC().Format("20060102-150405"), i))
 	}
+	if err := s.emergency().end("the server was removed"); err != nil {
+		return "", err
+	}
 	// First the firewall (direct mode removes the chain; file mode leaves
 	// it to the container, which notices the directory is gone).
 	s.fwMu.Lock()

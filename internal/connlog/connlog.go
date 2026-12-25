@@ -5,6 +5,7 @@
 package connlog
 
 import (
+	"math/big"
 	"net/netip"
 	"regexp"
 	"sort"
@@ -27,6 +28,7 @@ var (
 	reVerifyOK = regexp.MustCompile(`^VERIFY OK: depth=0, (.*)$`)
 	// "VERIFY ERROR: depth=0, error=certificate has expired: CN=alice, serial=12"
 	reVerifyError = regexp.MustCompile(`^VERIFY ERROR: depth=(\d+), error=([^:]+): (.*)$`)
+	reSerial      = regexp.MustCompile(`, serial=(\d{1,60})$`)
 	reCN          = regexp.MustCompile(`(?:^|[,/]\s*)CN=([^,/]*)`)
 	// lines about a packet that has no client yet end with its address
 	reFrom = regexp.MustCompile(` from \[AF_INET6?\](\S+)$`)
@@ -148,6 +150,11 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 		case strings.HasPrefix(msg, "TLS Auth Error: Auth Username/Password verification failed"):
 			add(api.ConnLogin, a.name, "")
 			a.failed = len(out)
+		case strings.HasPrefix(msg, "TLS Error: Auth Username/Password was not provided by peer"):
+			// a profile without auth-user-pass, from before the server asked for a login
+			add(api.ConnLogin, a.name, api.LoginMissing)
+			a.failed = len(out)
+			a.verify = true // "TLS handshake failed" follows
 		case strings.HasPrefix(msg, "TLS Error: TLS key negotiation failed to occur within"):
 			add(api.ConnTimeout, a.name, "")
 		case strings.HasPrefix(msg, "WARNING: Bad encapsulated packet length from peer"):
@@ -213,6 +220,9 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 					cn = clean(commonName(m[3]))
 				}
 				add(kind, cn, clean(m[2]))
+				if m[1] == "0" && kind != api.ConnCert {
+					out[len(out)-1].Serial = serial(m[3])
+				}
 			} else if m := reInitiated.FindStringSubmatch(msg); m != nil {
 				named(m[1])
 				if a.failed == 0 { // OpenVPN logs it for a refused login too
@@ -224,6 +234,24 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Time.Before(out[j].Time) })
 	return out
+}
+
+// serial is the number after ", serial=" (decimal there) in hex, as in
+// index.txt.
+func serial(s string) string {
+	m := reSerial.FindStringSubmatch(s)
+	if m == nil {
+		return ""
+	}
+	n, ok := new(big.Int).SetString(m[1], 10)
+	if !ok {
+		return ""
+	}
+	h := strings.ToUpper(n.Text(16))
+	if len(h)%2 == 1 {
+		h = "0" + h
+	}
+	return h
 }
 
 func rejection(msg string) string {

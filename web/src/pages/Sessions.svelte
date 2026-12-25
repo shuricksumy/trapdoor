@@ -76,8 +76,8 @@
         </thead>
         <tbody>
           {#each live.sessions as s (s.client_id)}
-            <tr>
-              <td><span class="pill ok" title={clientTitle(s.name)}>{clientName(s.name)}</span></td>
+            <tr class:emergency={s.emergency}>
+              <td><span class="pill {s.emergency ? 'bad' : 'ok'}" title={clientTitle(s.name)}>{clientName(s.name)}</span>{#if s.emergency}<span class="em-note">Emergency access</span>{/if}</td>
               <td class="mono">{s.virtual_address}</td>
               <td class="mono hide-s faint">{s.real_address}</td>
               <td title={dateTime(s.connected_since)}>{duration((now - new Date(s.connected_since)) / 1000)}</td>
@@ -140,6 +140,8 @@
   .act { text-align: right; white-space: nowrap; }
   .act .btn + .btn { margin-left: var(--space-1); }
   .foot { padding: var(--space-3) var(--space-3) var(--space-4); }
+  tr.emergency td { background: var(--bad-soft); }
+  .em-note { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--bad); }
   .recent { margin-top: var(--space-5); }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   @media (max-width: 760px) { .hide-s { display: none; } }

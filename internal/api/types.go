@@ -60,6 +60,23 @@ type ServerSummary struct {
 	// Loops: clients that kept reconnecting in the last 24 hours (OpenVPN),
 	// by display name where they have one.
 	Loops []string `json:"loops,omitempty"`
+	// Refused: known clients that try to connect and are turned away
+	// (OpenVPN), the latest first.
+	Refused []RefusedClient `json:"refused,omitempty"`
+}
+
+// RefusedClient is a client of this server whose device is back but cannot
+// connect: its latest attempts, in the last 24 hours, were all refused.
+type RefusedClient struct {
+	Name   string    `json:"name"`
+	Label  string    `json:"label,omitempty"` // display name
+	Kind   string    `json:"kind"`            // why the last one failed (ConnEvent)
+	Detail string    `json:"detail,omitempty"`
+	IP     string    `json:"ip"`
+	Count  int       `json:"count"`
+	Last   time.Time `json:"last"`
+	// Revoked: the client is revoked now, so this is probably on purpose.
+	Revoked bool `json:"revoked,omitempty"`
 }
 
 // JoinRequest is what a node sends to the web UI to add itself
@@ -185,6 +202,70 @@ type ServerInfo struct {
 	Error string `json:"error,omitempty"`
 	// Obfuscation of an AmneziaWG server (clients get the same values).
 	Obfuscation *Obfuscation `json:"obfuscation,omitempty"`
+
+	// Emergency access that is on now (OpenVPN).
+	Emergency *Emergency `json:"emergency,omitempty"`
+}
+
+// Emergency access lets one old device in that the server refuses (login,
+// expired certificate, ciphers), for a limited time, so that it can be
+// reached at its VPN address and get a new profile.
+
+// EmergencyMaxMinutes is the longest time it can be on: 7 days.
+const EmergencyMaxMinutes = 7 * 24 * 60
+
+// States of Emergency.
+const (
+	EmergencyStarting  = "starting"  // the VPN container is setting it up
+	EmergencyWaiting   = "waiting"   // on, the device has not connected yet
+	EmergencyConnected = "connected" // the device can be reached at Address
+	EmergencyError     = "error"     // see Error
+)
+
+// Emergency is emergency access for one client.
+type Emergency struct {
+	Client string    `json:"client"`
+	Label  string    `json:"label,omitempty"` // display name
+	Since  time.Time `json:"since"`
+	Until  time.Time `json:"until"`
+	State  string    `json:"state"`
+	Error  string    `json:"error,omitempty"`
+	// Address is the device's VPN address while it is on; Fixed: its own
+	// static address, otherwise a free one picked for this.
+	Address string `json:"address"`
+	Fixed   bool   `json:"fixed"`
+	// AllowRevoked: revoked certificates of the client are let in too.
+	AllowRevoked bool `json:"allow_revoked,omitempty"`
+	// From are the internet addresses the device is let in from (seen in
+	// the server's log, or given). Empty: waiting for its first attempt.
+	From []string `json:"from"`
+	// Clock is the date the certificate is checked against when it has
+	// expired.
+	Clock time.Time `json:"clock,omitzero"`
+	// Refused is why the last attempt failed even so (a ConnEvent kind).
+	Refused string `json:"refused,omitempty"`
+	// ConnectedSince and RealAddress are set while connected.
+	ConnectedSince time.Time `json:"connected_since,omitzero"`
+	RealAddress    string    `json:"real_address,omitempty"`
+}
+
+// EmergencyRequest is the body of POST /v1/servers/{id}/emergency. For the
+// client that has it already, it sets the time anew.
+type EmergencyRequest struct {
+	Client  string `json:"client"`
+	Minutes int    `json:"minutes"`
+	// Address the device comes from (IPv4), if known; otherwise the
+	// server's log tells.
+	Address      string `json:"address,omitempty"`
+	AllowRevoked bool   `json:"allow_revoked,omitempty"`
+}
+
+// EmergencyState is returned by /v1/servers/{id}/emergency.
+type EmergencyState struct {
+	// Available is false when this installation cannot do it; Reason says why.
+	Available bool       `json:"available"`
+	Reason    string     `json:"reason,omitempty"`
+	Active    *Emergency `json:"active"`
 }
 
 // AmneziaWG obfuscation levels.
@@ -491,6 +572,8 @@ type Session struct {
 	BytesSent      int64     `json:"bytes_sent"`
 	ConnectedSince time.Time `json:"connected_since"`
 	Cipher         string    `json:"cipher,omitempty"`
+	// Emergency: connected through emergency access, not the normal way in.
+	Emergency bool `json:"emergency,omitempty"`
 }
 
 // Sessions is returned by GET /v1/sessions.
@@ -531,6 +614,9 @@ const (
 	ConnRejected = "rejected"
 )
 
+// LoginMissing is ConnLogin's Detail when the profile sent no login at all.
+const LoginMissing = "missing"
+
 // Details of ConnRejected.
 const (
 	RejectDisable  = "disable"        // "disable" in its ccd file
@@ -554,6 +640,9 @@ type ConnEvent struct {
 	// Detail: what went wrong; for ConnOK the device's OpenVPN, platform
 	// and app as it reports them ("OpenVPN 2.6.12 on ios, OpenVPN Connect 3.4").
 	Detail string `json:"detail,omitempty"`
+	// Serial is the refused certificate's serial number (hex, as in
+	// index.txt), for ConnExpired and ConnRevoked.
+	Serial string `json:"serial,omitempty"`
 }
 
 // ConnLog is returned by GET /v1/servers/{id}/connlog: the attempts in the

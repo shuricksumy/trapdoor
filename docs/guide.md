@@ -16,6 +16,7 @@ for the HTTP API, [api.md](api.md).
 - [Home and switching servers](#home-and-switching-servers)
 - [Check this client](#check-this-client)
 - [Failed attempts](#failed-attempts)
+- [Emergency access for an old device](#emergency-access-for-an-old-device)
 - [WireGuard servers](#wireguard-servers)
 - [AmneziaWG servers](#amneziawg-servers)
 - [Admin login and security](#admin-login-and-security)
@@ -526,7 +527,8 @@ glance and what needs attention anywhere.
 - **Totals**: connected now, clients, and today's traffic over all servers.
 - **Needs attention**, worst first, each with *Open* to the page that fixes it: a node that
   does not answer, a VPN container that stopped applying changes, a failed backup, a server that is not running or not set up, a CA, CRL or
-  server certificate that ends soon, clients that kept reconnecting, clients that end within
+  server certificate that ends soon, [emergency access](#emergency-access-for-an-old-device) that is
+  on, devices that are back but cannot connect, clients that kept reconnecting, clients that end within
   `TD_EXPIRY_WARN_DAYS`.
 - **A VPN container that stopped**: in Docker the `vpn` container applies what you change here
   (clients, access rules, scripts, speed limits). It gives a sign of life every 10 seconds;
@@ -965,7 +967,7 @@ reading the container's log:
 
 | Shown | Meaning |
 | --- | --- |
-| Wrong password or code | the certificate is right, the password or authenticator code is not |
+| Wrong password or code | the certificate is right, the password or authenticator code is not, or the profile sends none (it is from before the server asked for one) |
 | Certificate revoked / expired | restore or renew the client and send the new profile |
 | Certificate not accepted | a profile of another server or an earlier CA. With `x509-username-field`, refused certificates are listed under their CN, not the username |
 | Revocation list expired | the CRL ended, so OpenVPN rejects everybody |
@@ -991,6 +993,67 @@ reading the container's log:
   failed handshake or dropped packets within a minute count once.
 - With `mute` in `server.conf` OpenVPN leaves out repeated lines, so some attempts may be missing.
 - WireGuard and AmneziaWG do not answer or log unknown devices, so there is nothing to list.
+
+## Emergency access for an old device
+
+A router or a mini PC that was off for years comes back online, but its profile no longer gets in:
+it sends no password, its certificate has expired, or it only knows an old cipher. Nobody there can
+install a new profile. **Emergency access** lets this one device in with the profile it has, for a
+limited time, so that you can open it at its VPN address (web page, SSH) and replace the profile.
+
+OpenVPN servers only, in trapdoor's Docker setup.
+
+<img src="screenshots/emergency.png" width="720">
+
+**See it.** A client whose attempts in the last 24 hours were all refused (at least two) is shown as
+*Back, but cannot connect*, with the reason, on the Clients page, the server's Overview and Home. A
+revoked client is listed on the Clients page only, since it is probably refused on purpose.
+
+**Use it:**
+
+1. Clients → *Emergency access* next to the device (or *More* → *Emergency access* on any client,
+   also before the device is back: it then waits for it). Pick how long, 1 hour to 7 days.
+2. A red banner on every page says for whom it is on, how long it lasts, and when the device is
+   connected, with its address. The client is also marked in the client list, under *Connected*, on
+   Home and in the server list at the top.
+3. Connect to the VPN yourself, open the device at that address and install its new profile
+   (Clients → *Download profile*; renew the certificate first if it has expired).
+4. *End now* in the banner. The device connects again, now with the new profile. If you forget,
+   it ends by itself.
+
+**What it allows, and what not:**
+
+- Only the client you picked: its certificate must be from this server's CA and carry its name.
+  Password, authenticator code, the end date of the certificate and old ciphers and TLS versions are
+  let through.
+- Only from the internet addresses the device was seen at. trapdoor follows it when the address
+  changes. Other clients behind the same address keep working; a reconnect there may take a second try.
+- The device can answer, but not open connections: not to the server, its network or other clients.
+- It has its fixed VPN address, or a free one from the top of the subnet if it has none. The
+  [access rules](#access-rules) for that address apply to those who want to reach it. Networks
+  behind the device are not reachable, only the device.
+- A **revoked** client needs one more confirmation: if the device was lost or stolen, whoever has it
+  gets in as well. Certificates replaced by a renewal are let in without it.
+- One device at a time per server. Only admins can turn it on or end it; the audit log has who, when,
+  for how long, and when the device got in. It survives a restart of the containers, is never part of
+  a backup, and ends when the client is revoked or deleted.
+
+The server itself is not changed or restarted: a second OpenVPN runs next to it in the `vpn`
+container, and connections from the device's address to the server's port are passed on to it. For an
+expired certificate its clock is set back to a day when the certificate was valid.
+
+**When it cannot help:**
+
+- The device does not reach the server: it has another address, port or protocol in its profile
+  (it is missing under [Failed attempts](#failed-attempts), too). Keep the old name or address and
+  port of the server for such devices.
+- It has another TLS key (`tls-auth` / `tls-crypt`) or a certificate from another CA: it is listed
+  as *Wrong TLS key* or *Certificate not accepted*.
+- The device itself refuses the server: the server's own certificate or the CA has expired, or the
+  device's clock is wrong (a mini PC without a battery starts in the past until it gets the time).
+- It connects over IPv6.
+
+Every container must run trapdoor 0.19.0 or newer (`docker compose pull && docker compose up -d`).
 
 ## Uptime
 

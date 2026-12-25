@@ -17,6 +17,7 @@
 #   through the management interface, or it crashes) it is started again in
 #   this container, so the agent sharing this network namespace keeps working.
 #   docker stop still stops everything.
+# - emergency access: a second OpenVPN for one old device, for a limited time.
 # - scripts of each server (presets and own start / stop scripts, see
 #   internal/agent/scripts.go): run as root while the server's interface is
 #   up; a change runs the old stop scripts, then the new start scripts.
@@ -366,6 +367,138 @@ shaping_sync() {
 	done
 }
 
+# Emergency access (internal/agent/emergency.go): while <dir>/trapdoor-emergency/env
+# is there, a second OpenVPN runs next to the server and lets one old device
+# in. The agent writes its server.conf and the iptables rules; here it gets its
+# device, a route to the one address, the rules and, for an expired
+# certificate, a clock that is set back. It ends when env is gone or the time
+# in it has passed, whichever comes first, also without the agent. Answered in
+# status: "ok|error <sha256 of env> [message]".
+EM_STATE=/run/trapdoor-emergency
+FAKETIME_LIB=/usr/lib/faketime/libfaketime.so.1
+em_get() { sed -n "s/^$2=//p" "$1" | head -1; } # <env file> <name>
+em_clear() { # <tag>: everything of it, also what an earlier container left behind
+	iptables -t nat -D PREROUTING -j "TDE-$1" 2>/dev/null || true
+	iptables -t nat -D POSTROUTING -j "TDE-$1-S" 2>/dev/null || true
+	iptables -D INPUT -j "TDE-$1-I" 2>/dev/null || true
+	iptables -D FORWARD -j "TDE-$1-F" 2>/dev/null || true
+	for c in "TDE-$1" "TDE-$1-S"; do
+		iptables -t nat -F "$c" 2>/dev/null && iptables -t nat -X "$c" 2>/dev/null || true
+	done
+	for c in "TDE-$1-I" "TDE-$1-F"; do
+		iptables -F "$c" 2>/dev/null && iptables -X "$c" 2>/dev/null || true
+	done
+	ip link del "tde$1" 2>/dev/null || true
+}
+em_down() { # <state dir>
+	tag=$(basename "$1")
+	if [ -f "$1/pid" ]; then kill -TERM "$(cat "$1/pid")" 2>/dev/null || true; fi
+	em_clear "$tag"
+	# A device that keeps its source port must not stay tied to the closed port.
+	if [ -f "$1/port" ]; then
+		for p in udp tcp; do conntrack -D -p "$p" --reply-port-src "$(cat "$1/port")" >/dev/null 2>&1 || true; done
+	fi
+	echo "$(cat "$1/id" 2>/dev/null): emergency access off"
+	rm -rf "$1"
+}
+em_status() { # <dir> <line>: only while it is on; the agent removes the directory
+	[ -f "$1/env" ] || return 0
+	sh_status "$1/status" "$2"
+}
+em_rules() { # <tag> <rules file>
+	iptables-restore --noflush <"$2" || return 1
+	iptables -t nat -C PREROUTING -j "TDE-$1" 2>/dev/null || iptables -t nat -I PREROUTING 1 -j "TDE-$1" || return 1
+	iptables -t nat -C POSTROUTING -j "TDE-$1-S" 2>/dev/null || iptables -t nat -I POSTROUTING 1 -j "TDE-$1-S" || return 1
+	iptables -C INPUT -j "TDE-$1-I" 2>/dev/null || iptables -I INPUT 1 -j "TDE-$1-I" || return 1
+	iptables -C FORWARD -j "TDE-$1-F" 2>/dev/null || iptables -I FORWARD 1 -j "TDE-$1-F" || return 1
+}
+em_device() { # <device> <address>
+	ip link show "$1" >/dev/null 2>&1 || ip tuntap add dev "$1" mode tun || return 1
+	ip link set "$1" up && ip route replace "$2/32" dev "$1"
+}
+em_one() { # <server dir>
+	d=$1/trapdoor-emergency
+	[ -f "$d/env" ] && [ -f "$1/server.conf" ] && ! [ -f "$1/trapdoor.stopped" ] || return 0
+	tag=$(em_get "$d/env" TAG) until=$(em_get "$d/env" UNTIL) id=$(em_get "$d/env" SERVER_ID)
+	left=$((${until:-0} - $(date +%s)))
+	[ -n "$tag" ] && [ "$left" -gt 0 ] || return 0
+	st=$EM_STATE/$tag
+	sum=$(sha256sum "$d/env" | cut -d' ' -f1)
+	run=$(cat "$d/env" "$d/server.conf" | sha256sum | cut -d' ' -f1)
+	rules=$(sha256sum "$d/rules" | cut -d' ' -f1)
+	mkdir -p "$st"
+	touch "$st/on"
+	[ "$run" = "$(cat "$st/failed" 2>/dev/null)" ] && return 0 # retried when it changes
+	dev=$(em_get "$d/env" DEV) clock=$(em_get "$d/env" CLOCK)
+	if [ "$run" != "$(cat "$st/run" 2>/dev/null)" ]; then
+		if [ -f "$st/pid" ]; then
+			kill -TERM "$(cat "$st/pid")" 2>/dev/null || true
+			wait "$(cat "$st/pid")" 2>/dev/null || true
+		else
+			em_clear "$tag"
+		fi
+		rm -f "$st/pid" "$st/rules" "$st/tries"
+		echo "$id" >"$st/id"
+		em_get "$d/env" PORT >"$st/port"
+		echo "$run" >"$st/run"
+	fi
+	if [ -n "$clock" ] && ! [ -f "$FAKETIME_LIB" ]; then
+		echo "$run" >"$st/failed"
+		em_status "$d" "error $sum libfaketime is not installed in the VPN container"
+		return 0
+	fi
+	if [ "$rules" != "$(cat "$st/rules" 2>/dev/null)" ]; then
+		if ! o=$({ em_device "$dev" "$(em_get "$d/env" ADDRESS)" && em_rules "$tag" "$d/rules"; } 2>&1); then
+			echo "$run" >"$st/failed"
+			echo "$id: emergency access failed: $o"
+			em_status "$d" "error $sum $(echo "$o" | tail -2 | tr '\n' ' ')"
+			return 0
+		fi
+		echo "$rules" >"$st/rules"
+	fi
+	if [ -f "$d/stale" ] && ! cmp -s "$d/stale" "$st/stale"; then
+		cp "$d/stale" "$st/stale"
+		while read -r ip port _; do
+			for p in udp tcp; do conntrack -D -p "$p" -s "$ip" --sport "$port" >/dev/null 2>&1 || true; done
+		done <"$st/stale"
+	fi
+	if ! [ -f "$st/pid" ] || ! kill -0 "$(cat "$st/pid")" 2>/dev/null; then
+		tries=$(cat "$st/tries" 2>/dev/null || echo 0)
+		if [ "$tries" -ge 5 ]; then
+			echo "$run" >"$st/failed"
+			em_status "$d" "error $sum OpenVPN exits right after its start; the VPN container's log says why"
+			return 0
+		fi
+		echo $((tries + 1)) >"$st/tries"
+		(
+			cd "$1"
+			if [ -n "$clock" ]; then
+				export TZ=UTC
+				exec timeout "$left" env LD_PRELOAD="$FAKETIME_LIB" FAKETIME="@$clock" openvpn --config trapdoor-emergency/server.conf
+			fi
+			exec timeout "$left" openvpn --config trapdoor-emergency/server.conf
+		) &
+		echo $! >"$st/pid"
+		date +%s >"$st/at"
+		echo "$id: emergency access on, $((left / 60)) min left"
+	elif [ $(($(date +%s) - $(cat "$st/at"))) -ge 2 ]; then
+		rm -f "$st/tries"
+		em_status "$d" "ok $sum"
+	fi
+}
+emergency_sync() {
+	for s in "$EM_STATE"/*; do rm -f "$s/on"; done
+	for s in "$(dirname "$CONF")" "$OVPN_SERVERS_DIR"/*; do em_one "$s" || true; done
+	for s in "$EM_STATE"/*; do
+		if [ -d "$s" ] && ! [ -f "$s/on" ]; then em_down "$s"; fi
+	done
+}
+rm -rf "$EM_STATE"
+mkdir -p "$EM_STATE"
+for tag in $(ip -o link show 2>/dev/null | sed -n 's/^[0-9]*: tde\([0-9a-f]\{6\}\)[:@].*/\1/p'); do
+	em_clear "$tag" # host network: left by a container that was killed
+done
+
 # "|| true": the agent can remove a server's files at any moment. A step that
 # trips over that must not end the loop (set -e): the next round, a second
 # later, sees the new state.
@@ -376,6 +509,7 @@ shaping_sync() {
 	wg_sync "$AWG_DIR" awg awg-quick || true
 	scripts_sync || true
 	shaping_sync || true
+	emergency_sync || true
 	sleep 1
 done) &
 WG_LOOP=$!
@@ -530,6 +664,10 @@ done
 # host's network).
 for st in "$SC_STATE"/*; do
 	[ -d "$st" ] && sc_down "$st"
+done
+# Emergency access: goes on when the container starts again in time.
+for st in "$EM_STATE"/*; do
+	[ -d "$st" ] && em_down "$st"
 done
 # Speed limits: the IFB devices would outlive the container on the host's network.
 for f in "$SH_STATE"/*.file; do

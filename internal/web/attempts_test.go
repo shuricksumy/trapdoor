@@ -110,6 +110,10 @@ func TestAttempts(t *testing.T) {
 	if got := show(get("?days=1")); !strings.HasPrefix(got, "login anna 203.0.113.5 3; ") {
 		t.Fatalf("after sliding: %s", got)
 	}
+	// anna is back but cannot connect; bob has no certificate here.
+	if r := get("?days=1").Refused; len(r) != 1 || r[0].Name != "anna" || r[0].Label != "Anna's phone" || r[0].Kind != "login" || r[0].Count != 3 || r[0].IP != "203.0.113.5" {
+		t.Fatalf("refused = %+v", r)
+	}
 	if len(tg.sent) != 0 {
 		t.Fatalf("message without a loop: %q", tg.sent)
 	}
@@ -124,6 +128,9 @@ func TestAttempts(t *testing.T) {
 	a := get("")
 	if len(a.Loops) != 1 || a.Loops[0].Name != "anna" || a.Loops[0].Count != 25 || len(a.Loops[0].IPs) != 2 {
 		t.Fatalf("loops = %+v", a.Loops)
+	}
+	if len(a.Refused) != 0 {
+		t.Errorf("refused after connecting: %+v", a.Refused)
 	}
 	if strings.Contains(show(a), "connect") {
 		t.Errorf("connections listed as failed: %s", show(a))

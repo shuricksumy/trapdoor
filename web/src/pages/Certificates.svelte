@@ -2,7 +2,10 @@
   import { onMount } from 'svelte';
   import { api, apiURL, poll } from '../lib/api.js';
   import { date, relative, certState } from '../lib/format.js';
-  import { toast, route, setQuery, settings } from '../lib/state.svelte.js';
+  import { toast, route, setQuery, settings, emergencyFor } from '../lib/state.svelte.js';
+  import EmergencyDialog from '../lib/EmergencyDialog.svelte';
+  import RefusedDevices from '../lib/RefusedDevices.svelte';
+  import { timeLeft } from '../lib/emergency.js';
   import Dialog from '../lib/Dialog.svelte';
   import TwoFactor from '../lib/TwoFactor.svelte';
   import NetworkDialog from '../lib/NetworkDialog.svelte';
@@ -50,6 +53,7 @@
     } finally {
       loaded = true;
     }
+    api('/attempts?days=1').then((a) => (refused = a.refused ?? [])).catch(() => {});
     api('/emails').then((m) => (emails = m)).catch(() => {});
     api('/notify').then((m) => (notify = m)).catch(() => {});
     try {
@@ -258,6 +262,15 @@
     },
   };
   let checking = $state({ open: false, name: '' });
+
+  // Devices that are back but refused, and emergency access for one of them.
+  let refused = $state([]);
+  let emergency = $state({ open: false, client: null });
+  function openEmergency(c) {
+    const r = refused.find((x) => x.name === c.name);
+    const cert = certs.find((x) => x.name === c.name && x.current);
+    emergency = { open: true, client: { name: c.name, label: cert?.notes || '', revoked: cert?.status === 'revoked', ip: r?.ip ?? '' } };
+  }
 </script>
 
 <header class="head">
@@ -283,6 +296,8 @@
 </div>
 
 {#if loadError}<div class="banner bad" role="alert">Could not load clients: {loadError}</div>{/if}
+
+<RefusedDevices list={refused} onemergency={openEmergency} />
 
 {#if counts.expiring + counts.expired > 0 && selected.size === 0}
   <div class="banner warn attention">
@@ -326,7 +341,8 @@
         </thead>
         <tbody>
           {#each shown.rows as c (c.serial)}
-            <tr class:old={!c.current} class:picked={selected.has(c.name) && c.current}>
+            {@const em = c.current ? emergencyFor(c.name) : null}
+            <tr class:emergency={!!em} class:old={!c.current} class:picked={selected.has(c.name) && c.current}>
               <td class="sel">
                 {#if c.current && c.status !== 'revoked'}
                   <input type="checkbox" checked={selected.has(c.name)} onchange={() => toggle(c.name)} aria-label="Select {c.name}" />
@@ -343,7 +359,13 @@
                 {#if c.current && staticIPs[c.name]}<span class="mono faint small ip">{staticIPs[c.name]}</span>{/if}
                 {#if c.current && emails[c.name]}<span class="faint small ip">{emails[c.name]}</span>{/if}
               </td>
-              <td class="c-status"><span class="pill {c.st.tone}">{c.st.label}</span></td>
+              <td class="c-status"><span class="pill {c.st.tone}">{c.st.label}</span>
+                {#if em}
+                  <span class="em-note">Emergency access, {timeLeft(em.until)} left</span>
+                {:else if c.current && refused.some((r) => r.name === c.name)}
+                  <span class="em-note refused-note">Tries to connect, refused</span>
+                {/if}
+              </td>
               <td class="c-valid">
                 {#if c.status === 'revoked'}
                   <span class="muted">Revoked {date(c.revoked_at)}</span>
@@ -366,6 +388,9 @@
                     <summary class="btn small ghost" aria-label="More actions for {c.name}">More</summary>
                     <div class="menu-list">
                       <button onclick={(e) => { e.currentTarget.closest('details').open = false; checking = { open: true, name: c.name, label: c.notes || c.name }; }}>Check this client</button>
+                      {#if !online.has(c.name) || em}
+                        <button onclick={(e) => { e.currentTarget.closest('details').open = false; openEmergency(c); }}>{em ? 'Emergency access: change the time' : 'Emergency access'}</button>
+                      {/if}
                       {#if online.has(c.name)}
                         <button onclick={() => act('disconnect', c.name)}>Disconnect</button>
                       {/if}
@@ -398,6 +423,7 @@
   Show replaced certificates
 </label>
 
+<EmergencyDialog bind:open={emergency.open} client={emergency.client} />
 <CheckClient bind:open={checking.open} name={checking.name} label={checking.label} />
 
 <Dialog bind:open={createOpen} title="New client">
@@ -487,6 +513,9 @@
 <SendProfile bind:open={mailing.open} name={mailing.name} email={emails[mailing.name] ?? ''} onsent={(to) => (emails = { ...emails, [mailing.name]: to })} />
 
 <style>
+  tr.emergency td { background: var(--bad-soft); }
+  .em-note { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--bad); white-space: normal; }
+  .refused-note { color: var(--warn); }
   .bell { margin-left: 4px; font-size: 12px; cursor: help; }
   .head-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
   .head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); margin-bottom: var(--space-5); }

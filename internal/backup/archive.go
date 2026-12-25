@@ -81,6 +81,10 @@ func AddDir(tw *tar.Writer, dir, prefix string, exclude ...string) error {
 				return nil
 			}
 		}
+		// Emergency access that is on now: a restore must never open it.
+		if d.IsDir() && d.Name() == "trapdoor-emergency" {
+			return filepath.SkipDir
+		}
 		if rel == "." || skip(rel, d) {
 			return nil
 		}

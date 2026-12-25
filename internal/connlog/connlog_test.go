@@ -241,3 +241,25 @@ func TestParseRejected(t *testing.T) {
 		t.Errorf("got  %+v\nwant %+v", ev, want)
 	}
 }
+
+// Lines captured from a 2.7.10 server: a profile without a login, and an
+// expired certificate with its serial number.
+func TestParseOldProfiles(t *testing.T) {
+	var lines []mgmt.LogLine
+	for _, l := range []string{
+		"tcp4-server:203.0.113.7:43422 VERIFY OK: depth=0, CN=cabin",
+		"tcp4-server:203.0.113.7:43422 peer info: IV_VER=2.4.11",
+		"tcp4-server:203.0.113.7:43422 TLS Error: Auth Username/Password was not provided by peer",
+		"tcp4-server:203.0.113.7:43422 TLS Error: TLS handshake failed",
+		"udp4:203.0.113.8:5555 VERIFY ERROR: depth=0, error=certificate has expired: CN=boat, serial=2591",
+	} {
+		lines = append(lines, mgmt.LogLine{Time: time.Unix(1, 0), Text: l})
+	}
+	ev := Parse(lines)
+	if len(ev) != 2 || ev[0].Kind != api.ConnLogin || ev[0].Name != "cabin" || ev[0].Detail != api.LoginMissing {
+		t.Fatalf("events = %+v", ev)
+	}
+	if ev[1].Kind != api.ConnExpired || ev[1].Name != "boat" || ev[1].Serial != "0A1F" {
+		t.Errorf("expired = %+v", ev[1])
+	}
+}

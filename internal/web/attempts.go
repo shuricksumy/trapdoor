@@ -31,6 +31,8 @@ type attemptWatch struct {
 	mu      sync.Mutex
 	servers map[string]*seenAttempts
 	loops   map[string]time.Time // "server/client" → when it was reported
+
+	emergency map[string]api.Emergency // server → what was on at the last check
 }
 
 type seenAttempts struct {
@@ -43,6 +45,8 @@ type seenAttempts struct {
 type Attempts struct {
 	Failed []store.AttemptRow    `json:"failed"` // newest first
 	Loops  []store.ReconnectLoop `json:"loops"`  // in the last 24 hours
+	// Refused: this server's clients that are back but cannot connect.
+	Refused []api.RefusedClient `json:"refused"`
 	// AgentOld: the server's node runs a version that does not report them.
 	AgentOld bool `json:"agent_old,omitempty"`
 }
@@ -72,7 +76,10 @@ func (s *Server) handleAttempts(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	out := Attempts{Failed: failed, Loops: loops}
+	out := Attempts{Failed: failed, Loops: loops, Refused: []api.RefusedClient{}}
+	if certs, err := s.agent(r).ListCerts(r.Context()); err == nil { // the rest is useful without it
+		out.Refused = append(out.Refused, s.refusedClients(r.Context(), server, certs)...)
+	}
 	s.attempts.mu.Lock()
 	if st := s.attempts.servers[server]; st != nil {
 		out.AgentOld = st.old
@@ -111,6 +118,7 @@ func (s *Server) checkAttempts(ctx context.Context) {
 		}
 		s.reportLoops(ctx, srv)
 	}
+	s.followEmergency(ctx, info.Servers)
 }
 
 func (s *Server) recordAttempts(ctx context.Context, server string) error {

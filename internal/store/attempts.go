@@ -118,6 +118,22 @@ func (db *DB) LastDetail(ctx context.Context, server, name, kind string) (string
 	return d, err
 }
 
+// RefusedNames returns the names that were refused since from and did not
+// connect afterwards, each with its latest refusal, the latest first. count is
+// the number of refusals since it last connected.
+func (db *DB) RefusedNames(ctx context.Context, server string, from time.Time, kinds []string) ([]AttemptRow, error) {
+	args := []any{server, kindConnect, from.Unix()}
+	for _, k := range kinds {
+		args = append(args, k)
+	}
+	return db.attemptRows(ctx, `WITH ok AS (SELECT name, MAX(last_at) AS at FROM attempts WHERE server = ?1 AND kind = ?2 GROUP BY name),
+		bad AS (SELECT a.* FROM attempts a LEFT JOIN ok ON ok.name = a.name
+			WHERE a.server = ?1 AND a.name != '' AND a.last_at >= ?3 AND a.last_at > COALESCE(ok.at, 0) AND a.kind IN (?`+strings.Repeat(", ?", len(kinds)-1)+`))
+		SELECT kind, name, ip, detail, (SELECT SUM(count) FROM bad b WHERE b.name = bad.name),
+			(SELECT MIN(first_at) FROM bad b WHERE b.name = bad.name), MAX(last_at) AS last
+		FROM bad GROUP BY name ORDER BY last DESC, name LIMIT 200`, args...)
+}
+
 func (db *DB) attemptRows(ctx context.Context, query string, args ...any) ([]AttemptRow, error) {
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {

@@ -59,6 +59,9 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 			ConnectedSince: x.ConnectedSince, Cipher: x.Cipher,
 		})
 	}
+	em := s.emergency().activeSessions(r.Context())
+	out.Clients += int64(len(em))
+	out.Sessions = append(out.Sessions, em...)
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
@@ -82,7 +85,11 @@ func (s *Server) handleKillSession(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "session id must be a client ID number")
 		return
 	}
-	if err := s.mgmt.KillClient(r.Context(), id); err != nil {
+	m := s.mgmt
+	if st := s.emergency().current(); st != nil && id >= emSessionID {
+		m, id = s.emergency().mgmt(st), id-emSessionID
+	}
+	if err := m.KillClient(r.Context(), id); err != nil {
 		if errors.Is(err, mgmt.ErrCommand) {
 			httpx.WriteError(w, http.StatusNotFound, err.Error())
 			return

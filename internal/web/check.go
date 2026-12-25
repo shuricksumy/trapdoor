@@ -300,6 +300,10 @@ func (c *checker) openvpnConnection() {
 	case len(mine) == 1:
 		c.online = true
 		x := mine[0]
+		if x.Emergency {
+			c.add("Connection", stepWarn, fmt.Sprintf("Connected %s from %s through emergency access, at %s. Install a new profile on the device, then end emergency access.", c.ago(x.ConnectedSince), host(x.RealAddress), x.VirtualAddress), clientsPage(c.name))
+			break
+		}
 		c.add("Connection", stepOK, fmt.Sprintf("Online: connected %s from %s, with the VPN address %s.", c.ago(x.ConnectedSince), host(x.RealAddress), x.VirtualAddress))
 	}
 	mineAll, _ := db.ClientAttempts(c.ctx, c.id, c.name, c.now.Add(-7*24*time.Hour))
@@ -369,6 +373,9 @@ func (c *checker) openvpnConnection() {
 	switch {
 	case refused != nil:
 		why := refusedWords[refused.Kind]
+		if refused.Kind == api.ConnLogin && refused.Detail == api.LoginMissing {
+			why = "its profile sends no password, and the server asks for one. Send a new profile"
+		}
 		if why == "" {
 			why = refused.Kind
 		}
@@ -382,6 +389,9 @@ func (c *checker) openvpnConnection() {
 			why += ": " + w
 		}
 		c.add("Connection", stepBad, fmt.Sprintf("Not connected. Its last attempt, %s from %s, was refused: %s.", c.ago(refused.Last), refused.IP, why), CheckFix{"Failed attempts", "/sessions"})
+		if slices.Contains(refusedKinds, refused.Kind) && c.info.Emergency == nil {
+			c.add("Out of reach?", stepInfo, "If nobody can get to the device to install a new profile, emergency access lets it in with the old one for a limited time: More → Emergency access on the Clients page.", clientsPage(c.name))
+		}
 	case !last.IsZero():
 		text := "Not connected now. Last online " + c.ago(last) + "."
 		if !old {

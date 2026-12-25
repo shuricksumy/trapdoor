@@ -40,6 +40,9 @@ type AgentClient interface {
 	ServerInfo(ctx context.Context) (api.ServerInfo, error)
 	Sessions(ctx context.Context) (api.Sessions, error)
 	ConnLog(ctx context.Context) (api.ConnLog, error)
+	Emergency(ctx context.Context) (api.EmergencyState, error)
+	StartEmergency(ctx context.Context, req api.EmergencyRequest) (api.EmergencyState, error)
+	EndEmergency(ctx context.Context) error
 	ListCerts(ctx context.Context) ([]api.Cert, error)
 	GetCert(ctx context.Context, name string) (api.Cert, error)
 	IssueCert(ctx context.Context, req api.IssueCertRequest) (api.Cert, error)
@@ -207,6 +210,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerTelegramRoutes(api)
 	s.registerPresenceRoutes(api)
 	s.registerAttemptRoutes(api)
+	s.registerEmergencyRoutes(api)
 	s.registerCheckRoutes(api)
 	s.registerLimitRoutes(api)
 	s.registerUpdateRoutes(api)

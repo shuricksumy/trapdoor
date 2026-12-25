@@ -344,6 +344,32 @@ api -X PUT "${J[@]}" -m 30 -d '{"enabled":true,"default":"deny","rules":[{"to":"
 	"$WEB/api/v1/servers/ovpn-tcp/firewall" >"$WORK/fw2.json" || fail "save access rules of the second server"
 grep -q '"applied":true' "$WORK/fw2.json" || fail "second server's rules not applied: $(cat "$WORK/fw2.json")"
 dc exec -T vpn iptables -C FORWARD -i ovpn-tcp -j TD-ovpn-tcp || fail "no jump to TD-ovpn-tcp"
+
+log "emergency access: refused bob is let in for a while, reached at his address, and refused again afterwards"
+EM=$WEB/api/v1/servers/ovpn-tcp/emergency
+api -X POST "$WEB/api/v1/servers/ovpn-tcp/certs/bob/revoke" >/dev/null || fail "revoke bob"
+for _ in $(seq 40); do vpnlog "certificate revoked: CN=bob" && break; sleep 1; done
+vpnlog "certificate revoked: CN=bob" || fail "revoked bob does not try again"
+for _ in $(seq 40); do api "$WEB/api/v1/servers/ovpn-tcp/attempts" | python3 -c 'import json,sys; sys.exit(0 if any(r["name"]=="bob" and r["revoked"] for r in json.load(sys.stdin)["refused"]) else 1)' && break; sleep 1; done
+api "$WEB/api/v1/servers/ovpn-tcp/attempts" | grep -q '"refused":\[{"name":"bob"' || fail "bob not listed as refused: $(api "$WEB/api/v1/servers/ovpn-tcp/attempts")"
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "${J[@]}" -d '{"client":"bob","minutes":10}' "$EM")
+[[ $code == 409 ]] || fail "a revoked client was let in without asking ($code)"
+api "${J[@]}" -m 40 -d '{"client":"bob","minutes":10,"allow_revoked":true}' "$EM" >"$WORK/em.json" || fail "emergency access did not start"
+for _ in $(seq 60); do api "$EM" | grep -q '"state":"connected"' && break; sleep 1; done
+api "$EM" | grep -q '"state":"connected"' || fail "bob did not get in: $(api "$EM")"
+api "$WEB/api/v1/servers/ovpn-tcp/sessions" | grep -q '"emergency":true' || fail "bob's session is not marked"
+bob_ip=$(api "$EM" | python3 -c 'import json,sys; print(json.load(sys.stdin)["active"]["address"])')
+api "${J[@]}" -d "{\"target\":\"$bob_ip\",\"count\":2}" "$WEB/api/v1/servers/ovpn-tcp/tools/ping" | grep -q '"ok":true' || fail "bob is not reachable at $bob_ip"
+! ping -c 1 -W 2 10.80.0.1 >/dev/null || fail "bob can open connections himself"
+api "$WEB/api/v1/status" | grep -q '"client":"bob"' || fail "emergency access not in the status"
+[[ $(dc exec -T vpn sh -c 'TZ=UTC LD_PRELOAD=/usr/lib/faketime/libfaketime.so.1 FAKETIME="@2019-12-30 23:00:00" date +%Y' | tr -d '\r') == 2019 ]] || fail "no libfaketime for expired certificates"
+dc exec -T vpn conntrack -L >/dev/null 2>&1 || fail "conntrack does not work in the vpn container"
+api -X DELETE "$EM" || fail "end emergency access"
+for _ in $(seq 10); do dc exec -T vpn sh -c 'iptables-save | grep -q TDE- || ip -br link | grep -q "^tde"' || break; sleep 1; done
+! dc exec -T vpn sh -c 'iptables-save | grep -q TDE- || ip -br link | grep -q "^tde"' || fail "emergency access left something behind"
+sudo test ! -e "$WORK/openvpn/servers/ovpn-tcp/trapdoor-emergency" || fail "emergency files left"
+api -X POST "$WEB/api/v1/servers/ovpn-tcp/certs/bob/unrevoke" >/dev/null || fail "restore bob"
+
 sudo kill "$BOB_PID" 2>/dev/null || true
 BOB_PID=
 log "the vpn container's sign of life: paused, the web UI hears that it stopped applying changes; resumed, it is fine again"
