@@ -151,3 +151,41 @@ func TestServersOpenVPNSummary(t *testing.T) {
 		t.Errorf("summary: clients %d, expiring %d, server cert %v, loops %v", s.Clients, s.Expiring, s.ServerCertEnd, s.Loops)
 	}
 }
+
+func TestTrafficOverview(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "td.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	now := time.Date(2026, 11, 19, 15, 30, 0, 0, time.UTC)
+	for _, x := range []struct {
+		agent string
+		at    time.Time
+	}{{"wg0", now}, {"vps.wg0", now.AddDate(0, 0, -5)}, {"wg0", now.AddDate(0, -1, 0)}} {
+		if _, err := db.ExecContext(ctx, `INSERT INTO traffic_hourly (agent, name, hour, bytes_in, bytes_out) VALUES (?, 'a', ?, 100, 200)`, x.agent, x.at.Truncate(time.Hour).Unix()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Server{Deps: Deps{Stats: &history.Stats{DB: db}, Location: time.UTC, Now: func() time.Time { return now }}}
+	get := func(query string) (int, history.Overview) {
+		rec := httptest.NewRecorder()
+		s.handleTraffic(rec, httptest.NewRequest("GET", "/api/v1/traffic"+query, nil))
+		var o history.Overview
+		_ = json.Unmarshal(rec.Body.Bytes(), &o)
+		return rec.Code, o
+	}
+	if _, o := get(""); o.From != "2026-11-01" || o.Total.Download != 400 || o.Total.Upload != 200 || o.Servers["vps.wg0"].Download != 200 {
+		t.Errorf("this month (the default), every node: %+v", o)
+	}
+	if _, o := get("?preset=today"); o.Step != "hour" || o.Total.Download != 200 || len(o.Servers) != 1 {
+		t.Errorf("today: %+v", o)
+	}
+	if _, o := get("?preset=last_month"); o.From != "2026-10-01" || o.To != "2026-10-31" || o.Total.Upload != 100 {
+		t.Errorf("last month: %+v", o)
+	}
+	if code, _ := get("?preset=never"); code != http.StatusBadRequest {
+		t.Errorf("unknown period: %d", code)
+	}
+}

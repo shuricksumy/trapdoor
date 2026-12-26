@@ -497,7 +497,7 @@ were missed (web down, agent unreachable) the traffic of the gap is spread over 
 marked *estimated* instead of showing up as one spike.
 
 The Traffic page shows any date range by day, month or year, for the whole server or one
-client, with each client's share, session count and online time, and exports CSV. Days,
+client, with each client's share, session count and online time, the total of both directions, and exports CSV. Days,
 months and years follow `TD_TZ`. Upload and download are from the client's point of view.
 
 **How long it is kept** (Admin → Backups → *Keep connection history*): forever by default,
@@ -524,7 +524,11 @@ glance and what needs attention anywhere.
 
 <img src="screenshots/home.png" width="720">
 
-- **Totals**: connected now, clients, and today's traffic over all servers.
+- **Totals** over all servers on every node: connected now, clients, and the traffic: downloaded,
+  uploaded and both together. *Today*, *This month* (shown first) or *Last month* sets the period,
+  also for the numbers and bars on the server cards (per hour for today, per day for a month).
+  The traffic comes from the recorded history, so a node that does not answer still counts, and
+  so does a removed server for the time it ran.
 - **Needs attention**, worst first, each with *Open* to the page that fixes it: a node that
   does not answer, a VPN container that stopped applying changes, a failed backup, a server that is not running or not set up, a CA, CRL or
   server certificate that ends soon, [emergency access](#emergency-access-for-an-old-device) that is
@@ -537,8 +541,8 @@ glance and what needs attention anywhere.
   stuck (VPN clients reconnect); `docker compose logs vpn` may say why it stopped.
   Update the `vpn` container together with the others: one from before this version gives no
   sign of life, and is not watched.
-- **A card per server**, grouped by machine › node: its state, who is online, today's traffic
-  per hour, and a badge with its own issues. A card opens the server's *Overview*.
+- **A card per server**, grouped by machine › node: its state, who is online, its traffic in
+  the chosen period, and a badge with its own issues. A card opens the server's *Overview*.
 - The menu has *Home* on top and the selected server's pages below it, under its name. The
   logo leads to Home as well. A server's Overview is at `/overview`.
 - **Switching servers**: above every server page a chip per server shows its state and who is
