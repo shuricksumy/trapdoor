@@ -204,7 +204,8 @@ type Event struct {
 // page through them. With quiet > 0, a down followed by an up of the same
 // client within quiet is dropped (a quick reconnect), and the session counts
 // as one. A session still open has no down; its up says so by having none.
-func (s *Stats) Events(ctx context.Context, from, to time.Time, name string, quiet time.Duration, offset, limit int) ([]Event, int, error) {
+// alwaysOn: only the clients marked always on.
+func (s *Stats) Events(ctx context.Context, from, to time.Time, name string, alwaysOn bool, quiet time.Duration, offset, limit int) ([]Event, int, error) {
 	if !to.After(from) {
 		return nil, 0, fmt.Errorf("%w: to is not after from", ErrBadQuery)
 	}
@@ -219,6 +220,10 @@ func (s *Stats) Events(ctx context.Context, from, to time.Time, name string, qui
 	if name != "" {
 		q += ` AND name = ?`
 		args = append(args, name)
+	}
+	if alwaysOn {
+		q += ` AND name IN (SELECT client FROM client_info WHERE agent = ? AND always_on = 1)`
+		args = append(args, s.Agent)
 	}
 	q += ` ORDER BY name, connected_at`
 	rows, err := s.DB.QueryContext(ctx, q, args...)

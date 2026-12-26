@@ -182,9 +182,10 @@ func (s *Server) dateRange(r *http.Request) (from, to time.Time, err error) {
 	return from, to, nil
 }
 
-// eventsQuery reads the events parameters: the period, a client, and quiet=1
-// to fold quick reconnects (the online / offline messages' quiet time).
-func (s *Server) eventsQuery(r *http.Request) (from, to time.Time, name string, quiet time.Duration, err error) {
+// eventsQuery reads the events parameters: the period, a client, always=1 for
+// only the clients marked always on, and quiet=1 to fold quick reconnects (the
+// online / offline messages' quiet time).
+func (s *Server) eventsQuery(r *http.Request) (from, to time.Time, name string, always bool, quiet time.Duration, err error) {
 	if from, to, err = s.dateRange(r); err != nil {
 		return
 	}
@@ -194,6 +195,7 @@ func (s *Server) eventsQuery(r *http.Request) (from, to time.Time, name string, 
 		err = fmt.Errorf("%w: invalid name", history.ErrBadQuery)
 		return
 	}
+	always = v.Get("always") == "1"
 	if v.Get("quiet") == "1" {
 		ps, _ := s.presenceSettings(r.Context())
 		quiet = time.Duration(ps.GraceMinutes) * time.Minute
@@ -204,14 +206,14 @@ func (s *Server) eventsQuery(r *http.Request) (from, to time.Time, name string, 
 // handleEvents is GET /api/v1/servers/{server}/history/events: ups and
 // downs, newest first, a page at a time.
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
-	from, to, name, quiet, err := s.eventsQuery(r)
+	from, to, name, always, quiet, err := s.eventsQuery(r)
 	if err != nil {
 		s.queryError(w, err)
 		return
 	}
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	ev, total, err := s.stats(r).Events(r.Context(), from, to, name, quiet, max(offset, 0), limit)
+	ev, total, err := s.stats(r).Events(r.Context(), from, to, name, always, quiet, max(offset, 0), limit)
 	if err != nil {
 		s.queryError(w, err)
 		return
@@ -221,7 +223,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 // handleEventsCSV is the same list as CSV, all of it, oldest first.
 func (s *Server) handleEventsCSV(w http.ResponseWriter, r *http.Request) {
-	from, to, name, quiet, err := s.eventsQuery(r)
+	from, to, name, always, quiet, err := s.eventsQuery(r)
 	if err != nil {
 		s.queryError(w, err)
 		return
@@ -229,7 +231,7 @@ func (s *Server) handleEventsCSV(w http.ResponseWriter, r *http.Request) {
 	st := s.stats(r)
 	var all []history.Event
 	for off := 0; ; off += 1000 {
-		page, total, err := st.Events(r.Context(), from, to, name, quiet, off, 1000)
+		page, total, err := st.Events(r.Context(), from, to, name, always, quiet, off, 1000)
 		if err != nil {
 			s.queryError(w, err)
 			return

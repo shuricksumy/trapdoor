@@ -78,7 +78,7 @@ given in full.
 | GET | `/api/v1/servers/{server}/client-info` | clients with a note or marked always on → `{"<name>":{"note","always_on"}}` |
 | PUT | `/api/v1/servers/{server}/client-info/{name}` | `{"note":"…"}` (at most 2000 characters, `""` removes it) and / or `{"always_on":true}`; what is left out stays → `{"note","always_on"}`; audited |
 | GET | `/api/v1/servers/{server}/down` | always-on clients that have been offline for 5 minutes → `[{"name","label","since"}]` (no `since`: never connected); also `down` per server in `GET /api/v1/servers` |
-| GET | `/api/v1/servers/{server}/history/events` | `?from&to` (dates), `name`, `quiet=1` (fold reconnects within the online / offline quiet time), `offset`, `limit` (≤ 1000) → `{"total","events":[{"time","name","up","from","lasted","merged"}]}`, newest first |
+| GET | `/api/v1/servers/{server}/history/events` | `?from&to` (dates), `name`, `always=1` (only clients marked always on), `quiet=1` (fold reconnects within the online / offline quiet time), `offset`, `limit` (≤ 1000) → `{"total","events":[{"time","name","up","from","lasted","merged"}]}`, newest first |
 | GET | `/api/v1/servers/{server}/history/events.csv` | the same, all of it, oldest first: `time,client,event,from,was_up_seconds,quick_reconnects` |
 | GET | `/api/v1/admins` | admins only → every account: `[{"id","username","role","source","has_password","disabled","last_login_at","last_login_ip","last_login_via","sessions","you"}]` |
 | POST | `/api/v1/admins` | `{"username","password","role"}` → 201 a local account; 409 when the name is taken |

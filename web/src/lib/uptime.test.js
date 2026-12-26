@@ -1,7 +1,7 @@
 // node --test: the uptime view's arithmetic.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bucketSpan, level, monthGrid, sortClients, uptimePct } from './uptime.js';
+import { anyAlwaysOn, bucketSpan, level, listed, monthGrid, sortClients, uptimePct } from './uptime.js';
 
 const now = new Date('2026-11-20T12:20:00Z');
 
@@ -107,4 +107,16 @@ test('stacked parts: short times are kept, not rounded away', async () => {
   assert.deepEqual(parts(0, 0, 0, true), []); // the future
   // the server's own row: up and down
   assert.equal(k(parts(3000, 3600, undefined, true)), 'on:3000 out:600');
+});
+
+test('only always on: the marked ones, everyone while none is marked, a picked client wins', () => {
+  const rows = [{ name: 'router' }, { name: 'phone' }, { name: 'nas' }];
+  const info = { router: { always_on: true }, phone: { note: 'x', always_on: false } };
+  const names = (o) => listed(rows, o).map((r) => r.name);
+  assert.deepEqual(names({ only: true, info }), ['router']);
+  assert.deepEqual(names({ only: false, info }), ['router', 'phone', 'nas']);
+  assert.deepEqual(names({ only: true, info: { phone: info.phone } }), ['router', 'phone', 'nas']);
+  assert.deepEqual(names({ name: 'phone', only: true, info }), ['phone']);
+  assert.equal(anyAlwaysOn(info), true);
+  assert.equal(anyAlwaysOn(null), false);
 });

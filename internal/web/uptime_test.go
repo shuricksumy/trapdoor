@@ -101,6 +101,28 @@ func TestUptimeAPI(t *testing.T) {
 	if !strings.Contains(rec.Header().Get("Content-Disposition"), "uptime-2026-11-20-2026-11-20.csv") {
 		t.Errorf("csv name: %s", rec.Header().Get("Content-Disposition"))
 	}
+	// only the clients marked always on: none yet, then anna; bob is not marked
+	events := "/api/v1/servers/openvpn/history/events"
+	period := "?from=2026-11-20&to=2026-11-20&always=1"
+	if rec = get(events + period); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"total":0`) {
+		t.Errorf("always, none marked: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO sessions (agent, name, client_id, real_address, connected_at, last_seen, disconnected_at)
+		VALUES ('openvpn', 'bob', 9, '', 1795168800, 1795168800, 1795174200)`); err != nil {
+		t.Fatal(err)
+	}
+	yes := true
+	for server, name := range map[string]string{"openvpn": "anna", "wg0": "bob"} { // a mark counts on its own server only
+		if err := db.SetClientInfo(ctx, server, name, nil, &yes); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rec = get(events + period); !strings.Contains(rec.Body.String(), `"total":2`) || strings.Contains(rec.Body.String(), "bob") {
+		t.Errorf("always: %s", rec.Body)
+	}
+	if rec = get(events + ".csv" + period); !strings.Contains(rec.Body.String(), "anna") || strings.Contains(rec.Body.String(), "bob") {
+		t.Errorf("always csv: %s", rec.Body)
+	}
 	// carol's open session belongs to wg0
 	rec = get("/api/v1/servers/wg0/history/uptime?range=24h")
 	_ = json.Unmarshal(rec.Body.Bytes(), &rep)

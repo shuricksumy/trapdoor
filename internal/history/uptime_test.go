@@ -127,7 +127,7 @@ func TestEvents(t *testing.T) {
 	add("carol", at(-3, 0), at(-2, 0)) // before the day: nothing
 	st := &Stats{DB: db, Agent: "openvpn"}
 	day := func(quiet time.Duration, name string) []Event {
-		ev, total, err := st.Events(ctx, base, base.Add(24*time.Hour), name, quiet, 0, 100)
+		ev, total, err := st.Events(ctx, base, base.Add(24*time.Hour), name, false, quiet, 0, 100)
 		if err != nil || total != len(ev) {
 			t.Fatalf("events: %v %d", err, total)
 		}
@@ -155,14 +155,14 @@ func TestEvents(t *testing.T) {
 		t.Errorf("quiet: %+v", ev)
 	}
 	// paging, newest first
-	page, total, _ := st.Events(ctx, base, base.Add(24*time.Hour), "", 0, 2, 2)
+	page, total, _ := st.Events(ctx, base, base.Add(24*time.Hour), "", false, 0, 2, 2)
 	if total != 6 || strings.Join(short(page), ",") != "09:01 anna up,09:00 anna down" {
 		t.Errorf("page: %v of %d", short(page), total)
 	}
-	if page, _, _ := st.Events(ctx, base, base.Add(24*time.Hour), "", 0, 50, 2); len(page) != 0 {
+	if page, _, _ := st.Events(ctx, base, base.Add(24*time.Hour), "", false, 0, 50, 2); len(page) != 0 {
 		t.Errorf("past the end: %v", page)
 	}
-	if _, _, err := st.Events(ctx, base, base, "", 0, 0, 10); !errors.Is(err, ErrBadQuery) {
+	if _, _, err := st.Events(ctx, base, base, "", false, 0, 0, 10); !errors.Is(err, ErrBadQuery) {
 		t.Errorf("empty period: %v", err)
 	}
 }
