@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { serverState, totals, bars, attention, chipsFit } from './home.js';
 
 const now = new Date('2026-12-23T12:00:00Z');
-const ovpn = { id: 'openvpn', name: 'OpenVPN', type: 'openvpn', pki_ready: true, openvpn_version: 'OpenVPN 2.7.10', clients: 21, connected: 3, today_in: 100, today_out: 50 };
-const wg = { id: 'wg.wg0', name: 'WireGuard wg0', type: 'wireguard', running: true, clients: 24, connected: 5, today_in: 10, today_out: 5 };
+const ovpn = { id: 'openvpn', name: 'OpenVPN', type: 'openvpn', pki_ready: true, openvpn_version: 'OpenVPN 2.7.10', clients: 21, connected: 3 };
+const wg = { id: 'wg.wg0', name: 'WireGuard wg0', type: 'wireguard', running: true, clients: 24, connected: 5 };
 
 test('state of a server', () => {
   assert.equal(serverState(ovpn).key, 'ok');
@@ -17,7 +17,7 @@ test('state of a server', () => {
 
 test('totals over every server', () => {
   const t = totals([ovpn, wg, { ...wg, id: 'x', stopped: true, connected: 7 }]);
-  assert.deepEqual(t, { servers: 3, running: 2, connected: 8, clients: 69, download: 60, upload: 120 });
+  assert.deepEqual(t, { servers: 3, running: 2, connected: 8, clients: 69 });
 });
 
 test('bars scale to the busiest hour', () => {

@@ -1,3 +1,8 @@
+<script module>
+  // The chosen period stays while you move between pages; a reload starts at this month.
+  let chosen = 'this_month';
+</script>
+
 <script>
   // Home: every server on every node at a glance, and what needs attention
   // anywhere. A card opens that server's own pages.
@@ -6,12 +11,34 @@
   import { navigate, selectServer, servers, settings, summaries, emergencies } from '../lib/state.svelte.js';
   import { bytes } from '../lib/format.js';
   import { machines, nodeOf, typeNames } from '../lib/location.js';
-  import { serverState, totals, bars, attention } from '../lib/home.js';
+  import { serverState, totals, bars, attention, periods } from '../lib/home.js';
 
   let backups = $state(null);
   onMount(() => {
     api('/backups').then((b) => (backups = b), () => {});
   });
+
+  // Traffic of the chosen period, read again whenever the servers' numbers are.
+  let period = $state(chosen);
+  let traffic = $state(null); // { key, total, servers, … }: key = the period it is for
+  let trafficError = $state('');
+  $effect(() => {
+    void summaries.list;
+    const key = period;
+    const ctl = new AbortController();
+    api('/traffic?preset=' + key, { signal: ctl.signal }).then(
+      (t) => {
+        traffic = { ...t, key };
+        trafficError = '';
+      },
+      (e) => e.name !== 'AbortError' && (trafficError = e.message),
+    );
+    return () => ctl.abort();
+  });
+  const pick = (key) => (period = chosen = key);
+  const when = $derived(periods.find((p) => p.key === (traffic?.key ?? period)).in);
+  const usage = (n) => (traffic ? bytes(n) : '–');
+  const none = { download: 0, upload: 0, series: [] };
 
   const list = $derived(summaries.list ?? []);
   const sum = $derived(totals(list));
@@ -38,11 +65,23 @@
   <div class="banner bad" role="alert">The servers cannot be read: {summaries.error}</div>
 {/if}
 
-<section class="summary" aria-label="All servers today">
+{#if trafficError}<div class="banner bad" role="alert">The traffic cannot be read: {trafficError}</div>{/if}
+
+<div class="period">
+  <span class="k" id="period-label">Traffic</span>
+  <div class="seg" role="radiogroup" aria-labelledby="period-label">
+    {#each periods as p (p.key)}
+      <button role="radio" aria-checked={period === p.key} onclick={() => pick(p.key)}>{p.label}</button>
+    {/each}
+  </div>
+</div>
+
+<section class="summary" aria-label="All servers">
   <div><span class="k">Connected now</span><span class="v">{summaries.list ? sum.connected : '–'}</span></div>
   <div><span class="k">Clients</span><span class="v">{summaries.list ? sum.clients : '–'}</span></div>
-  <div><span class="k">Downloaded today</span><span class="v">{summaries.list ? bytes(sum.download) : '–'}</span></div>
-  <div><span class="k">Uploaded today</span><span class="v">{summaries.list ? bytes(sum.upload) : '–'}</span></div>
+  <div><span class="k">Downloaded {when}</span><span class="v">{usage(traffic?.total.download)}</span></div>
+  <div><span class="k">Uploaded {when}</span><span class="v">{usage(traffic?.total.upload)}</span></div>
+  <div><span class="k">Total {when}</span><span class="v">{usage(traffic?.total.download + traffic?.total.upload)}</span></div>
 </section>
 
 <section class="panel attention">
@@ -78,6 +117,8 @@
       <div class="cards">
         {#each g.items as s (s.id)}
           {@const st = serverState(s)}
+          {@const t = traffic?.servers[s.id] ?? none}
+          {@const slots = traffic?.slots ?? 24}
           {@const mine = issuesOf(s.id)}
           <button class="card" class:emergency={!!emergencies.map[s.id]} class:current={s.id === servers.current} onclick={() => open(s.id)}>
             <span class="top">
@@ -91,11 +132,11 @@
               <span class="v">{st.key === 'ok' ? s.connected : '–'}</span>
               <span class="muted small">{st.key === 'ok' ? `of ${s.clients} online` : st.label.toLowerCase()}</span>
             </span>
-            <svg class="spark" viewBox="0 0 24 24" preserveAspectRatio="none" aria-hidden="true">
-              <line x1="0" y1="23.5" x2="24" y2="23.5" />
-              {#each bars(s.hours) as b (b.x)}<rect x={b.x + 0.15} y={24 - b.h} width="0.7" height={b.h} />{/each}
+            <svg class="spark" viewBox="0 0 {slots} 24" preserveAspectRatio="none" aria-hidden="true">
+              <line x1="0" y1="23.5" x2={slots} y2="23.5" />
+              {#each bars(t.series) as b (b.x)}<rect x={b.x + 0.15} y={24 - b.h} width="0.7" height={b.h} />{/each}
             </svg>
-            <span class="traffic mono small" title="Today, to and from the clients">↓{bytes(s.today_out)} ↑{bytes(s.today_in)}</span>
+            <span class="traffic mono small" title="To and from the clients, {when}"><span>↓{usage(t.download)} ↑{usage(t.upload)}</span><span class="sum">{usage(t.download + t.upload)} total</span></span>
           </button>
         {/each}
       </div>
@@ -109,9 +150,24 @@
   .page-head p { margin-top: var(--space-1); }
   .banner { margin-bottom: var(--space-4); }
 
+  .seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; background: var(--sunken); border-radius: var(--radius-s); width: fit-content; }
+  .seg button {
+    height: 30px;
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .seg button:hover { color: var(--ink); }
+  .seg button[aria-checked='true'] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
+  .period { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); margin-bottom: var(--space-3); }
   .summary {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     margin-bottom: var(--space-5);
     border-top: 1px solid var(--line);
     border-bottom: 1px solid var(--line);
@@ -167,11 +223,14 @@
   .spark { width: 100%; height: 36px; }
   .spark rect { fill: var(--accent); opacity: 0.85; }
   .spark line { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
-  .traffic { color: var(--ink-2); }
+  .traffic { display: grid; gap: 2px; color: var(--ink-2); }
+  .sum { color: var(--ink); }
 
   @media (max-width: 760px) {
     .summary { grid-template-columns: 1fr 1fr; }
-    .summary > div:nth-child(3) { padding-left: 0; border-left: 0; }
+    .period { justify-content: space-between; }
+    .summary > div:nth-child(odd) { padding-left: 0; border-left: 0; }
+    .summary > div:last-child { grid-column: 1 / -1; }
     .summary > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
     .list { padding: var(--space-2) var(--space-4) var(--space-3); }
     .nodes { display: grid; gap: var(--space-5); }

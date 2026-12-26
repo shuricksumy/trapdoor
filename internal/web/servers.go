@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"sync"
@@ -13,6 +14,7 @@ import (
 
 func (s *Server) registerServerControlRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/servers", s.handleServers)
+	mux.HandleFunc("GET /api/v1/traffic", s.handleTraffic)
 	mux.HandleFunc("POST /api/v1/servers/{server}/start", s.handleStartServer)
 	mux.HandleFunc("POST /api/v1/servers/{server}/stop", s.handleStopServer)
 	mux.HandleFunc("PUT /api/v1/servers/{server}/autostart", s.handleAutostart)
@@ -94,6 +96,22 @@ func (s *Server) handleServers(w http.ResponseWriter, r *http.Request) {
 	}
 	wg.Wait()
 	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// handleTraffic sums the traffic of every server on every node in a named
+// period, for Home.
+func (s *Server) handleTraffic(w http.ResponseWriter, r *http.Request) {
+	from, to, err := history.Preset(cmp.Or(r.URL.Query().Get("preset"), "this_month"), s.Now(), s.Location)
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	o, err := s.Stats.Overview(r.Context(), from, to, s.Location)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, o)
 }
 
 // summarize fills in the client counts of one server.

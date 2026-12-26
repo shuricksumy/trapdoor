@@ -135,6 +135,7 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
       with its old profile for a limited time to install a new one
 - [x] Home: every server on every node at a glance with what needs attention anywhere; server
       chips above every page instead of the dropdown
+- [x] Home: traffic of all nodes today, this month or last month, with the total of both directions
 - [x] NAT off for a routed network: per WireGuard / AmneziaWG server on the Network page, and
       `VPN_NAT_SUBNET=` (empty) for the whole vpn container (#179)
 - [x] How long the connection history is kept (sessions, traffic per client, attempts): forever

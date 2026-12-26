@@ -16,25 +16,30 @@ export function serverState(s) {
   return s.running ? { key: 'ok', label: 'Running' } : { key: 'bad', label: 'Not running' };
 }
 
-/** Numbers over all servers. download = to the clients (the server's bytes out). */
+/** Numbers over all servers, now. */
 export function totals(list) {
-  const t = { servers: 0, running: 0, connected: 0, clients: 0, download: 0, upload: 0 };
+  const t = { servers: 0, running: 0, connected: 0, clients: 0 };
   for (const s of list ?? []) {
     t.servers++;
     if (serverState(s).key === 'ok') t.running++;
     if (!s.stopped) t.connected += s.connected ?? 0;
     t.clients += s.clients ?? 0;
-    t.download += s.today_out ?? 0;
-    t.upload += s.today_in ?? 0;
   }
   return t;
 }
 
-/** SVG bars for a day's traffic per hour: [{ x, h }] in a 24 × height box (an hour is 1 wide). */
-export function bars(hours, height = 24) {
-  const max = Math.max(0, ...(hours ?? []));
+/** The periods Home can show the traffic of (GET /traffic?preset=); in: for "Downloaded …". */
+export const periods = [
+  { key: 'today', label: 'Today', in: 'today' },
+  { key: 'this_month', label: 'This month', in: 'this month' },
+  { key: 'last_month', label: 'Last month', in: 'last month' },
+];
+
+/** SVG bars for traffic per hour or day: [{ x, h }], each step 1 wide, height tall at most. */
+export function bars(series, height = 24) {
+  const max = Math.max(0, ...(series ?? []));
   if (!max) return [];
-  return hours.map((n, x) => ({ x, h: n ? Math.max(1, (n / max) * height) : 0 })).filter((b) => b.h > 0);
+  return series.map((n, x) => ({ x, h: n ? Math.max(1, (n / max) * height) : 0 })).filter((b) => b.h > 0);
 }
 
 /** A node whose VPN container stopped applying changes (since: its last sign of life). */

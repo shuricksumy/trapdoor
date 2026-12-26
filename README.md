@@ -64,8 +64,8 @@ each device may reach, and back it all up.
 - **OpenVPN, WireGuard and AmneziaWG** side by side, as many as you need (e.g. OpenVPN on UDP
   1194 and TCP 443, a WireGuard and an AmneziaWG server), on this machine and on other hosts
   from one web UI: nodes join it by themselves ([how](docs/guide.md#nodes))
-- **Home**: with several servers, every one at a glance (who is online, today's traffic per
-  hour) and what needs attention anywhere; a chip per server above every page to switch
+- **Home**: with several servers, every one at a glance (who is online, traffic today,
+  this month or last month, in total and per server) and what needs attention anywhere; a chip per server above every page to switch
   ([how](docs/guide.md#home-and-switching-servers))
 - **Servers page**: every server on every machine with its state, clients, connected devices
   and today's traffic; start, stop, autostart on / off, backup, remove

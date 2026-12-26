@@ -139,6 +139,7 @@
   <section class="totals" class:loading aria-label="Totals">
     <div><span class="k">Downloaded</span><span class="v">{bytes(report.total.download)}</span></div>
     <div><span class="k">Uploaded</span><span class="v">{bytes(report.total.upload)}</span></div>
+    <div class="sum"><span class="k">Total</span><span class="v">{bytes(total)}</span></div>
     <div><span class="k">Sessions</span><span class="v">{report.total.sessions}</span></div>
     <div><span class="k">Online time</span><span class="v">{duration(report.total.online_seconds)}</span></div>
   </section>
@@ -224,7 +225,7 @@
 
   .totals {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     margin-bottom: var(--space-4);
     border-top: 1px solid var(--line);
     border-bottom: 1px solid var(--line);
@@ -249,7 +250,8 @@
 
   @media (max-width: 760px) {
     .totals { grid-template-columns: 1fr 1fr; }
-    .totals > div:nth-child(3) { padding-left: 0; border-left: 0; }
+    .totals > div:nth-child(3), .totals > div:nth-child(4) { padding-left: 0; border-left: 0; }
+    .totals > .sum { grid-column: 1 / -1; }
     .totals > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
     .hide-s { display: none; }
     .range .field { flex: 1 1 40%; min-width: 0; }
