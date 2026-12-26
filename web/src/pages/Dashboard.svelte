@@ -6,6 +6,7 @@
   import { settings, toast, servers, emergencyFor } from '../lib/state.svelte.js';
   import Dialog from '../lib/Dialog.svelte';
   import TodayTrace from '../lib/TodayTrace.svelte';
+  import { clientPage } from '../lib/client.js';
   import { setClientNames, clientName, clientTitle } from '../lib/names.svelte.js';
   import { crlAttention } from '../lib/crl.js';
   import { refusedWhy, stuck } from '../lib/emergency.js';
@@ -148,7 +149,7 @@
       <ul class="list">
         {#each live.sessions as s (s.client_id)}
           <li>
-            <span class="pill {s.emergency ? 'bad' : 'ok'}" title={s.emergency ? 'Connected through emergency access' : clientTitle(s.name)}>{clientName(s.name)}{s.emergency ? ' · emergency' : ''}</span>
+            <a class="pill {s.emergency ? 'bad' : 'ok'}" href={clientPage(s.name)} title={s.emergency ? 'Connected through emergency access' : clientTitle(s.name)}>{clientName(s.name)}{s.emergency ? ' · emergency' : ''}</a>
             <span class="mono faint">{s.virtual_address}</span>
             <span class="muted small right">{duration((now - new Date(s.connected_since)) / 1000)}, {bytes(s.bytes_sent + s.bytes_received)}</span>
           </li>
@@ -186,19 +187,19 @@
         {/each}
         {#each refused as r (r.name)}
           <li>
-            <span class="pill bad" title={clientTitle(r.name)}>{clientName(r.name)}</span>
-            <span class="muted small right">Back, but cannot connect: {refusedWhy(r)}. <a href="/clients?q={encodeURIComponent(r.name)}">Help it</a></span>
+            <a class="pill bad" href={clientPage(r.name)} title={clientTitle(r.name)}>{clientName(r.name)}</a>
+            <span class="muted small right">Back, but cannot connect: {refusedWhy(r)}. <a href={clientPage(r.name)}>Help it</a></span>
           </li>
         {/each}
         {#each loops as l (l.name)}
           <li>
-            <span class="pill warn" title={clientTitle(l.name)}>{clientName(l.name)}</span>
+            <a class="pill warn" href={clientPage(l.name)} title={clientTitle(l.name)}>{clientName(l.name)}</a>
             <span class="muted small right" title={loopHint(l)}>{looping(l) ? 'Keeps reconnecting' : 'Kept reconnecting'}: {times(l.count)} in the last 24 hours. <a href="/sessions">Why?</a></span>
           </li>
         {/each}
         {#each attention as { c, st } (c.serial)}
           <li>
-            <span class="pill {st.tone}" title={clientTitle(c.name)}>{clientName(c.name)}</span>
+            {#if c.kind === 'server'}<span class="pill {st.tone}">{clientName(c.name)}</span>{:else}<a class="pill {st.tone}" href={clientPage(c.name)} title={clientTitle(c.name)}>{clientName(c.name)}</a>{/if}
             {#if c.kind === 'server'}<span class="faint small">server certificate</span>{/if}
             <span class="muted small right">{st.key === 'expired' ? 'Expired' : 'Expires'} {relative(c.not_after)}</span>
             {#if c.kind === 'server'}

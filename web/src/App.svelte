@@ -1,6 +1,7 @@
 <script>
   import { readOnly, updateShown, route, session, navigate, toasts, toast, settings, servers, setServers, setNodes, setEmergencies, currentServer, multi, repoURL, versionURL, shortVersion } from './lib/state.svelte.js';
   import { api, poll, reloadServers, loadSummaries } from './lib/api.js';
+  import { clientName } from './lib/names.svelte.js';
   import { typeNames, nodeOf, where } from './lib/location.js';
   import { vpnSilentText } from './lib/home.js';
   import ServerChips from './lib/ServerChips.svelte';
@@ -14,6 +15,7 @@
   import Login from './pages/Login.svelte';
   import Dashboard from './pages/Dashboard.svelte';
   import Certificates from './pages/Certificates.svelte';
+  import Client from './pages/Client.svelte';
   import Sessions from './pages/Sessions.svelte';
   import Statistics from './pages/Statistics.svelte';
   import Uptime from './pages/Uptime.svelte';
@@ -61,7 +63,7 @@
   // page; with one, "/" is that server's Overview.
   const homePage = { path: '/', label: 'Home', icon: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', component: Home };
   const onHome = $derived(route.path === '/' && multi());
-  const isActive = (p) => route.path === p.path || (p.path === '/overview' && route.path === '/' && !multi());
+  const isActive = (p) => route.path === p.path || (p.path === '/clients' && route.path === '/client') || (p.path === '/overview' && route.path === '/' && !multi());
   // Every page that runs trapdoor itself except My account (which is under your name).
   const adminArea = () => route.path !== '/account' && serverFree.includes(route.path);
   const free = $derived(serverFree.includes(route.path) || onHome);
@@ -96,7 +98,9 @@
             ? { component: Setup }
           : onHome
             ? homePage
-            : (navPages.find((p) => p.path === route.path) ?? navPages[0]),
+            : route.path === '/client'
+              ? { component: Client }
+              : (navPages.find((p) => p.path === route.path) ?? navPages[0]),
   );
 
   // Old address of the OpenVPN clients page.
@@ -187,7 +191,7 @@
 
   $effect(() => {
     const titles = { '/login': 'Log in', '/account': 'My account', '/admins': 'Admins', '/backups': 'Backups', '/notifications': 'Notifications', '/audit': 'Audit log', '/setup': 'Setup', '/servers/new': 'Add a server', '/nodes': 'Nodes', '/hosts': 'Nodes', '/servers': 'Servers' };
-    const name = onHome ? 'Home' : (titles[route.path] ?? navPages.find((p) => p.path === route.path)?.label ?? 'Overview');
+    const name = onHome ? 'Home' : route.path === '/client' ? clientName(route.query.get('name') ?? '') : (titles[route.path] ?? navPages.find((p) => p.path === route.path)?.label ?? 'Overview');
     document.title = `${name} · Trapdoor`;
   });
 </script>
@@ -287,7 +291,7 @@
           <button class="btn small primary" disabled={starting} onclick={startCurrent}>{starting ? 'Starting…' : 'Start'}</button>
         </div>
       {/if}
-      {#key servers.current}
+      {#key servers.current + (route.path === '/client' ? `/${route.query.get('name')}` : '')}
         <current.component />
       {/key}
     </main>

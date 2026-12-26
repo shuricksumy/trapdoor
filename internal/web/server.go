@@ -197,6 +197,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/v1/servers/{server}/stats.csv", s.handleStatsCSV)
 	api.HandleFunc("GET /api/v1/servers/{server}/history/sessions", s.handleHistorySessions)
 	api.HandleFunc("GET /api/v1/servers/{server}/history/uptime", s.handleUptime)
+	api.HandleFunc("GET /api/v1/servers/{server}/history/client/{name}", s.handleClientHistory)
 	api.HandleFunc("POST /api/v1/servers/{server}/tools/{tool}", s.handleTool)
 	api.HandleFunc("GET /api/v1/servers/{server}/history/events", s.handleEvents)
 	api.HandleFunc("GET /api/v1/servers/{server}/history/events.csv", s.handleEventsCSV)

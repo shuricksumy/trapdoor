@@ -45,5 +45,5 @@ test('Home: stuck devices and emergency access need attention, revoked ones do n
   const off = attention([{ ...s, emergency: undefined }], { now });
   assert.equal(off.length, 1);
   assert.match(off[0].text, /Cabin router is back but cannot connect/);
-  assert.equal(off[0].path, '/clients?q=cabin');
+  assert.equal(off[0].path, '/client?name=cabin');
 });

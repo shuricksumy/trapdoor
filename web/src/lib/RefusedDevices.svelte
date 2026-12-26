@@ -3,6 +3,7 @@
   // Clients page; list: GET /attempts → refused.
   import { relative, dateTime } from './format.js';
   import { emergencyFor } from './state.svelte.js';
+  import { clientPage } from './client.js';
   import { refusedWhy } from './emergency.js';
 
   let { list = [], onemergency } = $props();
@@ -15,7 +16,7 @@
     <ul>
       {#each shown as r (r.name)}
         <li>
-          <span class="pill {r.revoked ? 'off' : 'bad'}" title={r.label ? `Config name: ${r.name}` : undefined}>{r.label || r.name}</span>
+          <a class="pill {r.revoked ? 'off' : 'bad'}" href={clientPage(r.name)} title={r.label ? `Config name: ${r.name}` : undefined}>{r.label || r.name}</a>
           <span class="why">Refused: {refusedWhy(r)}. <span class="faint">Last try <span title={dateTime(r.last)}>{relative(r.last)}</span> from <span class="mono">{r.ip}</span>.</span></span>
           <button class="btn small admin-only" onclick={() => onemergency(r)}>Emergency access</button>
         </li>
