@@ -133,9 +133,9 @@
         <span class="hint">
           Leave empty to get any free address.
           {#if server?.server_ip}The server is {server.server_ip}.{/if}
-          {#if taken.length}Taken: {taken.join(', ')}.{/if}
         </span>
       </label>
+      {#if taken.length}<details class="taken"><summary>{taken.length} {taken.length === 1 ? 'address is' : 'addresses are'} taken</summary><p class="small muted">{taken.join(', ')}</p></details>{/if}
 
       <label class="check">
         <input type="checkbox" bind:checked={form.full_tunnel} />
@@ -213,6 +213,9 @@
 </Dialog>
 
 <style>
+  .taken { margin-top: calc(-1 * var(--space-2)); font-size: var(--step--1); }
+  .taken summary { cursor: pointer; color: var(--ink-2); }
+  .taken p { margin: var(--space-1) 0 0; }
   .form { display: grid; gap: var(--space-4); }
   .check { display: flex; gap: var(--space-2); align-items: flex-start; }
   .check input { height: auto; margin-top: 4px; }

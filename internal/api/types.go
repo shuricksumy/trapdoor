@@ -63,6 +63,15 @@ type ServerSummary struct {
 	// Refused: known clients that try to connect and are turned away
 	// (OpenVPN), the latest first.
 	Refused []RefusedClient `json:"refused,omitempty"`
+	// Down: clients marked "always on" that are offline.
+	Down []DownClient `json:"down,omitempty"`
+}
+
+// DownClient is a client that should always be online but is not.
+type DownClient struct {
+	Name  string     `json:"name"`
+	Label string     `json:"label,omitempty"` // display name
+	Since *time.Time `json:"since,omitempty"` // nil: it was never connected
 }
 
 // RefusedClient is a client of this server whose device is back but cannot

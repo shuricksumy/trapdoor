@@ -18,6 +18,7 @@
 
   let certs = $state([]);
   let notify = $state({}); // name → true: online / offline messages on
+  let info = $state({}); // notes and always-on marks
   let live = $state([]);
   let usage = $state({}); // when last seen, this month's traffic
   let loadError = $state('');
@@ -35,6 +36,7 @@
     api('/attempts?days=1').then((a) => (refused = a.refused ?? [])).catch(() => {});
     api('/emails').then((m) => (emails = m)).catch(() => {});
     api('/notify').then((m) => (notify = m)).catch(() => {});
+    api('/client-info').then((m) => (info = m)).catch(() => {});
     try {
       staticIPs = (await api('/network')).static_ips ?? {};
     } catch {
@@ -48,7 +50,7 @@
   // Server certificates are not clients; they are managed with the server setup.
   const clientCerts = $derived(certs.filter((c) => c.kind !== 'server'));
   const replaced = $derived(clientCerts.filter((c) => !c.current).sort((a, b) => a.name.localeCompare(b.name)));
-  const rows = $derived(clientRows(certs, { ...usage, live, staticIPs, emails, notify, refused, emergency: emergencyFor, warnDays: settings.expiryWarnDays }));
+  const rows = $derived(clientRows(certs, { ...usage, live, staticIPs, emails, notify, info, refused, emergency: emergencyFor, warnDays: settings.expiryWarnDays }));
   const expired = $derived(rows.filter((r) => r.state === 'expired').length);
   const expiring = $derived(rows.filter((r) => r.state === 'expiring').length);
 

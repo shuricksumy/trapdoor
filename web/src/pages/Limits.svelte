@@ -7,9 +7,10 @@
   import { clientName, clientTitle, loadClientNames } from '../lib/names.svelte.js';
   import { bytes } from '../lib/format.js';
   import Dialog from '../lib/Dialog.svelte';
+  import LimitsDialog from '../lib/LimitsDialog.svelte';
   import Pager from '../lib/Pager.svelte';
   import { paginate, savedSize } from '../lib/pager.js';
-  import { speedPair, quotaText, usagePct, periodText, ownGroups, toForm, fromForm, overText, summary, resetsIn, serverForm, fromServerForm, money, typeSpeed } from '../lib/limits.js';
+  import { speedPair, quotaText, usagePct, ownGroups, summary, resetsIn, serverForm, fromServerForm, money, typeSpeed } from '../lib/limits.js';
 
   const server = currentServer();
   let data = $state(null);
@@ -50,37 +51,9 @@
   const sh = $derived(data?.shaping);
   const addr = (name) => sh?.addresses?.[name];
 
-  // The dialog: the server's defaults (name = ''), or one client's own values.
-  let dlg = $state({ open: false, name: '', form: null, own: null, error: '', busy: false });
-  function edit(row) {
-    if (!row) {
-      dlg = { open: true, name: '', form: toForm(def), own: { speed: true, usage: true, over: true, prio: true }, error: '', busy: false };
-      return;
-    }
-    dlg = { open: true, name: row.name, form: toForm(row.limit), own: ownGroups(row.own), error: '', busy: false };
-  }
-  async function save(e) {
-    e?.preventDefault();
-    let body;
-    try {
-      body = fromForm(dlg.form, dlg.own);
-    } catch (err) {
-      dlg.error = err.message;
-      return;
-    }
-    dlg.busy = true;
-    try {
-      data = dlg.name
-        ? await api(`/limits/clients/${encodeURIComponent(dlg.name)}`, { method: 'PUT', body })
-        : await api('/limits/default', { method: 'PUT', body });
-      dlg.open = false;
-      toast(dlg.name ? `Limits of ${clientName(dlg.name)} saved` : 'Defaults saved');
-    } catch (err) {
-      dlg.error = err.message;
-    } finally {
-      dlg.busy = false;
-    }
-  }
+  // The dialog: the server's defaults (row = null), or one client's own values.
+  let dlg = $state({ open: false, row: null });
+  const edit = (row) => (dlg = { open: true, row });
   async function reset(row) {
     busy = row.name;
     try {
@@ -137,8 +110,6 @@
   const nowShort = (r) => (r.state === 'slowed' ? `slowed · ${sp(r.speed.down ?? 0, r.speed.up ?? 0)}` : stateText[r.state]);
   const stateText = { full: 'full speed', capped: 'normal', slowed: 'slowed', blocked: 'blocked' };
   const stateKind = { full: 'off', capped: 'ok', slowed: 'warn', blocked: 'bad' };
-  const defaultOf = (g) =>
-    g === 'speed' ? speedPair(def.down, def.up) : g === 'usage' ? (def.quota_mb ? `${quotaText(def.quota_mb)} ${periodText[def.period]}` : 'no limit') : g === 'prio' ? def.priority : overText(def);
 </script>
 
 <header class="head">
@@ -238,69 +209,7 @@
   </section>
 {/if}
 
-<Dialog bind:open={dlg.open} title={dlg.name ? `Limits of ${clientName(dlg.name)}` : 'Defaults for every client'}>
-  {#if dlg.form}
-    <form class="dlg" onsubmit={save} id="limits-form">
-      <!-- In the legend: a disabled fieldset keeps its legend's controls usable. -->
-      {#snippet group(key, title)}
-        <legend>
-          {#if dlg.name}
-            <label class="check own">
-              <input type="checkbox" bind:checked={dlg.own[key]} />
-              <span><strong>{title}</strong> <span class="faint">{dlg.own[key] ? 'its own' : `the default: ${defaultOf(key)}`}</span></span>
-            </label>
-          {:else}
-            <strong class="gtitle">{title}</strong>
-          {/if}
-        </legend>
-      {/snippet}
-
-      <fieldset disabled={!!dlg.name && !dlg.own.speed}>
-        {@render group('speed', 'Speed')}
-        <div class="row">
-          <label class="field"><span>Download, Mbit/s</span><input bind:value={dlg.form.down} inputmode="decimal" placeholder="unlimited" /></label>
-          <label class="field"><span>Upload, Mbit/s</span><input bind:value={dlg.form.up} inputmode="decimal" placeholder="unlimited" /></label>
-        </div>
-        <p class="info">ⓘ {speedHint} The server's own network and its plan set a limit too; a speed above what the server can do changes nothing.</p>
-      </fieldset>
-
-      <fieldset disabled={!!dlg.name && !dlg.own.prio}>
-        {@render group('prio', 'Priority')}
-        <select bind:value={dlg.form.priority} aria-label="Priority">
-          <option value="high">High: goes first when the link is busy</option>
-          <option value="normal">Normal</option>
-          <option value="low">Low: gets what is left</option>
-        </select>
-        {#if !linked}<p class="info warn">Priorities need the server's link speed: set it in Server settings.</p>{/if}
-      </fieldset>
-
-      <fieldset disabled={!!dlg.name && !dlg.own.usage}>
-        {@render group('usage', 'Usage limit')}
-        <div class="row">
-          <label class="field"><span>GB (both directions)</span><input bind:value={dlg.form.quota} inputmode="decimal" placeholder="no limit" /></label>
-          <label class="field"><span>Per</span>
-            <select bind:value={dlg.form.period}><option value="day">day</option><option value="week">week (from Monday)</option><option value="month">month</option></select>
-          </label>
-        </div>
-      </fieldset>
-
-      <fieldset disabled={!!dlg.name && !dlg.own.over}>
-        {@render group('over', 'When the limit is reached')}
-        <label class="check"><input type="radio" name="over" value={false} bind:group={dlg.form.block} /><span>Slow down to</span></label>
-        <div class="row indent">
-          <label class="field"><span>Download, Mbit/s</span><input bind:value={dlg.form.slow_down} inputmode="decimal" disabled={dlg.form.block} /></label>
-          <label class="field"><span>Upload, Mbit/s</span><input bind:value={dlg.form.slow_up} inputmode="decimal" disabled={dlg.form.block} /></label>
-        </div>
-        <label class="check"><input type="radio" name="over" value={true} bind:group={dlg.form.block} /><span>Block until the period ends <span class="faint">(stays connected, nothing gets through)</span></span></label>
-      </fieldset>
-      {#if dlg.error}<p class="err" role="alert">{dlg.error}</p>{/if}
-    </form>
-  {/if}
-  {#snippet actions()}
-    <button class="btn" onclick={() => (dlg.open = false)}>Cancel</button>
-    <button class="btn primary" type="submit" form="limits-form" disabled={dlg.busy}>{dlg.busy ? 'Saving…' : 'Save'}</button>
-  {/snippet}
-</Dialog>
+<LimitsDialog bind:open={dlg.open} row={dlg.row} {data} onsaved={(d) => (data = d)} />
 
 <Dialog bind:open={sdlg.open} title="Server settings">
   {#if sdlg.form}
@@ -382,7 +291,6 @@
   .srvbar dt { font-size: var(--step--1); color: var(--ink-3); }
   .srvbar dd { margin: 0; font-weight: 500; }
   .info { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-s); background: var(--sunken); color: var(--ink-2); font-size: var(--step--1); line-height: 1.45; }
-  .info.warn { background: var(--warn-soft); color: var(--warn); }
   .row.three { grid-template-columns: 1fr 1fr 1fr; }
   td.num, th.num { text-align: right; }
   .m-only { display: none; }
@@ -390,14 +298,9 @@
   .dlg { display: grid; gap: var(--space-4); }
   fieldset { display: grid; gap: var(--space-2); margin: 0; padding: 0 0 var(--space-3); border: 0; border-bottom: 1px solid var(--line); min-width: 0; }
   fieldset:last-of-type { border-bottom: 0; }
-  fieldset:disabled .row, fieldset:disabled > .check:not(.own) { opacity: 0.45; }
-  .own { align-items: flex-start; }
-  .own input, .check input { height: auto; }
   .gtitle { display: block; }
   legend { padding: 0; margin-bottom: var(--space-1); }
-  input:disabled { opacity: 0.55; }
   .row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
-  .indent { padding-left: 24px; }
   .err { margin: 0; color: var(--bad); }
   @media (max-width: 760px) {
     .tiles { grid-template-columns: 1fr 1fr; }
@@ -424,6 +327,5 @@
     .m-only { display: inline-flex; }
     .list .bar { max-width: none; }
     .list td.use { width: auto; }
-    .indent { padding-left: 0; }
   }
 </style>

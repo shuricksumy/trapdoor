@@ -61,7 +61,7 @@
     {/each}
   </div>
   <div class="find">
-    <input class="search" type="search" placeholder="Name, address or email" aria-label="Search" bind:value={search} />
+    <input class="search" type="search" placeholder="Name, address or note" aria-label="Search" bind:value={search} />
     <!-- Phones have no column headers to click -->
     <div class="sort">
       <select aria-label="Sort by" bind:value={() => base, (v) => (sort = v)}>{#each listSorts as s (s.key)}<option value={s.key}>{s.phone ?? s.label}</option>{/each}</select>
@@ -97,7 +97,7 @@
                 <div class="client">
                   <span class={{ avatar: true, on: r.online }} aria-hidden="true">{r.label.slice(0, 1).toUpperCase()}</span>
                   <div class="names">
-                    <a class="client-link" href={clientPage(r.name)}>{r.label}</a>{#if r.notify}<span class="bell" title="Online / offline messages on">🔔</span>{/if}
+                    <a class="client-link" href={clientPage(r.name)}>{r.label}</a>{#if r.notify}<span class="bell" title="Online / offline messages on">🔔</span>{/if}{#if r.note}<span class="bell" title={r.note}>📝</span>{/if}{#if r.alwaysOn}<span class="tag" title="It should always be online">Always on</span>{/if}
                     {#if r.label !== r.name || r.email}
                       <span class="second faint small">{#if r.label !== r.name}<span class="mono" title="Config name">{r.name}</span>{/if}{#if r.email}<span>{r.email}</span>{/if}</span>
                     {/if}
@@ -108,7 +108,7 @@
                 <div class="state">
                 {#if r.state === 'off'}<span class="pill {offLabel === 'Revoked' ? 'bad' : 'warn'}">{offLabel}</span>
                 {:else if r.online}<span class="pill ok">Online</span><span class="faint small when" title="Since {dateTime(r.since)}">{duration((now - new Date(r.since)) / 1000)}</span>
-                {:else}<span class="pill off">Offline</span><span class="faint small when" title={dateTime(r.lastSeen)}>{r.lastSeen ? relative(r.lastSeen, now) : 'never online'}</span>{/if}
+                {:else}<span class="pill {r.alwaysOn ? 'bad' : 'off'}" title={r.alwaysOn ? 'It should always be online' : undefined}>Offline</span><span class="faint small when" title={dateTime(r.lastSeen)}>{r.lastSeen ? relative(r.lastSeen, now) : 'never online'}</span>{/if}
                 </div>
                 {#if r.emergency}<span class="line bad">Emergency access, {timeLeft(r.emergency.until)} left</span>
                 {:else if r.refused && !r.online}<span class="line warn">Tries to connect, refused</span>{/if}
@@ -169,6 +169,7 @@
   .second { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
   .bell { margin-left: 4px; font-size: 12px; cursor: help; }
   .state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2); }
+  .tag { margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--ink-2); font-size: 11px; white-space: nowrap; }
   .when { white-space: nowrap; }
   .line { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; }
   .line.bad { color: var(--bad); }

@@ -6,9 +6,9 @@
   import { api, apiURL, poll } from '../lib/api.js';
   import { bytes, date, dateTime, duration, relative } from '../lib/format.js';
   import { currentServer, emergencyFor, navigate, readOnly, route, settings } from '../lib/state.svelte.js';
-  import { setClientNames } from '../lib/names.svelte.js';
-  import { clientDays, clientPills, historyClock, ipOf, loginText } from '../lib/client.js';
-  import { certAction, peerAction, setNotify } from '../lib/clientActions.js';
+  import { clientName, setClientNames } from '../lib/names.svelte.js';
+  import { clientDays, clientPage, clientPills, historyClock, ipOf, loginText, networkOf } from '../lib/client.js';
+  import { certAction, peerAction, setInfo, setNotify } from '../lib/clientActions.js';
   import { money, overText, quotaText, resetsIn, speedPair, usagePct } from '../lib/limits.js';
   import { kind as attemptKind, times } from '../lib/attempts.js';
   import { refusedWhy, timeLeft } from '../lib/emergency.js';
@@ -18,7 +18,9 @@
   import CheckClient from '../lib/CheckClient.svelte';
   import DisplayName from '../lib/DisplayName.svelte';
   import EmergencyDialog from '../lib/EmergencyDialog.svelte';
+  import LimitsDialog from '../lib/LimitsDialog.svelte';
   import NetworkDialog from '../lib/NetworkDialog.svelte';
+  import NoteDialog from '../lib/NoteDialog.svelte';
   import PeerConfig from '../lib/PeerConfig.svelte';
   import PeerConfirm from '../lib/PeerConfirm.svelte';
   import PeerForm from '../lib/PeerForm.svelte';
@@ -42,6 +44,9 @@
   let sessions = $state([]);
   let month = $state(null);
   let network = $state(null);
+  let srvNet = $state(null); // OpenVPN: the server's own network settings
+  let named = $state([]); // its named networks
+  let info = $state({ note: '', always_on: false });
   let auth = $state(null);
   let defaults = $state(null); // WireGuard: the server's client defaults
   let limits = $state(null);
@@ -56,11 +61,12 @@
   const label = $derived(cert?.notes || peer?.notes || name);
   const online = $derived(live.length > 0);
   const em = $derived(emergencyFor(name));
-  const pills = $derived(clientPills({ cert, peer, online, warnDays: settings.expiryWarnDays }));
+  const pills = $derived(clientPills({ cert, peer, online, alwaysOn: info.always_on, warnDays: settings.expiryWarnDays }));
   const usable = $derived(cert ? cert.status === 'valid' : !!peer && !peer.disabled);
   const row = $derived(limits?.clients?.find((c) => c.name === name));
   const pct = $derived(row ? usagePct(row.used, row.limit.quota_mb) : null);
   const days = $derived(uptime ? clientDays(uptime, name, now, record?.first_seen) : null);
+  const nets = $derived(peer || network ? networkOf(name, { net: network, server: srvNet, named, peer, peers, defaults }) : null);
   const recent = $derived(sessions.slice(0, 8));
   const address = $derived(peer?.address || live.find((s) => s.virtual_address)?.virtual_address || network?.static_ip || '');
   // Seen by the live list before the recorded history has it.
@@ -104,8 +110,11 @@
     get('/limits', (r) => (limits = r));
     get('/emails', (r) => (email = r[name] ?? ''));
     get('/notify', (r) => (notify = !!r[name]));
+    get('/client-info', (r) => (info = r[name] ?? { note: '', always_on: false }));
     if (vpn) {
       get(`/certs/${at}/network`, (r) => (network = r));
+      get('/network', (r) => (srvNet = r));
+      get('/named-networks', (r) => (named = r.networks));
       get(`/certs/${at}/auth`, (r) => (auth = r));
     } else get('/settings', (r) => (defaults = r));
   }
@@ -146,6 +155,8 @@
   let checking = $state(false);
   let twoFactor = $state(false);
   let netOpen = $state(false);
+  let noting = $state(false);
+  let limiting = $state(false);
   let mailing = $state(false);
   let naming = $state(false);
   let confirm = $state({ open: false, kind: '' });
@@ -170,6 +181,12 @@
     if (await setNotify(name, !notify)) notify = !notify;
     saving = false;
   }
+  async function toggleAlways() {
+    saving = true;
+    const r = await setInfo(name, { always_on: !info.always_on }, info.always_on ? 'No longer marked always on.' : 'Marked always on: Home and Overview say when it is offline.');
+    if (r) info = r;
+    saving = false;
+  }
   async function setDisabled(disabled) {
     if (await peerAction(name, disabled ? 'disable' : 'enable')) reload();
   }
@@ -179,10 +196,31 @@
   <div><dt>{k}</dt><dd class:mono>{v}</dd></div>
 {/snippet}
 
-{#snippet messages()}
+{#snippet toggle(id, text, on, change, hint)}
   <div>
-    <dt id="messages">Online / offline messages</dt>
-    <dd><button class={{ switch: true, on: notify }} role="switch" aria-checked={notify} aria-labelledby="messages" disabled={saving || readOnly()} title={readOnly() ? undefined : notify ? 'Click to turn off' : 'Click to turn on'} onclick={toggleNotify}><i></i>{notify ? 'On' : 'Off'}</button></dd>
+    <dt {id} title={hint}>{text}</dt>
+    <dd><button class={{ switch: true, on }} role="switch" aria-checked={on} aria-labelledby={id} disabled={saving || readOnly()} title={readOnly() ? hint : `${hint} Click to turn it ${on ? 'off' : 'on'}.`} onclick={change}><i></i>{on ? 'On' : 'Off'}</button></dd>
+  </div>
+{/snippet}
+
+{#snippet switches()}
+  {@render toggle('messages', 'Online / offline messages', notify, toggleNotify, 'A message each time it goes online or offline.')}
+  {@render toggle('always', 'Always on', info.always_on, toggleAlways, 'It should always be online, like a router: Home and Overview say when it is not.')}
+{/snippet}
+
+{#snippet netlist(title, list, none)}
+  <div class="nets">
+    <h3>{title}</h3>
+    {#if list.length}
+      <ul>
+        {#each list as n, i (i)}
+          <li>
+            <span>{#if n.name}{n.name}{:else}<span class="mono">{n.nets.join(', ')}</span>{/if}{#if n.via}<span class="faint small via">behind <a class="client-link" href={clientPage(n.via)}>{clientName(n.via)}</a></span>{/if}</span>
+            {#if n.name}<span class="mono faint small cidr">{#each n.nets as c (c)}<span>{c}</span>{/each}</span>{/if}
+          </li>
+        {/each}
+      </ul>
+    {:else}<p class="faint small">{none}</p>{/if}
   </div>
 {/snippet}
 
@@ -200,6 +238,7 @@
         <h1>{label}</h1>
         <p class="sub">
           {#each pills as p (p.label)}<span class="pill {p.tone}">{p.label}</span>{/each}
+          {#if info.always_on}<span class="tag" title="It should always be online">Always on</span>{/if}
           {#if em}<span class="pill bad">Emergency access, {timeLeft(em.until, now)} left</span>{/if}
           {#if label !== name}<span class="mono faint small" title="Config name">{name}</span>{/if}
           {#if record?.device}<span class="muted small" title="As the device reported at its last connect">{record.device}</span>{/if}
@@ -311,13 +350,13 @@
             <a class="small" href="/uptime?name={at}">Uptime details</a>
           </div>
           <div class="panel-body">
-            <div class="days" role="img" aria-label="Online {days.pct ?? 0}% of the time">
+            <div class={{ days: true, calm: !info.always_on }} role="img" aria-label="Online {days.pct ?? 0}% of the time">
               {#each days.days as d (d.start)}
                 <i class="day" class:future={!d.parts.length} title={dayText(d)}>{#each d.parts as p, k (k)}<i class="p {p.kind}" style="flex-basis: {p.frac * 100}%"></i>{/each}</i>
               {/each}
             </div>
             <div class="ends faint small"><span>{date(days.days[0]?.start)}</span><span>Today</span></div>
-            <div class="legend faint small"><span><i class="key on"></i>online</span><span><i class="key off"></i>not connected</span><span><i class="key none"></i>no record</span><span><i class="key"></i>server down</span></div>
+            <div class={{ legend: true, faint: true, small: true, calm: !info.always_on }}><span><i class="key on"></i>online</span><span><i class="key off"></i>not connected</span><span><i class="key none"></i>no record</span><span><i class="key"></i>server down</span></div>
           </div>
         </section>
       {/if}
@@ -352,6 +391,14 @@
     </div>
 
     <div class="col">
+      {#if exists && (info.note || !readOnly())}
+        <section class="panel">
+          <div class="panel-head"><h2>Note</h2><button class="btn small" onclick={() => (noting = true)}>{info.note ? 'Edit' : 'Add'}</button></div>
+          {#if info.note}<p class="panel-body notes">{info.note}</p>
+          {:else}<p class="panel-body faint small">What to know about this device, e.g. where it is and how to reach it.</p>{/if}
+        </section>
+      {/if}
+
       {#each live as s (s.client_id)}
         <section class="panel">
           <div class="panel-head"><h2>Connected now</h2>{#if s.emergency}<span class="pill bad">Emergency access</span>{/if}</div>
@@ -377,7 +424,7 @@
             {/if}
             {#if auth}{@render item('Login', loginText(auth))}{/if}
             {@render item('Email', email || 'not set')}
-            {@render messages()}
+            {@render switches()}
             <div><dt>Certificate</dt><dd class="mono serial">{cert.serial}</dd></div>
           </dl>
           {#if older.length}
@@ -400,7 +447,7 @@
             {@render item('Keepalive', (peer.keepalive ?? defaults?.keepalive) ? `${peer.keepalive ?? defaults?.keepalive} s` : 'off')}
             {#if peer.mtu || defaults?.mtu}{@render item('MTU', peer.mtu || defaults.mtu)}{/if}
             {@render item('Email', email || 'not set')}
-            {@render messages()}
+            {@render switches()}
             <div><dt>Public key</dt><dd class="mono serial">{peer.public_key}</dd></div>
           </dl>
         </section>
@@ -413,25 +460,18 @@
             <button class="btn small" disabled={cert?.status === 'revoked'} onclick={() => (vpn ? (netOpen = true) : peerForm.openEdit(peer))}>Change</button>
           </div>
           <dl class="panel-body">
-            {#if network}
-              {@render item('VPN address', network.static_ip ? `${network.static_ip} (fixed)` : 'automatic')}
-              {@render item('Internet traffic', network.full_tunnel ? 'all through the VPN' : 'as the server sets')}
-              {#if network.routes.length}{@render item('Extra routes', network.routes.join(', '), true)}{/if}
-              {#if network.lan.length}{@render item('Networks behind it', network.lan.join(', '), true)}{/if}
-              {#if network.named?.length}{@render item('Named networks', network.named.map((n) => (n.as === 'lan' ? `${n.name} (behind it)` : n.name)).join(', '))}{/if}
-            {:else}
-              {@render item('VPN address', peer.address, true)}
-              {@render item('Sends through the VPN', (peer.allowed_ips ?? defaults?.allowed_ips)?.join(', ') || '–', true)}
-              {#if peer.lan?.length}{@render item('Networks behind it', peer.lan.join(', '), true)}{/if}
-            {/if}
+            {@render item('VPN address', peer ? peer.address : network.static_ip ? `${network.static_ip} (fixed)` : 'automatic')}
+            {@render item('Internet traffic', nets.internet ? 'through the VPN' : 'not through the VPN')}
           </dl>
+          {@render netlist('→ Can reach', nets.reach, nets.internet ? 'Everything the server lets it, no networks of its own.' : 'No networks besides the VPN itself.')}
+          {@render netlist('⌂ Behind this client', nets.behind, 'None: a single device, not a router.')}
           {#each network?.warnings ?? [] as w (w)}<p class="note small">{w}</p>{/each}
         </section>
       {/if}
 
       {#if row}
         <section class="panel">
-          <div class="panel-head"><h2>Limits</h2><a class="small admin-only" href="/limits">Change</a></div>
+          <div class="panel-head"><h2>Limits</h2><button class="btn small" onclick={() => (limiting = true)}>Change</button></div>
           <dl class="panel-body">
             {@render item('Speed', speedPair(row.limit.down, row.limit.up))}
             {@render item('Usage limit', row.limit.quota_mb ? `${quotaText(row.limit.quota_mb)} a ${row.limit.period}` : 'none')}
@@ -473,6 +513,8 @@
   </div>
 {/if}
 
+<NoteDialog bind:open={noting} {name} {label} note={info.note} onsaved={(r) => (info = r)} />
+{#if row}<LimitsDialog bind:open={limiting} {row} data={limits} onsaved={(d) => (limits = d)} />{/if}
 <CheckClient bind:open={checking} {name} {label} />
 {#if vpn}
   <CertConfirm bind:open={confirm.open} kind={confirm.kind} {name} ondone={(kind) => (kind === 'delete' ? navigate('/clients') : reload())} />
@@ -530,6 +572,7 @@
   .p { flex-shrink: 1; min-height: 4px; }
   .p.on, .key.on { background: var(--ok); }
   .p.off, .key.off { background: color-mix(in srgb, var(--bad) 30%, var(--sunken)); }
+  .calm .p.off, .calm .key.off { background: color-mix(in srgb, var(--ink-3) 32%, var(--sunken)); }
   .p.none, .key.none { background: var(--sunken); }
   .ends { display: flex; justify-content: space-between; margin-top: 4px; }
   .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-4); margin-top: var(--space-2); }
@@ -557,6 +600,16 @@
   .meter i { display: block; height: 100%; background: var(--accent); }
   .meter.warn i { background: var(--warn); }
   .meter.bad i { background: var(--bad); }
+  .notes { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+  .tag { padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink-2); font-size: 12px; font-weight: 500; }
+  .nets { margin: 0 var(--space-5); padding: var(--space-3) 0; border-top: 1px solid var(--line); }
+  .nets:last-child { padding-bottom: var(--space-4); }
+  .nets h3 { margin: 0 0 var(--space-2); font-size: var(--step--1); font-weight: 600; }
+  .nets ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .nets li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+  .nets li > span { min-width: 0; overflow-wrap: anywhere; }
+  .via { display: block; }
+  .cidr { display: grid; flex: none; text-align: right; }
   .note { padding: 0 var(--space-5) var(--space-4); color: var(--warn); }
   .older { padding: 0 var(--space-5) var(--space-4); font-size: var(--step--1); }
   .older summary { cursor: pointer; color: var(--ink-2); }

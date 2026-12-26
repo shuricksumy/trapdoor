@@ -1,13 +1,13 @@
 // A client's own page (/client?name=…) and what the lists share with it.
 // Plain functions, so they can be tested.
-import { certState } from './format.js';
+import { certState, relative } from './format.js';
 import { bucketSpan, known, parts, uptimePct } from './uptime.js';
 
 export const clientPage = (name) => `/client?name=${encodeURIComponent(name)}`;
 
 /** The pills next to a client's name: is it online, and is something wrong with it. */
-export function clientPills({ cert, peer, online, warnDays = 30 }) {
-  const out = [online ? { tone: 'ok', label: 'Online' } : { tone: 'off', label: 'Offline' }];
+export function clientPills({ cert, peer, online, alwaysOn = false, warnDays = 30 }) {
+  const out = [online ? { tone: 'ok', label: 'Online' } : { tone: alwaysOn ? 'bad' : 'off', label: 'Offline' }];
   if (peer?.disabled) out.push({ tone: 'warn', label: 'Disabled' });
   else if (peer?.expired) out.push({ tone: 'bad', label: 'Ended' });
   if (cert) {
@@ -79,7 +79,7 @@ const DAY = 86400e3;
  * The rows of the Clients page, the same for every VPN type. list: /certs
  * (current client certificates count) or /peers. ctx, each part optional:
  * live (GET /sessions' list), uptime (its clients, for when they were last
- * seen), month (this month's users from /stats), staticIPs, emails, notify,
+ * seen), month (this month's users from /stats), staticIPs, emails, notify, info (GET /client-info),
  * refused, emergency (a name → truthy function), warnDays.
  * state: 'ok', 'expiring', 'expired' or 'off' (revoked / disabled).
  */
@@ -89,6 +89,7 @@ export function clientRows(list, ctx = {}, now = Date.now()) {
   const seen = by(ctx.uptime);
   const month = by(ctx.month);
   const refused = by(ctx.refused);
+  const info = ctx.info ?? {};
   const warn = ctx.warnDays ?? 30;
   return (list ?? [])
     .filter((c) => !('serial' in c) || (c.current && c.kind !== 'server'))
@@ -114,6 +115,8 @@ export function clientRows(list, ctx = {}, now = Date.now()) {
         state,
         email: ctx.emails?.[c.name] ?? '',
         notify: !!ctx.notify?.[c.name],
+        note: info[c.name]?.note ?? '',
+        alwaysOn: !!info[c.name]?.always_on,
         refused: refused.get(c.name) ?? null,
         emergency: ctx.emergency?.(c.name) ?? null,
       };
@@ -150,14 +153,14 @@ export function sortedAs(sort, key) {
   return !!listSorts.find((s) => s.key === key)?.down !== sort.startsWith('-') ? 'descending' : 'ascending';
 }
 
-/** Rows that match the search (name, display name, address, email), in order. */
+/** Rows that match the search (name, display name, address, email, note), in order. */
 export function findRows(rows, { search = '', sort = 'name' } = {}) {
   const q = search.trim().toLowerCase();
   const by = listSorts.find((s) => s.key === sort.replace('-', '')) ?? listSorts[0];
   const name = (a, b) => a.label.localeCompare(b.label, undefined, { numeric: true });
   const sign = sortedAs(sort, by.key) === 'descending' ? -1 : 1;
   return rows
-    .filter((r) => !q || `${r.name} ${r.label} ${r.address} ${r.email}`.toLowerCase().includes(q))
+    .filter((r) => !q || `${r.name} ${r.label} ${r.address} ${r.email} ${r.note}`.toLowerCase().includes(q))
     .sort((a, b) => {
       const x = by.value(a), y = by.value(b);
       if (by.key === 'name') return sign * name(a, b);
@@ -166,3 +169,38 @@ export function findRows(rows, { search = '', sort = 'name' } = {}) {
       return x < y ? -sign : sign;
     });
 }
+
+/**
+ * What a client's page says about its network: { internet, reach, behind },
+ * reach (networks elsewhere it gets to through the VPN) and behind (its own
+ * LAN) as [{ name, nets, via }]; name '' without one, via: the client a
+ * network is behind.
+ * OpenVPN: net (GET /certs/{name}/network), server (/network), named
+ * (/named-networks' list). WireGuard: peer, peers and the server's defaults.
+ */
+export function networkOf(name, { net, server, named = [], peer, peers = [], defaults }) {
+  if (peer) {
+    const all = peer.allowed_ips ?? defaults?.allowed_ips ?? [];
+    const every = (c) => c === '0.0.0.0/0' || c === '::/0';
+    const via = (c) => peers.find((p) => p.name !== name && p.lan?.includes(c))?.name ?? '';
+    return {
+      internet: all.some(every),
+      reach: all.filter((c) => !every(c)).map((c) => ({ name: '', nets: [c], via: via(c) })),
+      behind: (peer.lan ?? []).map((c) => ({ name: '', nets: [c], via: '' })),
+    };
+  }
+  const part = (as) =>
+    (net.named ?? []).filter((u) => u.as === as).map((u) => {
+      const n = named.find((x) => x.name === u.name);
+      return { name: u.name, nets: n?.networks ?? [], via: as === 'route' ? (n?.via ?? '') : '' };
+    });
+  const lanOf = (c) => Object.entries(server?.client_lans ?? {}).find(([n, lans]) => n !== name && lans.includes(c))?.[0] ?? '';
+  return {
+    internet: net.full_tunnel || !!server?.pushes_full_tunnel,
+    reach: [...part('route'), ...net.routes.map((c) => ({ name: '', nets: [c], via: lanOf(c) }))],
+    behind: [...part('lan'), ...net.lan.map((c) => ({ name: '', nets: [c], via: '' }))],
+  };
+}
+
+/** An always-on client that is offline (GET /down, or down in GET /servers), after its name. */
+export const downText = (d, now = Date.now()) => `should always be online, but ${d.since ? `went offline ${relative(d.since, now)}` : 'has never connected'}`;

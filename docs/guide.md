@@ -115,7 +115,7 @@ copy the edited directory there.
   [emergency access](#emergency-access-for-an-old-device).
 
 The tabs filter (online, offline, end soon, ended, revoked or disabled), the search finds names,
-addresses and email addresses, and a click on a column's title sorts by it (again: the other way round). *Profile* or
+addresses, email addresses and notes, and a click on a column's title sorts by it (again: the other way round). *Profile* or
 *Config* gives the device what it needs to connect; *Details* opens its page, where every action is, so nothing is
 changed by a wrong click in the list. OpenVPN's
 replaced certificates are folded below the list.
@@ -129,16 +129,24 @@ there too.
   the share of the last 30 days it was online (a newer client: since its first connection).
 - **Traffic** per day or month, the last 30 days online, and the last connections.
 - The current connection, its profile (validity, two-factor login, certificate) or config (keys,
-  DNS, end date), network settings, [limits](#limits), the internet addresses it connects from, and
+  DNS, end date), its network (what it can reach through the VPN and, apart from that, what is
+  behind it), [limits](#limits) with *Change*, the internet addresses it connects from, and
   its [failed attempts](#failed-attempts) (OpenVPN).
-- A switch for its [online / offline messages](#client-online--offline).
+- A **note**: where the device is, how to reach it. Up to 2000 characters, shown on its page and by a 📝 in
+  the list. Every admin account can read it, also read-only ones, so keep passwords out.
+- A switch for its [online / offline messages](#client-online--offline), and one for **Always on**: this
+  device should never be offline, like a router or a camera. When it is, for more than 5 minutes, *Needs
+  attention* on Home and on its server's Overview says so, and its offline time is red on its page and under
+  [Uptime](#uptime). For other clients, being offline is normal and shown in grey. It sends no message by
+  itself: turn the messages on for that.
 - *Check* ([Check this client](#check-this-client)) and, under *More*, every action.
 
 The page keeps itself up to date: the connection every 10 seconds, the history every minute and when
 the client connects or disconnects.
 
 The traffic and connections go back as far as [the history is kept](#traffic-history). A deleted
-client's page still opens from its address and shows them.
+client's page still opens from its address and shows them; its note and marks are deleted with it.
+Notes and marks are kept in the web part's database, so they are in its backups.
 
 ## Display names
 
@@ -570,7 +578,7 @@ glance and what needs attention anywhere.
 - **Needs attention**, worst first, each with *Open* to the page that fixes it: a node that
   does not answer, a VPN container that stopped applying changes, a failed backup, a server that is not running or not set up, a CA, CRL or
   server certificate that ends soon, [emergency access](#emergency-access-for-an-old-device) that is
-  on, devices that are back but cannot connect, clients that kept reconnecting, clients that end within
+  on, [always-on](#clients-and-a-clients-page) clients that are offline, devices that are back but cannot connect, clients that kept reconnecting, clients that end within
   `TD_EXPIRY_WARN_DAYS`.
 - **A VPN container that stopped**: in Docker the `vpn` container applies what you change here
   (clients, access rules, scripts, speed limits). It gives a sign of life every 10 seconds;
@@ -1110,10 +1118,11 @@ the first record (trapdoor never deletes the session history).
   quiet time of the online / offline messages into one session.
 - **Summary**: clients online now, average uptime, time online, sessions, ups and downs.
 - **Status**: a bar per client, by hour up to 3 days and by day beyond. Each hour or day is a
-  small stacked column split by time: **green** (bottom): online; **red**: not connected while
-  the server was up; **empty**: the server was down (an outage); grey: not connected, before
+  small stacked column split by time: **green** (bottom): online; **grey**: not connected while
+  the server was up, **red** for a client marked [*Always on*](#clients-and-a-clients-page);
+  **empty**: the server was down (an outage); light grey: not connected, before
   the server's own record began. Every part that is not zero is at least a few pixels tall, so a
-  one-minute connection in a red hour, or a short drop in a green one, still shows as a line.
+  one-minute connection in a grey hour, or a short drop in a green one, still shows as a line.
   Hover for the details. The share of the period it was online and when it was
   last seen; clients never seen are listed too, connected ones first.
 - **Server** row on top: when the server itself was up, and its uptime over the recorded time.

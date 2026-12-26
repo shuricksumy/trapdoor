@@ -117,6 +117,7 @@ func (s *Server) handleTraffic(w http.ResponseWriter, r *http.Request) {
 // summarize fills in the client counts of one server.
 func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 	a := s.Agent.Server(sum.ID)
+	usable := map[string]string{} // clients that can connect → display name
 	switch sum.Type {
 	case api.TypeOpenVPN:
 		if sum.PKIReady {
@@ -147,6 +148,7 @@ func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 				}
 				if now.Before(c.NotAfter) {
 					sum.Clients++
+					usable[c.Name] = c.Notes
 				}
 				if c.NotAfter.Before(soon) {
 					sum.Expiring++
@@ -165,6 +167,9 @@ func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 				continue
 			}
 			sum.Clients++
+			if !p.Expired {
+				usable[p.Name] = p.Notes
+			}
 			if p.ExpiresAt != nil && p.ExpiresAt.Before(soon) {
 				sum.Expiring++
 			}
@@ -175,9 +180,13 @@ func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 	}
 	if live, err := a.Sessions(ctx); err == nil {
 		for _, x := range live.Sessions {
+			delete(usable, x.Name)
 			if !x.Emergency { // shown apart
 				sum.Connected++
 			}
+		}
+		if sum.Type == api.TypeOpenVPN || sum.Running { // else everyone is offline: the server is the problem
+			sum.Down = s.downClients(ctx, sum.ID, usable)
 		}
 	} else if sum.SummaryError == "" {
 		sum.SummaryError = err.Error()

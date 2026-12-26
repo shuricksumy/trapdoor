@@ -197,6 +197,16 @@ var migrations = []string{
 		UNIQUE (server, hour, kind, name, ip)
 	);
 	CREATE INDEX IF NOT EXISTS attempts_last ON attempts (server, last_at);`,
+
+	// 14: what an admin says about a client: a note, and whether it should
+	// always be online
+	`CREATE TABLE IF NOT EXISTS client_info (
+		agent     TEXT    NOT NULL,
+		client    TEXT    NOT NULL,
+		note      TEXT    NOT NULL DEFAULT '',
+		always_on INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (agent, client)
+	) WITHOUT ROWID;`,
 }
 
 // addColumns are added before a migration's SQL runs (only the missing
@@ -411,6 +421,48 @@ func (db *DB) SetClientEmail(ctx context.Context, agent, client, email string) e
 	}
 	_, err := db.ExecContext(ctx, `INSERT INTO client_emails (agent, client, email) VALUES (?, ?, ?)
 		ON CONFLICT (agent, client) DO UPDATE SET email = excluded.email`, agent, client, email)
+	return err
+}
+
+// ClientInfo is what an admin says about a client.
+type ClientInfo struct {
+	Note     string `json:"note"`
+	AlwaysOn bool   `json:"always_on"` // it should always be online, e.g. a router
+}
+
+// ClientInfos are the clients of a server with a note or marked always on.
+func (db *DB) ClientInfos(ctx context.Context, agent string) (map[string]ClientInfo, error) {
+	rows, err := db.QueryContext(ctx, `SELECT client, note, always_on FROM client_info WHERE agent = ?`, agent)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]ClientInfo{}
+	for rows.Next() {
+		var c string
+		var i ClientInfo
+		if err := rows.Scan(&c, &i.Note, &i.AlwaysOn); err != nil {
+			return nil, err
+		}
+		out[c] = i
+	}
+	return out, rows.Err()
+}
+
+// SetClientInfo changes a client's note and / or mark; nil keeps the value.
+func (db *DB) SetClientInfo(ctx context.Context, agent, client string, note *string, alwaysOn *bool) error {
+	if _, err := db.ExecContext(ctx, `INSERT INTO client_info (agent, client, note, always_on) VALUES (?1, ?2, COALESCE(?3, ''), COALESCE(?4, 0))
+		ON CONFLICT (agent, client) DO UPDATE SET note = COALESCE(?3, note), always_on = COALESCE(?4, always_on)`,
+		agent, client, note, alwaysOn); err != nil {
+		return err
+	}
+	_, err := db.ExecContext(ctx, `DELETE FROM client_info WHERE agent = ? AND client = ? AND note = '' AND always_on = 0`, agent, client)
+	return err
+}
+
+// DeleteClientInfo forgets a deleted client's note and mark.
+func (db *DB) DeleteClientInfo(ctx context.Context, agent, client string) error {
+	_, err := db.ExecContext(ctx, `DELETE FROM client_info WHERE agent = ? AND client = ?`, agent, client)
 	return err
 }
 

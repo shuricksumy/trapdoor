@@ -27,6 +27,7 @@
 
   let report = $state(null);
   let known = $state([]); // every current client, also the ones never seen
+  let always = $state({}); // name → { always_on }
   let events = $state([]);
   let total = $state(0);
   // Pages of the ups and downs: the page in the URL, the size remembered per browser
@@ -64,6 +65,7 @@
 
   $effect(() => {
     loadClientNames();
+    api('/client-info').then((m) => (always = m)).catch(() => {});
     (isWG ? api('/peers') : api('/certs'))
       .then((list) => (known = isWG ? list.filter((p) => !p.disabled).map((p) => p.name) : list.filter((c) => c.current && c.kind !== 'server' && c.status !== 'revoked').map((c) => c.name)))
       .catch(() => {});
@@ -306,7 +308,7 @@
         <span class="seen faint small">{report.tracked ? `since ${new Date(report.tracked).toLocaleDateString([], { day: 'numeric', month: 'short' })}` : 'not recorded yet'}</span>
       </li>
       {#each rows as c (c.name)}
-        <li>
+        <li class={{ calm: !always[c.name]?.always_on }}>
           <button class="who" onclick={() => openCal(c.name)} title="Calendar of {clientName(c.name)}">
             <i class="dot" class:on={c.online}></i><span class="name">{clientName(c.name)}</span>
           </button>
@@ -319,8 +321,9 @@
       {/each}
     </ul>
     <p class="panel-body hint legend">
-      <i class="key on"></i> online <i class="key off"></i> not connected, server up <i class="key out"></i> server down
-      <i class="key none"></i> not recorded yet · each {report.step} is split by time, even a minute shows · click a client for its calendar
+      <span><i class="key on"></i> online</span> <span><i class="key off calm"></i> not connected</span> <span><i class="key off"></i> not connected, but marked always on</span>
+      <span><i class="key out"></i> server down</span> <span><i class="key none"></i> not recorded yet</span>
+      <span class="how">Each {report.step} is split by time, even a minute shows. Click a client for its calendar.</span>
     </p>
   {/if}
 </section>
@@ -408,6 +411,7 @@
   .p { flex-grow: 0; flex-shrink: 1; min-height: 4px; }
   .p.on, .key.on { background: var(--ok); }
   .p.off, .key.off { background: color-mix(in srgb, var(--bad) 75%, var(--sunken)); }
+  .calm .p.off, .key.off.calm { background: color-mix(in srgb, var(--ink-3) 45%, var(--sunken)); }
   .p.none, .key.none { background: var(--sunken); }
   .p.out, .key.out { background: transparent; }
   .key { display: inline-block; width: 10px; height: 12px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--line); }
@@ -416,7 +420,9 @@
   .who.static:hover .name { text-decoration: none; }
   .pct { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
   .seen { text-align: right; }
-  .legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .legend { display: flex; align-items: center; gap: 4px var(--space-3); flex-wrap: wrap; }
+  .legend span:not(.how) { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .legend .how { flex-basis: 100%; }
   .events .when { white-space: nowrap; }
   .ev { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: var(--step--1); font-weight: 600; white-space: nowrap; }
   .ev.up { color: var(--ok); background: var(--ok-soft); }
