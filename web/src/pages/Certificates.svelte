@@ -6,25 +6,15 @@
   import EmergencyDialog from '../lib/EmergencyDialog.svelte';
   import RefusedDevices from '../lib/RefusedDevices.svelte';
   import Dialog from '../lib/Dialog.svelte';
-  import TwoFactor from '../lib/TwoFactor.svelte';
-  import NetworkDialog from '../lib/NetworkDialog.svelte';
   import NamedNetworks from '../lib/NamedNetworks.svelte';
-  import { placeMenu } from '../lib/menu.js';
-  import SendProfile from '../lib/SendProfile.svelte';
   import Lifetime from '../lib/Lifetime.svelte';
   import ClientTable from '../lib/ClientTable.svelte';
-  import CheckClient from '../lib/CheckClient.svelte';
-  import CertConfirm from '../lib/CertConfirm.svelte';
-  import DisplayName from '../lib/DisplayName.svelte';
   import { clientRows } from '../lib/client.js';
-  import { certAction, loadUsage, setNotify as saveNotify } from '../lib/clientActions.js';
+  import { loadUsage } from '../lib/clientActions.js';
 
-  let twoFactor = $state({ open: false, name: '' });
-  let network = $state({ open: false, name: '' });
   let namedOpen = $state(false);
   let staticIPs = $state({});
   let emails = $state({}); // client → email address
-  let mailing = $state({ open: false, name: '' });
 
   let certs = $state([]);
   let notify = $state({}); // name → true: online / offline messages on
@@ -32,10 +22,6 @@
   let usage = $state({}); // when last seen, this month's traffic
   let loadError = $state('');
   let loaded = $state(false);
-
-  async function setNotify(name, on) {
-    if (await saveNotify(name, on)) notify = { ...notify, [name]: on || undefined };
-  }
 
   async function load() {
     try {
@@ -148,21 +134,6 @@
     }
   }
 
-  // Row actions
-  let naming = $state({ open: false, name: '', notes: '' });
-  const openNaming = (name) => (naming = { open: true, name, notes: certs.find((c) => c.name === name && c.current)?.notes ?? '' });
-  let confirm = $state({ open: false, kind: '', name: '' });
-  const ask = (kind, name) => (confirm = { open: true, kind, name });
-  const act = async (kind, name) => (await certAction(kind, name)) && load();
-
-  let checking = $state({ open: false, name: '' });
-  const isOnline = (name) => live.some((s) => s.name === name);
-  // A menu item: closes the menu, then does its thing.
-  const pick = (fn) => (e) => {
-    e.currentTarget.closest('details').open = false;
-    fn();
-  };
-
   // Devices that are back but refused, and emergency access for one of them.
   let refused = $state([]);
   let emergency = $state({ open: false, client: null });
@@ -176,7 +147,7 @@
 <header class="head">
   <div>
     <h1>Clients</h1>
-    <p class="muted">One entry per device. Open one for its traffic, connections and settings.</p>
+    <p class="muted">One entry per device. Open Details for its traffic, connections and every action.</p>
   </div>
   <div class="head-actions">
     <button class="btn" onclick={() => (namedOpen = true)}>Named networks</button>
@@ -209,24 +180,6 @@
   {#snippet actions(r)}
     {@const usable = r.state === 'ok' || r.state === 'expiring'}
     {#if usable}<a class="btn small" href={apiURL(`/certs/${encodeURIComponent(r.name)}/ovpn`)} download="{r.name}.ovpn" title="Download the profile of {r.label}">Profile</a>{/if}
-    <details class="menu" ontoggle={placeMenu}>
-      <summary class="btn small ghost" aria-label="More actions for {r.label}">More</summary>
-      <div class="menu-list">
-        <button onclick={pick(() => (checking = { open: true, name: r.name, label: r.label }))}>Check this client</button>
-        {#if usable}<button onclick={pick(() => (mailing = { open: true, name: r.name }))}>Email the profile</button>{/if}
-        {#if r.online}<button onclick={pick(() => act('disconnect', r.name))}>Disconnect</button>{/if}
-        {#if r.state !== 'off'}
-          <button onclick={pick(() => openNaming(r.name))}>Display name</button>
-          <button onclick={pick(() => (network = { open: true, name: r.name }))}>Network</button>
-          <button onclick={pick(() => (twoFactor = { open: true, name: r.name }))}>Two-factor login</button>
-          <button onclick={pick(() => setNotify(r.name, !r.notify))}>Online / offline messages: {r.notify ? 'off' : 'on'}</button>
-          <button onclick={pick(() => ask('renew', r.name))}>Renew</button>
-        {/if}
-        {#if !r.online || r.emergency}<button onclick={pick(() => openEmergency(r))}>{r.emergency ? 'Emergency access: change the time' : 'Emergency access'}</button>{/if}
-        {#if r.state === 'off'}<button onclick={pick(() => act('unrevoke', r.name))}>Restore</button>{:else}<button class="danger" onclick={pick(() => ask('revoke', r.name))}>Revoke</button>{/if}
-        <button class="danger" onclick={pick(() => ask('delete', r.name))}>Delete</button>
-      </div>
-    </details>
   {/snippet}
 </ClientTable>
 
@@ -247,7 +200,6 @@
 {/if}
 
 <EmergencyDialog bind:open={emergency.open} client={emergency.client} />
-<CheckClient bind:open={checking.open} name={checking.name} label={checking.label} />
 
 <Dialog bind:open={createOpen} title="New client">
   <form id="create" class="form" onsubmit={create}>
@@ -304,13 +256,8 @@
   {/snippet}
 </Dialog>
 
-<TwoFactor bind:open={twoFactor.open} name={twoFactor.name} />
 <NamedNetworks bind:open={namedOpen} clients={namedClients} onsaved={load} />
-<NetworkDialog bind:open={network.open} name={network.name} online={isOnline(network.name)} onsaved={load} />
 
-<CertConfirm bind:open={confirm.open} kind={confirm.kind} name={confirm.name} ondone={load} />
-<DisplayName bind:open={naming.open} name={naming.name} notes={naming.notes} onsaved={load} />
-<SendProfile bind:open={mailing.open} name={mailing.name} email={emails[mailing.name] ?? ''} onsent={(to) => (emails = { ...emails, [mailing.name]: to })} />
 
 <style>
   .head-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }

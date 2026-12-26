@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { clientDays, clientPage, clientPills, clientRows, findRows, ipOf, listFilters, loginText } from './client.js';
+import { clientDays, clientPage, clientPills, clientRows, findRows, ipOf, listFilters, loginText, nextSort, sortedAs } from './client.js';
 
 test('the address of the page', () => {
   assert.equal(clientPage('a@b.c'), '/client?name=a%40b.c');
@@ -78,6 +78,13 @@ test('rows of the list: OpenVPN', () => {
   assert.deepEqual(count, { all: 4, online: 1, offline: 2, expiring: 1, expired: 1, off: 1 });
   assert.deepEqual(findRows(rows, { sort: 'seen' }).map((r) => r.name), ['anna', 'bob', 'cabin', 'dan']);
   assert.equal(findRows(rows, { sort: 'traffic' })[0].name, 'bob');
+  const order = (sort) => findRows(rows, { sort }).map((r) => r.name);
+  assert.deepEqual(order('-name'), ['dan', 'cabin', 'bob', 'anna']);
+  assert.deepEqual(order('-seen'), ['bob', 'anna', 'cabin', 'dan']); // never seen: last either way
+  assert.deepEqual(order('address'), ['anna', 'cabin', 'bob', 'dan']);
+  assert.deepEqual(order('-address'), ['cabin', 'anna', 'bob', 'dan']);
+  assert.deepEqual(order('until'), ['cabin', 'bob', 'dan', 'anna']);
+  assert.deepEqual(order('nonsense'), order('name'));
   assert.deepEqual(findRows(rows, { search: '10.8.0.50' }).map((r) => r.name), ['cabin']);
   assert.deepEqual(findRows(rows, { search: 'BOB@' }).map((r) => r.name), ['bob']);
 });
@@ -90,4 +97,14 @@ test('rows of the list: WireGuard, no end date is fine', () => {
   ]);
   assert.deepEqual(rows.map((r) => r.state), ['ok', 'expired', 'off']);
   assert.equal(rows[0].address, '10.9.0.2');
+});
+
+test('sorting by a column: a second click turns it round', () => {
+  assert.equal(nextSort('name', 'traffic'), 'traffic');
+  assert.equal(nextSort('traffic', 'traffic'), '-traffic');
+  assert.equal(nextSort('-traffic', 'traffic'), 'traffic');
+  assert.equal(sortedAs('traffic', 'traffic'), 'descending');
+  assert.equal(sortedAs('-traffic', 'traffic'), 'ascending');
+  assert.equal(sortedAs('name', 'name'), 'ascending');
+  assert.equal(sortedAs('name', 'traffic'), null);
 });

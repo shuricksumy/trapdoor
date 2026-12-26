@@ -5,7 +5,7 @@
   import { onMount } from 'svelte';
   import { api, apiURL, poll } from '../lib/api.js';
   import { bytes, date, dateTime, duration, relative } from '../lib/format.js';
-  import { currentServer, emergencyFor, navigate, route, settings } from '../lib/state.svelte.js';
+  import { currentServer, emergencyFor, navigate, readOnly, route, settings } from '../lib/state.svelte.js';
   import { setClientNames } from '../lib/names.svelte.js';
   import { clientDays, clientPills, ipOf, loginText } from '../lib/client.js';
   import { certAction, peerAction, setNotify } from '../lib/clientActions.js';
@@ -153,8 +153,11 @@
   async function act(kind) {
     if (await certAction(kind, name)) reload();
   }
+  let saving = $state(false);
   async function toggleNotify() {
+    saving = true;
     if (await setNotify(name, !notify)) notify = !notify;
+    saving = false;
   }
   async function setDisabled(disabled) {
     if (await peerAction(name, disabled ? 'disable' : 'enable')) reload();
@@ -163,6 +166,13 @@
 
 {#snippet item(k, v, mono = false)}
   <div><dt>{k}</dt><dd class:mono>{v}</dd></div>
+{/snippet}
+
+{#snippet messages()}
+  <div>
+    <dt id="messages">Online / offline messages</dt>
+    <dd><button class={{ switch: true, on: notify }} role="switch" aria-checked={notify} aria-labelledby="messages" disabled={saving || readOnly()} title={readOnly() ? undefined : notify ? 'Click to turn off' : 'Click to turn on'} onclick={toggleNotify}><i></i>{notify ? 'On' : 'Off'}</button></dd>
+  </div>
 {/snippet}
 
 <a class="back small" href="/clients">← All clients</a>
@@ -203,7 +213,6 @@
                 <button onclick={pick(() => (naming = true))}>Display name</button>
                 <button onclick={pick(() => (netOpen = true))}>Network</button>
                 <button onclick={pick(() => (twoFactor = true))}>Two-factor login</button>
-                <button onclick={pick(toggleNotify)}>Online / offline messages: {notify ? 'off' : 'on'}</button>
                 <button onclick={pick(() => ask('renew'))}>Renew</button>
               {/if}
               {#if !online || em}<button onclick={pick(openEmergency)}>{em ? 'Emergency access: change the time' : 'Emergency access'}</button>{/if}
@@ -215,7 +224,6 @@
                 {#if !peer.own_key}<button onclick={pick(() => peerConfig.email(name))}>Email the config</button>{/if}
               {/if}
               <button onclick={pick(() => peerForm.openEdit(peer))}>Edit</button>
-              <button onclick={pick(toggleNotify)}>Online / offline messages: {notify ? 'off' : 'on'}</button>
               <button onclick={pick(() => setDisabled(!peer.disabled))}>{peer.disabled ? 'Enable' : 'Disable'}</button>
               <button class="danger" onclick={pick(() => (removing = true))}>Delete</button>
             {/if}
@@ -358,7 +366,7 @@
             {/if}
             {#if auth}{@render item('Login', loginText(auth))}{/if}
             {@render item('Email', email || 'not set')}
-            {@render item('Online / offline messages', notify ? 'on' : 'off')}
+            {@render messages()}
             <div><dt>Certificate</dt><dd class="mono serial">{cert.serial}</dd></div>
           </dl>
           {#if older.length}
@@ -381,7 +389,7 @@
             {@render item('Keepalive', (peer.keepalive ?? defaults?.keepalive) ? `${peer.keepalive ?? defaults?.keepalive} s` : 'off')}
             {#if peer.mtu || defaults?.mtu}{@render item('MTU', peer.mtu || defaults.mtu)}{/if}
             {@render item('Email', email || 'not set')}
-            {@render item('Online / offline messages', notify ? 'on' : 'off')}
+            {@render messages()}
             <div><dt>Public key</dt><dd class="mono serial">{peer.public_key}</dd></div>
           </dl>
         </section>
@@ -525,6 +533,13 @@
   dl > div:not(.use) { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); }
   dt { flex: none; max-width: 55%; color: var(--ink-2); font-size: var(--step--1); }
   dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+  dl > div:has(.switch) { align-items: center; }
+  .switch { display: inline-flex; align-items: center; gap: var(--space-2); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .switch:disabled { cursor: default; opacity: 0.7; }
+  .switch i { position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--ink-3); transition: background 0.15s; }
+  .switch i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); transition: transform 0.15s; }
+  .switch.on i { background: var(--ok); }
+  .switch.on i::after { transform: translateX(16px); }
   .serial { font-size: 12px; color: var(--ink-3); overflow-wrap: anywhere; }
   .use { display: grid; gap: 6px; }
   .meter { height: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; }

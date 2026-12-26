@@ -1,9 +1,10 @@
 <script>
   // The list of clients, the same for OpenVPN, WireGuard and AmneziaWG.
-  // rows: clientRows(); actions(row): the button and menu of a row. A click
-  // on a row opens the client's page.
+  // rows: clientRows(); actions(row): the first button of a row. A click
+  // on a row or Details opens the client's page, where everything that
+  // changes a client is.
   import { dateTime, date, duration, relative, bytes } from './format.js';
-  import { clientPage, findRows, listFilters, listSorts } from './client.js';
+  import { clientPage, findRows, listFilters, listSorts, nextSort, sortedAs } from './client.js';
   import { timeLeft } from './emergency.js';
   import { navigate, route, setQuery } from './state.svelte.js';
   import Pager from './Pager.svelte';
@@ -29,6 +30,8 @@
     page = 1;
   });
   const shown = $derived(paginate(found, page, size));
+
+  const base = $derived(sort.replace('-', ''));
 
   const canSelect = (r) => r.state !== 'off';
   const selectable = $derived(shown.rows.filter(canSelect));
@@ -59,9 +62,11 @@
   </div>
   <div class="find">
     <input class="search" type="search" placeholder="Name, address or email" aria-label="Search" bind:value={search} />
-    <label class="sort"><span class="small muted">Sort by</span>
-      <select bind:value={sort}>{#each listSorts as s (s.key)}<option value={s.key}>{s.label}</option>{/each}</select>
-    </label>
+    <!-- Phones have no column headers to click -->
+    <div class="sort">
+      <select aria-label="Sort by" bind:value={() => base, (v) => (sort = v)}>{#each listSorts as s (s.key)}<option value={s.key}>{s.phone ?? s.label}</option>{/each}</select>
+      <button class="btn" aria-label="Reverse the order" onclick={() => (sort = nextSort(sort, base))}>{sortedAs(sort, base) === 'descending' ? '↓' : '↑'}</button>
+    </div>
   </div>
 </div>
 
@@ -76,7 +81,10 @@
         <thead>
           <tr>
             {#if selecting}<th class="sel"><input type="checkbox" checked={all} disabled={!selectable.length} onchange={toggleAll} aria-label="Select all shown" /></th>{/if}
-            <th>Client</th><th>Status</th><th>VPN address</th><th>This month</th><th>Valid until</th><th><span class="sr">Actions</span></th>
+            {#each listSorts as s (s.key)}
+              {@const dir = sortedAs(sort, s.key)}
+              <th aria-sort={dir ?? 'none'}><button class="by" onclick={() => (sort = nextSort(sort, s.key))}>{s.label}<i class={{ arrow: true, on: dir }} aria-hidden="true">{(dir ?? (s.down ? 'descending' : 'ascending')) === 'descending' ? '↓' : '↑'}</i></button></th>
+            {/each}<th><span class="sr">Actions</span></th>
           </tr>
         </thead>
         <tbody>
@@ -118,7 +126,7 @@
                   {:else if r.state === 'expiring'}<span class="line warn">Ends {relative(r.until, now)}</span>{/if}
                 {/if}
               </td>
-              <td class="actions">{@render actions(r)}</td>
+              <td class="actions">{@render actions(r)}<a class="btn small keep details" href={clientPage(r.name)} aria-label="Details of {r.label}">Details</a></td>
             </tr>
           {/each}
         </tbody>
@@ -137,7 +145,14 @@
   .count { font-size: 12px; color: var(--ink-3); }
   .find { display: flex; align-items: center; gap: var(--space-3); }
   .search { width: 220px; }
-  .sort { display: flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+  .sort { display: none; gap: var(--space-2); }
+  .by { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; }
+  .by:hover { color: var(--ink); }
+  .arrow { font-style: normal; opacity: 0; }
+  .by:hover .arrow { opacity: 0.5; }
+  .by .arrow.on { opacity: 1; color: var(--accent); }
+  .details { margin-left: var(--space-2); border-color: transparent; background: var(--accent-soft); color: var(--accent); }
+  .details:hover { border-color: var(--accent); }
 
   tbody tr { cursor: pointer; }
   th:first-child, td:first-child { padding-left: var(--space-4); }
@@ -170,9 +185,10 @@
 
   /* Phones: a card per client */
   @media (max-width: 760px) {
-    .find { width: 100%; }
-    .search { flex: 1; width: auto; }
-    .sort span { display: none; }
+    .find { flex-wrap: wrap; width: 100%; }
+    .search { flex: 1 1 100%; width: auto; }
+    .sort { display: flex; width: 100%; }
+    .sort select { flex: 1; }
     thead { display: none; }
     tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name act' 'status status' 'valid valid' 'addr traffic'; gap: 6px var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
     tbody tr:last-child { border-bottom: 0; }
