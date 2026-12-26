@@ -45,6 +45,15 @@ export function uptimePct(onlineSec, report, now) {
   return Math.round(Math.min(100, (onlineSec / span) * 100) * 10) / 10;
 }
 
+/** Whether any client is marked always on. info: name → { always_on }. */
+export const anyAlwaysOn = (info) => Object.values(info ?? {}).some((i) => i.always_on);
+
+/** The clients to list: the picked one, or only those marked always on, or all. */
+export function listed(rows, { name = '', only = false, info = {} } = {}) {
+  if (name) return rows.filter((r) => r.name === name);
+  return only && anyAlwaysOn(info) ? rows.filter((r) => info[r.name]?.always_on) : rows;
+}
+
 /** Order: online first, then the most recently seen, then never seen; by name within. */
 export function sortClients(rows, label = (n) => n) {
   const seen = (r) => (r.online ? Infinity : r.last_seen ? new Date(r.last_seen).getTime() : -Infinity);

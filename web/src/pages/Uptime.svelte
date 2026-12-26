@@ -1,5 +1,4 @@
 <script>
-  import { untrack } from 'svelte';
   // Uptime of the selected server's clients over any period: a summary, a
   // status bar per client (by hour up to 3 days, by day beyond), a calendar of
   // one client, and every up and down in time order. Filters live in the URL.
@@ -7,7 +6,7 @@
   import { currentServer, route, setQuery } from '../lib/state.svelte.js';
   import { clientName, loadClientNames } from '../lib/names.svelte.js';
   import { duration, relative, dateTime } from '../lib/format.js';
-  import { bucketSpan, known as recordedBy, level, monthGrid, pageList, parts, preset, presetOf, sortClients, uptimePct } from '../lib/uptime.js';
+  import { anyAlwaysOn, bucketSpan, known as recordedBy, level, listed, monthGrid, pageList, parts, preset, presetOf, sortClients, uptimePct } from '../lib/uptime.js';
 
   const isWG = ['wireguard', 'amneziawg'].includes(currentServer()?.type);
   const presets = [['today', 'Today'], ['7d', '7 days'], ['30d', '30 days'], ['this_month', 'This month'], ['last_month', 'Last month'], ['this_year', 'This year']];
@@ -18,6 +17,7 @@
   let to = $state(q.get('to') ?? start.to);
   let name = $state(q.get('name') ?? '');
   let quiet = $state(q.get('quiet') !== '0');
+  let only = $state(q.get('always') !== '0'); // only the clients marked always on
   const picked = $derived(presetOf(from, to));
   function pick(k) {
     const p = preset(k);
@@ -27,7 +27,7 @@
 
   let report = $state(null);
   let known = $state([]); // every current client, also the ones never seen
-  let always = $state({}); // name → { always_on }
+  let always = $state(null); // name → { always_on }; null until loaded
   let events = $state([]);
   let total = $state(0);
   // Pages of the ups and downs: the page in the URL, the size remembered per browser
@@ -61,24 +61,25 @@
   let loading = $state(false);
   let now = $state(new Date());
 
-  const params = $derived(new URLSearchParams({ from, to, ...(name ? { name } : {}), quiet: quiet ? '1' : '0' }).toString());
+  const marked = $derived(anyAlwaysOn(always));
+  const onlyAlways = $derived(only && marked && !name);
+  const params = $derived(new URLSearchParams({ from, to, ...(name ? { name } : {}), ...(onlyAlways ? { always: '1' } : {}), quiet: quiet ? '1' : '0' }).toString());
 
   $effect(() => {
     loadClientNames();
-    api('/client-info').then((m) => (always = m)).catch(() => {});
+    api('/client-info').then((m) => (always = m)).catch(() => (always = {}));
     (isWG ? api('/peers') : api('/certs'))
       .then((list) => (known = isWG ? list.filter((p) => !p.disabled).map((p) => p.name) : list.filter((c) => c.current && c.kind !== 'server' && c.status !== 'revoked').map((c) => c.name)))
       .catch(() => {});
   });
   // Filters changed: the status bars, and back to the first page of events.
-  let seenParams = untrack(() => params);
+  // Both wait for the marks, which decide what is listed.
+  let seenParams = null;
   $effect(() => {
     const qs = params;
-    if (!from || !to || to < from) return;
-    if (qs !== seenParams) {
-      seenParams = qs;
-      page = 1;
-    }
+    if (!always || !from || !to || to < from) return;
+    if (seenParams !== null && qs !== seenParams) page = 1;
+    seenParams = qs;
     loading = true;
     now = new Date();
     api(`/history/uptime?from=${from}&to=${to}`)
@@ -92,10 +93,10 @@
   // One page of events.
   $effect(() => {
     const qs = params;
-    if (!from || !to || to < from) return;
+    if (!always || !from || !to || to < from) return;
     const p = page;
     const n = size;
-    setQuery({ from, to, name, quiet: quiet ? '' : '0', page: p > 1 ? p : '' });
+    setQuery({ from, to, name, always: only ? '' : '0', quiet: quiet ? '' : '0', page: p > 1 ? p : '' });
     api(`/history/events?${qs}&limit=${n}&offset=${(p - 1) * n}`)
       .then((e) => {
         total = e.total;
@@ -110,8 +111,7 @@
     if (!report) return [];
     const by = new Map(report.clients.map((c) => [c.name, c]));
     for (const n of known) if (!by.has(n)) by.set(n, { name: n, online: false, last_seen: null, sessions: 0, online_seconds: 0, buckets: report.starts.map(() => 0) });
-    const list = sortClients([...by.values()], clientName);
-    return name ? list.filter((c) => c.name === name) : list;
+    return sortClients(listed([...by.values()], { name, only, info: always ?? {} }), clientName);
   });
   const spans = $derived(report ? report.starts.map((s, i) => bucketSpan(s, report.step, now, report.starts[i + 1] ?? report.to)) : []);
   const fmtStart = (s) =>
@@ -231,6 +231,9 @@
     <label class="check" title="A disconnect followed by a reconnect within the quiet time of the online / offline messages counts as one session">
       <input type="checkbox" bind:checked={quiet} /><span>Hide quick reconnects</span>
     </label>
+    <label class="check" class:dim={!marked || name} title={name ? 'One client is picked' : marked ? 'Only the clients marked always on' : 'No client is marked always on yet: turn it on on a client’s page'}>
+      <input type="checkbox" checked={onlyAlways} disabled={!marked || !!name} onchange={(e) => (only = e.currentTarget.checked)} /><span>Only always on</span>
+    </label>
   </div>
 </section>
 
@@ -308,7 +311,7 @@
         <span class="seen faint small">{report.tracked ? `since ${new Date(report.tracked).toLocaleDateString([], { day: 'numeric', month: 'short' })}` : 'not recorded yet'}</span>
       </li>
       {#each rows as c (c.name)}
-        <li class={{ calm: !always[c.name]?.always_on }}>
+        <li class={{ calm: !always?.[c.name]?.always_on }}>
           <button class="who" onclick={() => openCal(c.name)} title="Calendar of {clientName(c.name)}">
             <i class="dot" class:on={c.online}></i><span class="name">{clientName(c.name)}</span>
           </button>
@@ -321,7 +324,7 @@
       {/each}
     </ul>
     <p class="panel-body hint legend">
-      <span><i class="key on"></i> online</span> <span><i class="key off calm"></i> not connected</span> <span><i class="key off"></i> not connected, but marked always on</span>
+      <span><i class="key on"></i> online</span> {#if !onlyAlways}<span><i class="key off calm"></i> not connected</span>{/if} <span><i class="key off"></i> {onlyAlways ? 'not connected' : 'not connected, but marked always on'}</span>
       <span><i class="key out"></i> server down</span> <span><i class="key none"></i> not recorded yet</span>
       <span class="how">Each {report.step} is split by time, even a minute shows. Click a client for its calendar.</span>
     </p>
@@ -384,6 +387,7 @@
   .filters .field { min-width: 150px; }
   .check { display: flex; gap: var(--space-2); align-items: center; height: 38px; }
   .check input { height: auto; }
+  .check.dim { color: var(--ink-3); }
   .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: var(--radius-s); background: var(--sunken); justify-self: start; }
   .seg button { height: 30px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-s); background: transparent; color: var(--ink-2); font: inherit; cursor: pointer; }
   .seg button[aria-checked='true'] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow, 0 1px 2px rgb(0 0 0 / 0.1)); }

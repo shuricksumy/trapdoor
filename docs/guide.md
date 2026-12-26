@@ -1115,7 +1115,9 @@ the first record (trapdoor never deletes the session history).
 - **Filters**, kept in the address so a view can be bookmarked: *Today*, *7 days*, *30 days*,
   *This month*, *Last month*, *This year*, or any *From* / *To* dates (up to 4 years); one
   client or all; *Hide quick reconnects* folds a disconnect followed by a reconnect within the
-  quiet time of the online / offline messages into one session.
+  quiet time of the online / offline messages into one session. *Only always on* (on by
+  default) leaves just the clients marked [*Always on*](#clients-and-a-clients-page), in the
+  list, the totals, *Ups and downs* and the CSV; while no client is marked, all are shown.
 - **Summary**: clients online now, average uptime, time online, sessions, ups and downs.
 - **Status**: a bar per client, by hour up to 3 days and by day beyond. Each hour or day is a
   small stacked column split by time: **green** (bottom): online; **grey**: not connected while
