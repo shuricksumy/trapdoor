@@ -119,7 +119,8 @@ func (e *emEnv) container(t *testing.T, word, msg string) {
 				return
 			case <-time.After(20 * time.Millisecond):
 				if env, err := os.ReadFile(filepath.Join(e.dir, "env")); err == nil {
-					_ = os.WriteFile(filepath.Join(e.dir, "status"), []byte(strings.TrimSpace(word+" "+hashOf(string(env))+" "+msg)+"\n"), 0o644)
+					// In one step like the real one, or a reader may find it empty.
+					_ = writeAtomic(filepath.Join(e.dir, "status"), []byte(strings.TrimSpace(word+" "+hashOf(string(env))+" "+msg)+"\n"), 0o644)
 				}
 			}
 		}
