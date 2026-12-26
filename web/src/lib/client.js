@@ -46,6 +46,26 @@ export function clientDays(report, name, now = new Date(), since = null) {
   return { days, pct: uptimePct(c.online_seconds, { from, to: report.to }, now) };
 }
 
+/**
+ * When a client's page loads its history again. Called at every refresh
+ * (10 s) with what tells its connections apart: true every `every` refreshes,
+ * and for the next `after` ones when it connected or disconnected (the server
+ * records every 30 s, so the first may be too early).
+ */
+export function historyClock(every = 6, after = 4) {
+  let last = null;
+  let idle = 0;
+  let soon = 0;
+  return (key) => {
+    if (last !== null && key !== last) soon = after;
+    last = key;
+    if (soon > 0) soon--;
+    else if (++idle < every) return false;
+    idle = 0;
+    return true;
+  };
+}
+
 /** How a client logs in, from GET …/certs/{name}/auth. */
 export function loginText(auth) {
   if (!auth) return '';
