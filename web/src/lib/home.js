@@ -1,7 +1,7 @@
 // Home: every server on every node at a glance (GET /api/v1/servers), and
 // what needs attention anywhere. Plain functions, so they can be tested.
 
-import { clientPage } from './client.js';
+import { clientPage, downText } from './client.js';
 import { crlAttention } from './crl.js';
 import { activeOn, refusedWhy, stuck, timeLeft } from './emergency.js';
 
@@ -87,6 +87,10 @@ export function attention(list, { hosts = [], own = null, backups = null, warnDa
     for (const r of stuck(s.refused)) {
       if (r.name === em?.client) continue;
       add('warn', s.id, `${s.name}: ${r.label || r.name} is back but cannot connect: ${refusedWhy(r)}.`, clientPage(r.name));
+    }
+    const back = new Set((s.refused ?? []).map((r) => r.name)); // said above, with the reason
+    for (const d of s.down ?? []) {
+      if (!back.has(d.name) && d.name !== em?.client) add('bad', s.id, `${s.name}: ${d.label || d.name} ${downText(d, now)}.`, clientPage(d.name));
     }
     for (const name of s.loops ?? []) add('warn', s.id, `${s.name}: ${name} kept reconnecting in the last 24 hours.`, '/sessions');
     if (s.expiring) {

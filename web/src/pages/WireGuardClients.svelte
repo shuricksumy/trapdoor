@@ -20,6 +20,7 @@
   // Clients' email addresses (to send them their config).
   let emails = $state({});
   let notify = $state({}); // name → true: online / offline messages on
+  let info = $state({}); // notes and always-on marks
 
   async function load() {
     try {
@@ -28,6 +29,7 @@
       api('/sessions').then((l) => (live = l.sessions), () => (live = []));
       api('/emails').then((m) => (emails = m)).catch(() => {});
       api('/notify').then((m) => (notify = m)).catch(() => {});
+      api('/client-info').then((m) => (info = m)).catch(() => {});
       loadError = '';
     } catch (e) {
       loadError = e.message;
@@ -47,7 +49,7 @@
     if (p) peerForm.openEdit(p);
   });
 
-  const rows = $derived(clientRows(peers, { ...usage, live, emails, notify, warnDays: settings.expiryWarnDays }));
+  const rows = $derived(clientRows(peers, { ...usage, live, emails, notify, info, warnDays: settings.expiryWarnDays }));
 
   let peerForm = $state();
   let peerConfig = $state();

@@ -148,7 +148,7 @@ input, select {
   min-width: 0;
 }
 input:focus-visible, select:focus-visible { outline-offset: 0; }
-.hint { font-size: var(--step--1); color: var(--ink-3); }
+.hint, .field > .hint { font-size: var(--step--1); font-weight: 400; color: var(--ink-3); }
 
 /* Status pill: text + dot, colour carries meaning */
 .pill {

@@ -55,3 +55,15 @@ export async function loadUsage() {
   const [up, stats] = await Promise.allSettled([api('/history/uptime?range=30d'), api('/stats?preset=this_month')]);
   return { ...(up.value && { uptime: up.value.clients }), ...(stats.value && { month: stats.value.users }) };
 }
+
+/** Change a client's note and / or always-on mark ({ note, always_on }); the new values, or null. */
+export async function setInfo(name, body, done) {
+  try {
+    const r = await api(`/client-info/${encodeURIComponent(name)}`, { method: 'PUT', body });
+    toast(done);
+    return r;
+  } catch (e) {
+    toast(e.message, 'bad');
+    return null;
+  }
+}

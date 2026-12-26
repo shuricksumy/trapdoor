@@ -108,6 +108,7 @@ func (s *Server) handleRemovePeer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = s.Stats.DB.SetClientEmail(r.Context(), r.PathValue("server"), name, "")
+	_ = s.Stats.DB.DeleteClientInfo(r.Context(), r.PathValue("server"), name)
 	s.audit(r, "peer.remove", name)
 	w.WriteHeader(http.StatusNoContent)
 }

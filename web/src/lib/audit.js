@@ -15,6 +15,7 @@ const labels = {
   'cert.defaults': 'changed client defaults',
   'client.network': "changed a client's network",
   'client.notify': 'changed online / offline messages',
+  'client.info': "changed a client's note or always-on mark",
   'client.send': 'emailed a client its profile',
   'client2fa.update': 'changed two-factor sign-in',
   'session.kill': 'disconnected a client',

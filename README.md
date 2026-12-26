@@ -118,7 +118,8 @@ each device may reach, and back it all up.
   before certificates expire; the CRL renewed before it ends (an expired CRL locks out every
   client)
 - **A page per client** (every VPN type): online now or last seen, traffic by day and month, 30 days
-  of uptime, last connections, addresses, profile, network and limits, with every action
+  of uptime, last connections, addresses, profile, network and limits, with every action,
+  a note, and an *always on* mark for routers and the like that says when one is offline
   ([how](docs/guide.md#clients-and-a-clients-page))
 - **Two-factor login** per client with an authenticator app (QR code) and/or a static password
 - **Connected now**: live sessions with traffic, disconnect a device

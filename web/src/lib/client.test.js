@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { clientDays, clientPage, clientPills, clientRows, findRows, historyClock, ipOf, listFilters, loginText, nextSort, sortedAs } from './client.js';
+import { clientDays, clientPage, clientPills, clientRows, downText, findRows, historyClock, ipOf, listFilters, loginText, networkOf, nextSort, sortedAs } from './client.js';
 
 test('the address of the page', () => {
   assert.equal(clientPage('a@b.c'), '/client?name=a%40b.c');
@@ -115,4 +115,37 @@ test('history is loaded again every minute, and right after a connect or disconn
   assert.equal(run('', 12), '.....x.....x');
   assert.equal(run('10:00', 11), 'xxxx.....x.');
   assert.equal(run('', 5), 'xxxx.');
+});
+
+test('its networks: what it reaches and what is behind it', () => {
+  const v = networkOf('anna', {
+    net: { full_tunnel: false, routes: ['192.168.7.0/24', '172.16.0.0/16'], lan: ['192.168.50.0/24'], named: [{ name: 'Office', as: 'route' }, { name: 'Home', as: 'lan' }] },
+    server: { pushes_full_tunnel: false, client_lans: { bob: ['192.168.7.0/24'], anna: ['172.16.0.0/16'] } },
+    named: [{ name: 'Office', networks: ['10.1.0.0/16', '10.2.0.0/16'], via: 'router' }, { name: 'Home', networks: ['192.168.1.0/24'], via: 'anna' }],
+  });
+  assert.equal(v.internet, false);
+  assert.deepEqual(v.reach, [
+    { name: 'Office', nets: ['10.1.0.0/16', '10.2.0.0/16'], via: 'router' },
+    { name: '', nets: ['192.168.7.0/24'], via: 'bob' },
+    { name: '', nets: ['172.16.0.0/16'], via: '' },
+  ]);
+  assert.deepEqual(v.behind, [{ name: 'Home', nets: ['192.168.1.0/24'], via: '' }, { name: '', nets: ['192.168.50.0/24'], via: '' }]);
+  const none = { full_tunnel: false, routes: [], lan: [] };
+  assert.equal(networkOf('anna', { net: none, server: { pushes_full_tunnel: true } }).internet, true);
+
+  const wg = networkOf('tablet', { peer: { name: 'tablet', allowed_ips: ['10.9.0.0/24', '192.168.60.0/24'] }, peers: [{ name: 'garage', lan: ['192.168.60.0/24'] }], defaults: { allowed_ips: ['0.0.0.0/0'] } });
+  assert.deepEqual(wg.reach.map((x) => x.via), ['', 'garage']);
+  assert.equal(wg.internet, false);
+  assert.equal(networkOf('tablet', { peer: { name: 'tablet' }, defaults: { allowed_ips: ['0.0.0.0/0', '::/0'] } }).internet, true);
+});
+
+test('always on: red when offline, and what is said about it', () => {
+  assert.deepEqual(clientPills({ online: false, alwaysOn: true }), [{ tone: 'bad', label: 'Offline' }]);
+  assert.deepEqual(clientPills({ online: false }), [{ tone: 'off', label: 'Offline' }]);
+  const now = new Date('2026-12-26T12:00:00Z').getTime();
+  assert.equal(downText({ since: '2026-12-26T09:00:00Z' }, now), 'should always be online, but went offline 3 hours ago');
+  assert.equal(downText({}, now), 'should always be online, but has never connected');
+  const [r] = clientRows([{ name: 'a', address: '10.9.0.2' }], { info: { a: { note: 'In the attic', always_on: true } } });
+  assert.ok(r.alwaysOn);
+  assert.equal(findRows([r], { search: 'attic' }).length, 1);
 });

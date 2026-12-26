@@ -6,7 +6,7 @@
   import { settings, toast, servers, emergencyFor } from '../lib/state.svelte.js';
   import Dialog from '../lib/Dialog.svelte';
   import TodayTrace from '../lib/TodayTrace.svelte';
-  import { clientPage } from '../lib/client.js';
+  import { clientPage, downText } from '../lib/client.js';
   import { setClientNames, clientName, clientTitle } from '../lib/names.svelte.js';
   import { crlAttention } from '../lib/crl.js';
   import { refusedWhy, stuck } from '../lib/emergency.js';
@@ -23,8 +23,10 @@
   let certs = $state([]);
   let loops = $state([]); // clients that connect again and again (last 24 hours)
   let refusedList = $state([]);
+  let downList = $state([]); // always-on clients that are offline
   // Devices that are back but cannot connect, without the one emergency access is on for.
   const refused = $derived(refusedList.filter((r) => !emergencyFor(r.name)));
+  const down = $derived(downList.filter((d) => !emergencyFor(d.name) && !refused.some((r) => r.name === d.name)));
   let now = $state(new Date());
 
   async function refresh() {
@@ -39,6 +41,7 @@
     if (hs.status === 'fulfilled') history = hs.value;
     if (rep.status === 'fulfilled') today = rep.value;
     api('/attempts?days=1').then((a) => { loops = a.loops; refusedList = stuck(a.refused); }, () => {});
+    api('/down').then((d) => (downList = d), () => {});
     api('/cost').then((c) => (cost = c), () => {});
     if (cs.status === 'fulfilled') {
       certs = cs.value;
@@ -163,7 +166,7 @@
       <h2>Needs attention</h2>
       <a class="small" href="/clients?show=expiring">Clients</a>
     </div>
-    {#if attention.length === 0 && caDays >= 90 && crls.length === 0 && loops.length === 0 && refused.length === 0}
+    {#if attention.length === 0 && caDays >= 90 && crls.length === 0 && loops.length === 0 && refused.length === 0 && down.length === 0}
       <p class="empty">No certificates expire in the next {settings.expiryWarnDays} days.</p>
     {:else}
       <ul class="list">
@@ -189,6 +192,12 @@
           <li>
             <a class="pill bad" href={clientPage(r.name)} title={clientTitle(r.name)}>{clientName(r.name)}</a>
             <span class="muted small right">Back, but cannot connect: {refusedWhy(r)}. <a href={clientPage(r.name)}>Help it</a></span>
+          </li>
+        {/each}
+        {#each down as d (d.name)}
+          <li>
+            <a class="pill bad" href={clientPage(d.name)} title={clientTitle(d.name)}>{clientName(d.name)}</a>
+            <span class="muted small right">It {downText(d, now)}.</span>
           </li>
         {/each}
         {#each loops as l (l.name)}

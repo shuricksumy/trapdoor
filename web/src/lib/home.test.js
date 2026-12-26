@@ -61,3 +61,12 @@ test('chips only for a few servers on a wide screen', () => {
   assert.equal(chipsFit(6, 1400), false);
   assert.equal(chipsFit(3, 400), false);
 });
+
+test('always-on clients that are offline, unless the reason is said already', () => {
+  const now = new Date('2026-12-26T12:00:00Z');
+  const s = { id: 'openvpn', name: 'Home', type: 'openvpn', pki_ready: true, openvpn_version: '2.7', refused: [{ name: 'cabin', kind: 'expired' }],
+    down: [{ name: 'cabin' }, { name: 'router', label: 'Office router', since: '2026-12-26T09:00:00Z' }] };
+  const got = attention([s], { now });
+  assert.equal(got.length, 2);
+  assert.deepEqual(got[0], { tone: 'bad', server: 'openvpn', text: 'Home: Office router should always be online, but went offline 3 hours ago.', path: '/client?name=router' });
+});

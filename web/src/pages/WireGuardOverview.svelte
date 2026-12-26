@@ -8,7 +8,7 @@
   import { bytes, duration, relative, date } from '../lib/format.js';
   import { currentServer, servers, settings } from '../lib/state.svelte.js';
   import TodayTrace from '../lib/TodayTrace.svelte';
-  import { clientPage } from '../lib/client.js';
+  import { clientPage, downText } from '../lib/client.js';
   import { setClientNames, clientName, clientTitle } from '../lib/names.svelte.js';
 
   let status = $state(null);
@@ -18,6 +18,7 @@
   let history = $state([]);
   let today = $state(null);
   let cost = $state(null); // this month's traffic cost (prices on the Limits page)
+  let down = $state([]); // always-on clients that are offline
   let now = $state(new Date());
 
   const srv = $derived(status?.agent?.servers?.find((x) => x.id === servers.current) ?? currentServer());
@@ -35,6 +36,7 @@
     if (ps.status === 'fulfilled') setClientNames((peers = ps.value));
     if (hs.status === 'fulfilled') history = hs.value;
     if (rep.status === 'fulfilled') today = rep.value;
+    api('/down').then((d) => (down = d), () => {});
     api('/cost').then((c) => (cost = c), () => {});
     try {
       live = await api('/sessions');
@@ -141,10 +143,16 @@
       <h2>Needs attention</h2>
       <a class="small" href="/clients">Clients</a>
     </div>
-    {#if attention.length === 0}
+    {#if attention.length === 0 && down.length === 0}
       <p class="empty">No client ends in the next {settings.expiryWarnDays} days.</p>
     {:else}
       <ul class="list">
+        {#each down as d (d.name)}
+          <li>
+            <a class="pill bad" href={clientPage(d.name)} title={clientTitle(d.name)}>{clientName(d.name)}</a>
+            <span class="muted small right">It {downText(d, now)}.</span>
+          </li>
+        {/each}
         {#each attention as { p } (p.name)}
           <li>
             <a class="pill {p.expired ? 'bad' : 'warn'}" href={clientPage(p.name)} title={clientTitle(p.name)}>{clientName(p.name)}</a>
