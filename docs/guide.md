@@ -134,6 +134,9 @@ there too.
 - A switch for its [online / offline messages](#client-online--offline).
 - *Check* ([Check this client](#check-this-client)) and, under *More*, every action.
 
+The page keeps itself up to date: the connection every 10 seconds, the history every minute and when
+the client connects or disconnects.
+
 The traffic and connections go back as far as [the history is kept](#traffic-history). A deleted
 client's page still opens from its address and shows them.
 

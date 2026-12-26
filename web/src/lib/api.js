@@ -85,22 +85,7 @@ export async function upload(path, form) {
   return data;
 }
 
-/** Poll fn every ms while the page is visible; returns a stop function. */
-export function poll(fn, ms) {
-  let timer;
-  const tick = async () => {
-    if (document.visibilityState === 'visible') {
-      try {
-        await fn();
-      } catch {
-        /* the caller shows its own error state */
-      }
-    }
-    timer = setTimeout(tick, ms);
-  };
-  tick();
-  return () => clearTimeout(timer);
-}
+export { poll } from './poll.js';
 
 /** Fetch the server list again (after adding or removing a server). */
 export async function reloadServers() {

@@ -432,12 +432,26 @@ func (e *emergency) end(why string) error {
 	if err := os.Remove(e.path("env")); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := os.RemoveAll(e.dir); err != nil {
+	if err := removeBusyDir(e.dir); err != nil {
 		return err
 	}
 	e.st = nil
 	e.s.log.Warn("emergency access off", "client", st.Client, "why", why)
 	return nil
+}
+
+// removeBusyDir removes a folder the VPN container may be writing its answer
+// into: a file that appears while the folder is emptied fails the removal, so
+// it is tried again for up to 2 seconds.
+func removeBusyDir(dir string) error {
+	var err error
+	for range 40 {
+		if err = os.RemoveAll(dir); err == nil {
+			return nil
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return err
 }
 
 // endFor ends it when it is on for this client (revoked or removed now).

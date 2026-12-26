@@ -7,7 +7,7 @@
   import { bytes, date, dateTime, duration, relative } from '../lib/format.js';
   import { currentServer, emergencyFor, navigate, readOnly, route, settings } from '../lib/state.svelte.js';
   import { setClientNames } from '../lib/names.svelte.js';
-  import { clientDays, clientPills, ipOf, loginText } from '../lib/client.js';
+  import { clientDays, clientPills, historyClock, ipOf, loginText } from '../lib/client.js';
   import { certAction, peerAction, setNotify } from '../lib/clientActions.js';
   import { money, overText, quotaText, resetsIn, speedPair, usagePct } from '../lib/limits.js';
   import { kind as attemptKind, times } from '../lib/attempts.js';
@@ -80,17 +80,27 @@
     } finally {
       loaded = true;
     }
-    api('/sessions').then((l) => (live = l.sessions.filter((s) => s.name === name)), () => (live = []));
+    api('/sessions').then((l) => {
+      live = l.sessions.filter((s) => s.name === name);
+      if (historyDue(live.map((s) => s.connected_since).join())) history();
+    }, () => (live = []));
     if (vpn) api('/attempts?days=1').then((a) => (refused = (a.refused ?? []).find((r) => r.name === name) ?? null), () => {});
   }
-  // Once, and after a change: settings and history. Each part shows when it
-  // arrives; one that cannot be read is left out.
-  function details() {
-    const get = (path, set) => api(path).then(set, () => {});
+  // Each part shows when it arrives; one that cannot be read is left out.
+  const get = (path, set) => api(path).then(set, () => {});
+  // What is recorded: every minute, and when the client connects or disconnects.
+  const historyDue = historyClock();
+  let recorded = $state(0); // counts up: load the traffic chart again
+  function history() {
+    recorded++;
     get(`/history/client/${at}`, (r) => (record = r));
     get('/history/uptime?range=30d', (r) => (uptime = r));
     get(`/history/sessions?preset=last_30_days&limit=50&name=${at}`, (r) => (sessions = r));
     get(`/stats?preset=this_month&name=${at}`, (r) => (month = r.total));
+  }
+  // Once, and after a change here: the settings too.
+  function details() {
+    history();
     get('/limits', (r) => (limits = r));
     get('/emails', (r) => (email = r[name] ?? ''));
     get('/notify', (r) => (notify = !!r[name]));
@@ -118,6 +128,7 @@
   let period = $state(periods[0]);
   let traffic = $state(null);
   $effect(() => {
+    void recorded;
     const ctl = new AbortController();
     api(`/stats?preset=${period.key}&group=${period.group}&name=${at}`, { signal: ctl.signal }).then((r) => (traffic = r), () => {});
     return () => ctl.abort();

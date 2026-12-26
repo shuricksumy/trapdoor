@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { clientDays, clientPage, clientPills, clientRows, findRows, ipOf, listFilters, loginText, nextSort, sortedAs } from './client.js';
+import { clientDays, clientPage, clientPills, clientRows, findRows, historyClock, ipOf, listFilters, loginText, nextSort, sortedAs } from './client.js';
 
 test('the address of the page', () => {
   assert.equal(clientPage('a@b.c'), '/client?name=a%40b.c');
@@ -107,4 +107,12 @@ test('sorting by a column: a second click turns it round', () => {
   assert.equal(sortedAs('-traffic', 'traffic'), 'ascending');
   assert.equal(sortedAs('name', 'name'), 'ascending');
   assert.equal(sortedAs('name', 'traffic'), null);
+});
+
+test('history is loaded again every minute, and right after a connect or disconnect', () => {
+  const due = historyClock(6, 4);
+  const run = (key, n) => Array.from({ length: n }, () => (due(key) ? 'x' : '.')).join('');
+  assert.equal(run('', 12), '.....x.....x');
+  assert.equal(run('10:00', 11), 'xxxx.....x.');
+  assert.equal(run('', 5), 'xxxx.');
 });
