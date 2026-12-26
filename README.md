@@ -53,9 +53,13 @@ each device may reach, and back it all up.
 | --- | --- |
 | <img src="docs/screenshots/admins.png" width="400"> | <img src="docs/screenshots/audit.png" width="400"> |
 
-| Clients | Traffic | Access rules |
-| --- | --- | --- |
-| <img src="docs/screenshots/clients.png" width="300"> | <img src="docs/screenshots/traffic-dark.png" width="300"> | <img src="docs/screenshots/access.png" width="300"> |
+| Clients | A client's page |
+| --- | --- |
+| <img src="docs/screenshots/clients.png" width="400"> | <img src="docs/screenshots/client.png" width="400"> |
+
+| Traffic | Access rules |
+| --- | --- |
+| <img src="docs/screenshots/traffic-dark.png" width="400"> | <img src="docs/screenshots/access.png" width="400"> |
 
 ## Features
 
@@ -113,6 +117,9 @@ each device may reach, and back it all up.
   optional key passphrase; a display name ("Anna's phone") shown on every page; warnings
   before certificates expire; the CRL renewed before it ends (an expired CRL locks out every
   client)
+- **A page per client** (every VPN type): online now or last seen, traffic by day and month, 30 days
+  of uptime, last connections, addresses, profile, network and limits, with every action
+  ([how](docs/guide.md#clients-and-a-clients-page))
 - **Two-factor login** per client with an authenticator app (QR code) and/or a static password
 - **Connected now**: live sessions with traffic, disconnect a device
 - **Check this client**: why a device cannot connect, or cannot reach an address, step by step

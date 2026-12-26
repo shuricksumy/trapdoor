@@ -1,0 +1,57 @@
+// What the Clients page and a client's own page can do with an OpenVPN
+// client right away (after asking, where it matters: CertConfirm.svelte).
+import { api } from './api.js';
+import { toast } from './state.svelte.js';
+
+/** Run an action; true when it worked. Says how it went either way. */
+export async function certAction(kind, name) {
+  const at = `/certs/${encodeURIComponent(name)}`;
+  const calls = {
+    revoke: ['POST', `${at}/revoke`, `Revoked ${name} and disconnected it.`],
+    unrevoke: ['POST', `${at}/unrevoke`, `Restored ${name}.`],
+    renew: ['POST', `${at}/renew`, `Renewed ${name}. Send the new profile to the device.`],
+    delete: ['DELETE', at, `Deleted ${name}.`],
+    disconnect: ['DELETE', `${at}/sessions`, `Disconnected ${name}.`],
+  };
+  const [method, path, done] = calls[kind];
+  try {
+    await api(path, { method });
+    toast(done);
+    return true;
+  } catch (err) {
+    toast(err.message, 'bad');
+    return false;
+  }
+}
+
+/** Turn a client's online / offline messages on or off; true when it worked. */
+export async function setNotify(name, on) {
+  try {
+    await api(`/notify/${encodeURIComponent(name)}`, { method: 'PUT', body: { on } });
+    toast(on ? 'Online / offline messages on.' : 'Online / offline messages off.');
+    return true;
+  } catch (e) {
+    toast(e.message, 'bad');
+    return false;
+  }
+}
+
+/** Disable, enable or delete a WireGuard / AmneziaWG client; true when it worked. */
+export async function peerAction(name, kind) {
+  const at = `/peers/${encodeURIComponent(name)}`;
+  try {
+    if (kind === 'delete') await api(at, { method: 'DELETE' });
+    else await api(at, { method: 'PUT', body: { disabled: kind === 'disable' } });
+    toast({ delete: `Deleted ${name}.`, disable: `Disabled ${name}. It is disconnected and cannot connect.`, enable: `Enabled ${name}.` }[kind]);
+    return true;
+  } catch (e) {
+    toast(e.message, 'bad');
+    return false;
+  }
+}
+
+/** What the list shows besides the clients: { uptime, month } for clientRows, without a part that cannot be read. */
+export async function loadUsage() {
+  const [up, stats] = await Promise.allSettled([api('/history/uptime?range=30d'), api('/stats?preset=this_month')]);
+  return { ...(up.value && { uptime: up.value.clients }), ...(stats.value && { month: stats.value.users }) };
+}

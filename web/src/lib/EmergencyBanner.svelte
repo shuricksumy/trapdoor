@@ -1,6 +1,7 @@
 <script>
   // On every page while emergency access is on, on any server: for whom, how
   // long, where the device is, and the way to end it.
+  import { clientPage } from './client.js';
   import { api, poll } from './api.js';
   import { emergencies, selectServer, servers, setEmergencies, toast, navigate } from './state.svelte.js';
   import { activeOn, emergencyText, timeLeft } from './emergency.js';
@@ -39,7 +40,7 @@
   <div class="em" role="status">
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3l9.5 17h-19zM12 10v4M12 17h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
     <div class="text">
-      <strong>Emergency access is on for <a href="/clients?q={encodeURIComponent(e.client)}" onclick={(ev) => { ev.preventDefault(); selectServer(server.id); navigate(`/clients?q=${encodeURIComponent(e.client)}`); }}>{e.label || e.client}</a></strong>
+      <strong>Emergency access is on for <a href={clientPage(e.client)} onclick={(ev) => { ev.preventDefault(); selectServer(server.id); navigate(clientPage(e.client)); }}>{e.label || e.client}</a></strong>
       <span class="left">{timeLeft(e.until, now)} left{servers.list.length > 1 ? ` · ${server.name}` : ''}</span>
       <p class={t.tone}>{t.text}</p>
     </div>

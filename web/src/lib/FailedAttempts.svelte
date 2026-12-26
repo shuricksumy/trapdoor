@@ -4,6 +4,7 @@
   import { onMount } from 'svelte';
   import { api, poll } from './api.js';
   import { dateTime, relative } from './format.js';
+  import { clientPage } from './client.js';
   import { clientName, clientTitle } from './names.svelte.js';
   import { kind, split, times, looping, loopHint } from './attempts.js';
   import { paginate, savedSize } from './pager.js';
@@ -33,7 +34,7 @@
 
 {#each data?.loops ?? [] as l (l.name)}
   <div class="banner warn" role="status">
-    <strong title={clientTitle(l.name)}>{clientName(l.name)}</strong>
+    <strong><a href={clientPage(l.name)} title={clientTitle(l.name)}>{clientName(l.name)}</a></strong>
     {looping(l) ? 'keeps reconnecting' : 'kept reconnecting'}: {times(l.count)} between {dateTime(l.first)} and {dateTime(l.last)}, from {l.ips.join(', ')}. {loopHint(l)}
   </div>
 {/each}
@@ -66,7 +67,7 @@
               {@const k = kind(a)}
               <tr>
                 <td title={clientTitle(a.name)}>
-                  {#if !a.name}<span class="faint">Unknown</span>{:else if a.kind === 'cert'}{a.name}{:else}{clientName(a.name)}{/if}
+                  {#if !a.name}<span class="faint">Unknown</span>{:else if a.kind === 'cert'}{a.name}{:else}<a class="client-link" href={clientPage(a.name)}>{clientName(a.name)}</a>{/if}
                 </td>
                 <td class="what"><span class="pill {k.tone}">{k.label}</span><span class="hint">{k.hint}</span><span class="hint narrow"><span class="mono">{a.ip}</span>, {times(a.count)}, {relative(a.last)}</span></td>
                 <td class="mono faint wide">{a.ip}</td>

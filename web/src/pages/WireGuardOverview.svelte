@@ -8,6 +8,7 @@
   import { bytes, duration, relative, date } from '../lib/format.js';
   import { currentServer, servers, settings } from '../lib/state.svelte.js';
   import TodayTrace from '../lib/TodayTrace.svelte';
+  import { clientPage } from '../lib/client.js';
   import { setClientNames, clientName, clientTitle } from '../lib/names.svelte.js';
 
   let status = $state(null);
@@ -126,7 +127,7 @@
       <ul class="list">
         {#each live.sessions as s (s.name)}
           <li>
-            <span class="pill ok" title={clientTitle(s.name)}>{clientName(s.name)}</span>
+            <a class="pill ok" href={clientPage(s.name)} title={clientTitle(s.name)}>{clientName(s.name)}</a>
             <span class="mono faint">{s.virtual_address}</span>
             <span class="muted small right">{duration((now - new Date(s.connected_since)) / 1000)}, {bytes(s.bytes_sent + s.bytes_received)}</span>
           </li>
@@ -146,7 +147,7 @@
       <ul class="list">
         {#each attention as { p } (p.name)}
           <li>
-            <span class="pill {p.expired ? 'bad' : 'warn'}" title={clientTitle(p.name)}>{clientName(p.name)}</span>
+            <a class="pill {p.expired ? 'bad' : 'warn'}" href={clientPage(p.name)} title={clientTitle(p.name)}>{clientName(p.name)}</a>
             <span class="muted small right">{p.expired ? 'Ended' : 'Ends'} {relative(p.expires_at)} ({date(p.expires_at)})</span>
           </li>
         {/each}

@@ -3,6 +3,7 @@
   import { api, poll } from '../lib/api.js';
   import { bytes, duration, dateTime } from '../lib/format.js';
   import { toast, currentServer } from '../lib/state.svelte.js';
+  import { clientPage } from '../lib/client.js';
   import { loadClientNames, clientName, clientTitle } from '../lib/names.svelte.js';
   import Pager from '../lib/Pager.svelte';
   import FailedAttempts from '../lib/FailedAttempts.svelte';
@@ -77,7 +78,7 @@
         <tbody>
           {#each live.sessions as s (s.client_id)}
             <tr class:emergency={s.emergency}>
-              <td><span class="pill {s.emergency ? 'bad' : 'ok'}" title={clientTitle(s.name)}>{clientName(s.name)}</span>{#if s.emergency}<span class="em-note">Emergency access</span>{/if}</td>
+              <td><a class="pill {s.emergency ? 'bad' : 'ok'}" href={clientPage(s.name)} title={clientTitle(s.name)}>{clientName(s.name)}</a>{#if s.emergency}<span class="em-note">Emergency access</span>{/if}</td>
               <td class="mono">{s.virtual_address}</td>
               <td class="mono hide-s faint">{s.real_address}</td>
               <td title={dateTime(s.connected_since)}>{duration((now - new Date(s.connected_since)) / 1000)}</td>
@@ -116,7 +117,7 @@
         <tbody>
           {#each shown.rows as s, i (i)}
             <tr>
-              <td title={clientTitle(s.name)}>{clientName(s.name)}</td>
+              <td><a class="client-link" href={clientPage(s.name)} title={clientTitle(s.name)}>{clientName(s.name)}</a></td>
               <td>{dateTime(s.connected_at)}</td>
               <td>{dateTime(s.disconnected_at)}</td>
               <td>{duration(s.duration_seconds)}</td>
