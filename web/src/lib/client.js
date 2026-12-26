@@ -110,23 +110,39 @@ export const listFilters = (offLabel = 'Revoked') => [
   { key: 'off', label: offLabel, which: (r) => r.state === 'off' },
 ];
 
+// The columns the list sorts by. value: what is compared, null when a client
+// has none (those stay last either way). down: the big ones come first.
+const ipValue = (ip) => (/^\d+(\.\d+){3}$/.test(ip) ? ip.split('.').reduce((n, x) => n * 256 + Number(x), 0) : null);
 export const listSorts = [
-  { key: 'name', label: 'Name' },
-  { key: 'seen', label: 'Last online' },
-  { key: 'traffic', label: 'Traffic' },
+  { key: 'name', label: 'Client', phone: 'Name', value: () => 0 },
+  { key: 'seen', label: 'Status', phone: 'Last online', down: true, value: (r) => (r.online ? Infinity : r.lastSeen ? new Date(r.lastSeen).getTime() : null) },
+  { key: 'address', label: 'VPN address', value: (r) => ipValue(r.address) },
+  { key: 'traffic', label: 'This month', phone: 'Traffic this month', down: true, value: (r) => r.traffic || null },
+  { key: 'until', label: 'Valid until', value: (r) => (r.until ? new Date(r.until).getTime() : null) },
 ];
+
+/** The next order after a click on a column: 'name' → '-name' → 'name'; "-" is the other way round. */
+export const nextSort = (sort, key) => (sort === key ? `-${key}` : key);
+
+/** For aria-sort and the arrow: how a column is sorted now, or null. */
+export function sortedAs(sort, key) {
+  if (sort.replace('-', '') !== key) return null;
+  return !!listSorts.find((s) => s.key === key)?.down !== sort.startsWith('-') ? 'descending' : 'ascending';
+}
 
 /** Rows that match the search (name, display name, address, email), in order. */
 export function findRows(rows, { search = '', sort = 'name' } = {}) {
   const q = search.trim().toLowerCase();
+  const by = listSorts.find((s) => s.key === sort.replace('-', '')) ?? listSorts[0];
   const name = (a, b) => a.label.localeCompare(b.label, undefined, { numeric: true });
-  const seen = (r) => (r.online ? Infinity : r.lastSeen ? new Date(r.lastSeen).getTime() : 0);
-  const order = {
-    name,
-    seen: (a, b) => (seen(a) === seen(b) ? name(a, b) : seen(b) - seen(a)),
-    traffic: (a, b) => b.traffic - a.traffic || name(a, b),
-  };
+  const sign = sortedAs(sort, by.key) === 'descending' ? -1 : 1;
   return rows
     .filter((r) => !q || `${r.name} ${r.label} ${r.address} ${r.email}`.toLowerCase().includes(q))
-    .sort(order[sort] ?? name);
+    .sort((a, b) => {
+      const x = by.value(a), y = by.value(b);
+      if (by.key === 'name') return sign * name(a, b);
+      if (x === y) return name(a, b);
+      if (x === null || y === null) return x === null ? 1 : -1;
+      return x < y ? -sign : sign;
+    });
 }

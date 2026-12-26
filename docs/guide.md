@@ -115,11 +115,12 @@ copy the edited directory there.
   [emergency access](#emergency-access-for-an-old-device).
 
 The tabs filter (online, offline, end soon, ended, revoked or disabled), the search finds names,
-addresses and email addresses, and the list sorts by name, last online or traffic. *Profile* or
-*Config* gives the device what it needs to connect; everything else is under *More*. OpenVPN's
+addresses and email addresses, and a click on a column's title sorts by it (again: the other way round). *Profile* or
+*Config* gives the device what it needs to connect; *Details* opens its page, where every action is, so nothing is
+changed by a wrong click in the list. OpenVPN's
 replaced certificates are folded below the list.
 
-A click on a client opens **its page**. Client names on the Overview and Connected pages lead
+*Details*, or a click on a client, opens **its page**. Client names on the Overview and Connected pages lead
 there too.
 
 <img src="screenshots/client.png" width="720">
@@ -130,7 +131,8 @@ there too.
 - The current connection, its profile (validity, two-factor login, certificate) or config (keys,
   DNS, end date), network settings, [limits](#limits), the internet addresses it connects from, and
   its [failed attempts](#failed-attempts) (OpenVPN).
-- Every action from the list, and *Check* ([Check this client](#check-this-client)).
+- A switch for its [online / offline messages](#client-online--offline).
+- *Check* ([Check this client](#check-this-client)) and, under *More*, every action.
 
 The traffic and connections go back as far as [the history is kept](#traffic-history). A deleted
 client's page still opens from its address and shows them.
@@ -138,7 +140,7 @@ client's page still opens from its address and shows them.
 ## Display names
 
 A client's certificate name (`anna`) is its login and cannot change, but it can have a
-display name ("Anna's phone"): set it in *New client* or later with Clients → More →
+display name ("Anna's phone"): set it in *New client* or later on its page: More →
 *Display name*. Every page shows it instead of the login: the client list (with the login
 next to it; search finds both), the Overview, Connected, Traffic, Network and Access (the
 login in the tooltip). Clients without one show their login. CSV exports and the API keep
@@ -175,7 +177,7 @@ lines or blocks, which trapdoor adds itself. A `remote` port or a protocol that 
 
 ## Client two-factor login
 
-Per client, in the UI (Clients → More → Two-factor login) or `PUT /api/v1/servers/openvpn/certs/{name}/auth`:
+Per client, in the UI (the client's page → More → Two-factor login) or `PUT /api/v1/servers/openvpn/certs/{name}/auth`:
 an authenticator code (TOTP, HMAC-SHA256, 6 digits, 30 s) and/or a static password. The
 device logs in with username = its certificate name and password = static password followed
 by the code. OpenVPN checks it with trapdoor:
@@ -375,7 +377,7 @@ and keeps the previous file as `vars.bak`; it is in every backup with the PKI.
 
 ## Client network settings
 
-Per client, in the UI (Clients → More → Network) or `PUT /api/v1/servers/openvpn/certs/{name}/network`:
+Per client, in the UI (the client's page → More → Network) or `PUT /api/v1/servers/openvpn/certs/{name}/network`:
 
 | Setting | Written to `ccd/<name>` |
 |---|---|
@@ -672,7 +674,7 @@ interface with its own port and subnet, e.g. `wg0` on UDP 51820 with `10.9.0.0/2
   addresses). Per client: a [display name](#display-names), the VPN address (a free one is suggested), keys made here
   or the device's own public key (then trapdoor never has its private key and the config
   has a placeholder for it), a preshared key on or off, networks behind it, and its own
-  DNS, allowed IPs, MTU and keepalive. All of it can be changed later (Clients → More → Edit).
+  DNS, allowed IPs, MTU and keepalive. All of it can be changed later (the client's page → *Edit*).
 - **End date** (*Works until*, also for several at once): after that day the client is taken
   off the interface (the agent checks every minute, also when the web UI is down) and shown
   as *Expired*. A later date, or none, brings it back at once; nothing else changes. With
@@ -963,7 +965,7 @@ out). The web process needs to reach `api.telegram.org`.
 
 ## Check this client
 
-Clients → *More* → **Check this client**, or *Check* next to a client on the Connected page
+*Check* on the client's page, or *Check* next to a client on the Connected page
 (every server type), answers "why can't this device
 connect?" or "why can't it reach that address?" in one sentence, followed by every step checked:
 
@@ -1048,7 +1050,7 @@ revoked client is listed on the Clients page only, since it is probably refused 
 
 **Use it:**
 
-1. Clients → *Emergency access* next to the device (or *More* → *Emergency access* on any client,
+1. Clients → *Emergency access* next to the device (or *More* → *Emergency access* on any client's page,
    also before the device is back: it then waits for it). Pick how long, 1 hour to 7 days.
 2. A red banner on every page says for whom it is on, how long it lasts, and when the device is
    connected, with its address. The client is also marked in the client list, under *Connected*, on
@@ -1218,7 +1220,7 @@ clients' VPN addresses, the LANs behind them, the internet.
 
 A message when a client connects or disconnects, by email and / or Telegram:
 
-- **Per client**: *More* → *Online / offline messages: on* (or *off*) on the Clients page
+- **Per client**: the *Online / offline messages* switch on the client's page
   (OpenVPN and WireGuard / AmneziaWG). A 🔔 next to the name shows it is on.
 - **Where they go** (Account → *Client online / offline*): one email address and / or one
   Telegram chat, the same for every client; empty means none. They are sent through the

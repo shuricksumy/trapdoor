@@ -276,4 +276,5 @@ a.pill:hover { text-decoration: underline; }
 .readonly .head .btn:not(.keep),
 .readonly .panel-head .btn:not(.keep),
 .readonly .actions .btn:not(.keep) { display: none !important; }
-.readonly td.act:has(.keep) { display: table-cell !important; }
+.readonly td.act:has(.keep),
+.readonly td.actions:has(.keep) { display: table-cell !important; }
