@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"math/big"
@@ -380,5 +381,31 @@ func TestEmergencyContainerProblems(t *testing.T) {
 	}
 	if _, err := e.c.StartEmergency(ctx, api.EmergencyRequest{Client: "cabin", Minutes: 60}); !IsStatus(err, http.StatusConflict) {
 		t.Errorf("direct mode: %v", err)
+	}
+}
+
+// The VPN container writes its answer into the folder while it is removed.
+func TestRemoveBusyDir(t *testing.T) {
+	for range 30 {
+		dir := filepath.Join(t.TempDir(), "em")
+		if err := os.MkdirAll(filepath.Join(dir, "ccd"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for i := range 300 { // fails once the folder is gone
+				if os.WriteFile(filepath.Join(dir, fmt.Sprint("status", i)), nil, 0o644) != nil {
+					return
+				}
+			}
+		}()
+		if err := removeBusyDir(dir); err != nil {
+			t.Fatal(err)
+		}
+		<-done
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Fatalf("left behind: %v", err)
+		}
 	}
 }
