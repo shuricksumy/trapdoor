@@ -103,3 +103,23 @@ export function attention(list, { hosts = [], own = null, backups = null, warnDa
 
 /** Show the header's server chips (else one button with a list): few servers, wide screen. */
 export const chipsFit = (count, width) => count > 1 && count <= 5 && width > 760;
+
+/**
+ * How many equal columns the nodes' cards get, so that they fill the width:
+ * sizes: cards per node, side by side; max: how many fit. One column less
+ * when that leaves fewer gaps.
+ */
+export function cardColumns(sizes, max) {
+  const total = sizes.reduce((a, n) => a + n, 0);
+  const most = Math.max(1, Math.min(max, total));
+  const gaps = (cols) => {
+    let used = 0; // columns taken, whole rows included
+    for (const n of sizes) {
+      const span = Math.min(n, cols);
+      if ((used % cols) + span > cols) used += cols - (used % cols);
+      used += Math.ceil(n / cols) * span;
+    }
+    return Math.ceil(used / cols) * cols - total;
+  };
+  return most > 2 && gaps(most - 1) < gaps(most) ? most - 1 : most;
+}
