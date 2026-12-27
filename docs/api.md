@@ -30,7 +30,7 @@ server). Below, `…` stands for that prefix.
 | POST | `…/certs/renew` | bulk renew: `{"names":[…],"validity_days":…}` → result per name |
 | GET, DELETE | `…/certs/{name}` | get / delete |
 | POST | `…/certs/{name}/revoke`, `/unrevoke`, `/renew` | |
-| GET | `…/certs/{name}/ovpn` | download the `.ovpn` profile |
+| GET | `…/certs/{name}/ovpn` | download the `.ovpn` profile; `?for=linux`: as `<name>.conf` for `openvpn-client@<name>`, with the password file's path in the `auth-user-pass` line |
 | PUT | `…/certs/{name}/notes` | display name: `{"notes"}` (empty removes it) |
 | DELETE | `…/certs/{name}/sessions`, `…/sessions/{client_id}` | disconnect |
 | GET | `…/network` | VPN subnet, topology, server routes, `dco` (OpenVPN runs with data channel offload and routes each client's LAN itself), static addresses in use |

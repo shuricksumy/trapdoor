@@ -19,6 +19,7 @@
   import DisplayName from '../lib/DisplayName.svelte';
   import EmergencyDialog from '../lib/EmergencyDialog.svelte';
   import LimitsDialog from '../lib/LimitsDialog.svelte';
+  import LinuxSetup from '../lib/LinuxSetup.svelte';
   import NetworkDialog from '../lib/NetworkDialog.svelte';
   import NoteDialog from '../lib/NoteDialog.svelte';
   import PeerConfig from '../lib/PeerConfig.svelte';
@@ -154,6 +155,7 @@
   // Dialogs
   let checking = $state(false);
   let twoFactor = $state(false);
+  let linux = $state(false);
   let netOpen = $state(false);
   let noting = $state(false);
   let limiting = $state(false);
@@ -257,7 +259,8 @@
           <summary class="btn">More</summary>
           <div class="menu-list">
             {#if vpn}
-              {#if usable}<button onclick={pick(() => (mailing = true))}>Email the profile</button>{/if}
+              {#if usable}<button onclick={pick(() => (mailing = true))}>Email the profile</button>
+                <button onclick={pick(() => (linux = true))}>Set up on Linux</button>{/if}
               {#if online}<button onclick={pick(() => act('disconnect'))}>Disconnect</button>{/if}
               {#if cert.status !== 'revoked'}
                 <button onclick={pick(() => (naming = true))}>Display name</button>
@@ -424,6 +427,7 @@
             {/if}
             {#if auth}{@render item('Login', loginText(auth))}{/if}
             {@render item('Email', email || 'not set')}
+            {#if usable && !readOnly()}<div><dt>Linux machine</dt><dd><button class="link" onclick={() => (linux = true)}>Set up, step by step</button></dd></div>{/if}
             {@render switches()}
             <div><dt>Certificate</dt><dd class="mono serial">{cert.serial}</dd></div>
           </dl>
@@ -520,6 +524,7 @@
   <CertConfirm bind:open={confirm.open} kind={confirm.kind} {name} ondone={(kind) => (kind === 'delete' ? navigate('/clients') : reload())} />
   <DisplayName bind:open={naming} {name} notes={cert?.notes ?? ''} onsaved={reload} />
   <NetworkDialog bind:open={netOpen} {name} {online} onsaved={reload} />
+  <LinuxSetup bind:open={linux} {name} {auth} onlogin={() => (twoFactor = true)} />
   <TwoFactor bind:open={() => twoFactor, (v) => { twoFactor = v; if (!v) details(); }} {name} />
   <EmergencyDialog bind:open={emergency.open} client={emergency.client} />
   <SendProfile bind:open={mailing} {name} {email} onsent={(to) => (email = to)} />
@@ -594,6 +599,7 @@
   .switch i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); transition: transform 0.15s; }
   .switch.on i { background: var(--ok); }
   .switch.on i::after { transform: translateX(16px); }
+  .link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   .serial { font-size: 12px; color: var(--ink-3); overflow-wrap: anywhere; }
   .use { display: grid; gap: 6px; }
   .meter { height: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; }

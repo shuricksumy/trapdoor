@@ -363,6 +363,8 @@ func (s *Server) handleRemoveCert(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handleProfile downloads the profile; ?for=linux: as <name>.conf for the
+// openvpn-client@ service (see linuxProfile).
 func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 	name, ok := s.name(w, r)
 	if !ok {
@@ -373,9 +375,18 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 		s.agentError(w, err)
 		return
 	}
+	file := name + ".ovpn"
+	switch r.URL.Query().Get("for") {
+	case "":
+	case "linux":
+		profile, file = linuxProfile(profile, name), name+".conf"
+	default:
+		httpx.WriteError(w, http.StatusBadRequest, `for: only "linux"`)
+		return
+	}
 	s.audit(r, "cert.download", name)
 	w.Header().Set("Content-Type", "application/x-openvpn-profile")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.ovpn"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+file+`"`)
 	_, _ = w.Write(profile)
 }
 
