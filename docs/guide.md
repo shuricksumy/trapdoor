@@ -701,7 +701,8 @@ glance and what needs attention anywhere.
 
 ### The map
 
-Home shows the nodes and clients of every server on a world map, with lines from the clients to their node:
+Home shows the nodes and clients of every server on a world map, with lines from the clients to their node. A server's
+*Overview* has the same map with only its own clients and node:
 
 - green: online; red: offline and should not be (marked *Always on*, or in a place); grey: offline, which is normal.
 - Clients near each other share a dot; its number is how many have its colour. Click a dot to see them, with links to their pages.

@@ -3,8 +3,9 @@
   import { api, poll } from '../lib/api.js';
   import { money } from '../lib/limits.js';
   import { bytes, duration, relative, certState, date } from '../lib/format.js';
-  import { settings, toast, servers, emergencyFor } from '../lib/state.svelte.js';
+  import { currentServer, settings, toast, servers, emergencyFor } from '../lib/state.svelte.js';
   import Dialog from '../lib/Dialog.svelte';
+  import ConnectionsMap from '../lib/ConnectionsMap.svelte';
   import TodayTrace from '../lib/TodayTrace.svelte';
   import { clientPage, downText } from '../lib/client.js';
   import { setClientNames, clientName, clientTitle } from '../lib/names.svelte.js';
@@ -127,6 +128,8 @@
     </a>
   {/if}
 </section>
+
+{#if currentServer() && !settings.setupNeeded}<ConnectionsMap server={currentServer()} />{/if}
 
 <section class="panel">
   <div class="panel-head">

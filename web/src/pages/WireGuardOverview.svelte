@@ -7,6 +7,7 @@
   import { money } from '../lib/limits.js';
   import { bytes, duration, relative, date } from '../lib/format.js';
   import { currentServer, servers, settings } from '../lib/state.svelte.js';
+  import ConnectionsMap from '../lib/ConnectionsMap.svelte';
   import TodayTrace from '../lib/TodayTrace.svelte';
   import { clientPage, downText } from '../lib/client.js';
   import { setClientNames, clientName, clientTitle } from '../lib/names.svelte.js';
@@ -104,6 +105,8 @@
     </a>
   {/if}
 </section>
+
+{#if currentServer()}<ConnectionsMap server={currentServer()} />{/if}
 
 <section class="panel">
   <div class="panel-head">
