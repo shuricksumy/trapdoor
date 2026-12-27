@@ -139,6 +139,7 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
 - [x] A page per client (traffic, uptime, connections, addresses, profile, network, limits, every
       action) and one client list for every VPN type: last online, traffic, search, sorting
 - [x] Notes on clients, and an always-on mark: Home and Overview say when such a client is offline
+- [x] Set up a WireGuard / AmneziaWG client on Linux: the commands for its service
 - [x] Set up an OpenVPN client on Linux: a profile that names its password file, and the commands to
       install it as a service or replace it
 - [x] NAT off for a routed network: per WireGuard / AmneziaWG server on the Network page, and

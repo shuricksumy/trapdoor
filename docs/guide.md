@@ -188,9 +188,13 @@ lines or blocks, which trapdoor adds itself. A `remote` port or a protocol that 
 
 ### A Linux machine as a client
 
-A server, a mini PC or a Raspberry Pi connects as a service (`openvpn-client@<name>`, which comes with
-OpenVPN), with nobody there to type a password. On the client's page, *Set up, step by step* (or
-More → *Set up on Linux*) shows every command with this client's name, ready to copy.
+A server, a mini PC or a Raspberry Pi connects as a service, at every start. On the client's page, *Set
+up, step by step* (or More → *Set up on Linux*) shows every command with this client's name, ready to
+copy: the first time, and for a new profile or config later.
+
+#### OpenVPN
+
+The service is `openvpn-client@<name>`, which comes with OpenVPN. Nobody is there to type a password.
 
 <img src="screenshots/linux-client.png" width="720">
 
@@ -213,6 +217,23 @@ root only. The steps create it. A new profile later (renewed, or the server chan
 - **It asks for a username**: the installed profile is the normal one. Stop the service and clear the
   question, which systemd keeps otherwise, then install the Linux profile:
   `sudo systemctl kill -s KILL openvpn-client@<name>; sudo rm -f /run/systemd/ask-password/ask.*`
+
+#### WireGuard and AmneziaWG
+
+The service is `wg-quick@<name>` with `/etc/wireguard/<name>.conf`, or `awg-quick@<name>` with
+`/etc/amnezia/amneziawg/<name>.conf`. The config is the normal download; it holds its key, so there is
+no password.
+
+- **The name**: it is also the network interface, so at most 15 characters and no `@`. The steps shorten
+  a longer client name.
+- **Packages**: `wireguard-tools` and `iptables` are enough, since Linux 5.6 and newer has WireGuard. What
+  they recommend, and the package `wireguard`, can bring another kernel on Debian.
+  AmneziaWG has packages for Ubuntu and Fedora; see
+  [its own steps](https://github.com/amnezia-vpn/amneziawg-linux-kernel-module#readme).
+- **DNS**: a config with a `DNS` line needs `resolvconf`. Ubuntu has it (systemd-resolved); elsewhere the
+  steps install `openresolv`, only when nothing provides it, since it would replace systemd-resolved.
+- **All internet traffic through the VPN** (any VPN type): a login to that machine over the internet can
+  freeze when it connects. Do it from its local network.
 
 ## Client two-factor login
 
