@@ -10,7 +10,7 @@
   import Lifetime from '../lib/Lifetime.svelte';
   import ClientTable from '../lib/ClientTable.svelte';
   import { clientRows } from '../lib/client.js';
-  import { loadUsage } from '../lib/clientActions.js';
+  import { loadUsage, loadOwners } from '../lib/clientActions.js';
 
   let namedOpen = $state(false);
   let staticIPs = $state({});
@@ -19,6 +19,7 @@
   let certs = $state([]);
   let notify = $state({}); // name → true: online / offline messages on
   let info = $state({}); // notes and always-on marks
+  let owners = $state({}); // name → the person or place it belongs to
   let live = $state([]);
   let usage = $state({}); // when last seen, this month's traffic
   let loadError = $state('');
@@ -37,6 +38,7 @@
     api('/emails').then((m) => (emails = m)).catch(() => {});
     api('/notify').then((m) => (notify = m)).catch(() => {});
     api('/client-info').then((m) => (info = m)).catch(() => {});
+    loadOwners().then((m) => (owners = m)).catch(() => {});
     try {
       staticIPs = (await api('/network')).static_ips ?? {};
     } catch {
@@ -50,7 +52,7 @@
   // Server certificates are not clients; they are managed with the server setup.
   const clientCerts = $derived(certs.filter((c) => c.kind !== 'server'));
   const replaced = $derived(clientCerts.filter((c) => !c.current).sort((a, b) => a.name.localeCompare(b.name)));
-  const rows = $derived(clientRows(certs, { ...usage, live, staticIPs, emails, notify, info, refused, emergency: emergencyFor, warnDays: settings.expiryWarnDays }));
+  const rows = $derived(clientRows(certs, { ...usage, live, staticIPs, emails, notify, info, owners, refused, emergency: emergencyFor, warnDays: settings.expiryWarnDays }));
   const expired = $derived(rows.filter((r) => r.state === 'expired').length);
   const expiring = $derived(rows.filter((r) => r.state === 'expiring').length);
 

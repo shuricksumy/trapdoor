@@ -148,6 +148,43 @@ The traffic and connections go back as far as [the history is kept](#traffic-his
 client's page still opens from its address and shows them; its note and marks are deleted with it.
 Notes and marks are kept in the web part's database, so they are in its backups.
 
+## People & places
+
+*People & places* in the menu shows whom the connections of every server and node belong to. A **connection** is a
+client of any type: an OpenVPN profile, a WireGuard or an AmneziaWG config. Each belongs to one person, one place, or
+nobody.
+
+- A **person** moves around, often with several connections, even on one phone. Offline is normal and grey.
+- A **place** stays where it is: a home, an office, with its routers and media servers. Offline is a problem and red;
+  *1 of 2 connected* names the one that is missing.
+
+<img src="screenshots/people.png" width="720">
+
+To sort the clients you already have: add a person or place, then tick connections under *Belong to nobody yet* and
+give them to it. Clients with an email address are suggested by it. *Add connections* on a person's or place's page
+and *Belongs to* on a client's page do the same.
+
+It only groups connections. Certificates, keys, addresses and rules do not change, and clients that belong to nobody work as before.
+*Unassign*, or deleting a person or place, never disconnects or deletes a client. A deleted client, or
+a removed server, is forgotten here too.
+
+The page of a person or place has:
+
+- its connections with their server, whether they are online, this month's traffic, and the total of all of them,
+- a note, e.g. a place's local network, who can restart the router, or what else runs there (*Also has: Tailscale*),
+- *Email the profiles*: the ticked profiles and configs in **one email**, with what each is for and how to set it up.
+  The files are private keys, so untick what is not needed. A client with its own key, or one that is revoked, disabled
+  or ended, cannot be sent. Needs [email](#email),
+- for places, *Add connections* can mark them [*Always on*](#clients-and-a-clients-page), so Home says when one is offline.
+
+A click on a connection opens its client page with every action, such as *Check*, *Set up on Linux* and emergency access.
+The client lists show the person or place next to the name, and their search finds it.
+
+**What a server is for**: *Admin → Servers → What is it for?* takes a few words, e.g. *Reach home* or *Private internet
+abroad*. They show on Home, next to each connection here, and in the emails.
+
+People, places and purposes are kept in the web part's database, so they are in its backups. Read-only accounts see them.
+
 ## Display names
 
 A client's certificate name (`anna`) is its login and cannot change, but it can have a

@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 
 import { clientDays, clientPage, clientPills, clientRows, downText, findRows, historyClock, ipOf, listFilters, loginText, networkOf, nextSort, sortedAs } from './client.js';
 
+test('the search finds the person or place', () => {
+  const rows = clientRows([{ name: 'phone' }, { name: 'router' }], { owners: { router: { id: 1, kind: 'place', name: 'Cabin' } } });
+  assert.deepEqual(findRows(rows, { search: 'cabin' }).map((r) => r.name), ['router']);
+});
+
 test('the address of the page', () => {
   assert.equal(clientPage('a@b.c'), '/client?name=a%40b.c');
 });

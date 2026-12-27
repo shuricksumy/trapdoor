@@ -8,7 +8,7 @@
   import { currentServer, emergencyFor, navigate, readOnly, route, settings } from '../lib/state.svelte.js';
   import { clientName, setClientNames } from '../lib/names.svelte.js';
   import { clientDays, clientPage, clientPills, historyClock, ipOf, loginText, networkOf } from '../lib/client.js';
-  import { certAction, peerAction, setInfo, setNotify } from '../lib/clientActions.js';
+  import { certAction, loadOwners, peerAction, setInfo, setNotify } from '../lib/clientActions.js';
   import { money, overText, quotaText, resetsIn, speedPair, usagePct } from '../lib/limits.js';
   import { kind as attemptKind, times } from '../lib/attempts.js';
   import { refusedWhy, timeLeft } from '../lib/emergency.js';
@@ -22,6 +22,9 @@
   import LinuxSetup from '../lib/LinuxSetup.svelte';
   import NetworkDialog from '../lib/NetworkDialog.svelte';
   import NoteDialog from '../lib/NoteDialog.svelte';
+  import OwnerIcon from '../lib/OwnerIcon.svelte';
+  import OwnerPick from '../lib/OwnerPick.svelte';
+  import { ownerPage } from '../lib/owners.js';
   import PeerConfig from '../lib/PeerConfig.svelte';
   import PeerConfirm from '../lib/PeerConfirm.svelte';
   import PeerForm from '../lib/PeerForm.svelte';
@@ -48,6 +51,7 @@
   let srvNet = $state(null); // OpenVPN: the server's own network settings
   let named = $state([]); // its named networks
   let info = $state({ note: '', always_on: false });
+  let owner = $state(null); // the person or place it belongs to
   let auth = $state(null);
   let defaults = $state(null); // WireGuard: the server's client defaults
   let limits = $state(null);
@@ -105,10 +109,12 @@
     get(`/history/sessions?preset=last_30_days&limit=50&name=${at}`, (r) => (sessions = r));
     get(`/stats?preset=this_month&name=${at}`, (r) => (month = r.total));
   }
+  const loadOwner = () => loadOwners().then((m) => (owner = m[name] ?? null), () => {});
   // Once, and after a change here: the settings too.
   function details() {
     history();
     get('/limits', (r) => (limits = r));
+    loadOwner();
     get('/emails', (r) => (email = r[name] ?? ''));
     get('/notify', (r) => (notify = !!r[name]));
     get('/client-info', (r) => (info = r[name] ?? { note: '', always_on: false }));
@@ -158,6 +164,7 @@
   let linux = $state(false);
   let netOpen = $state(false);
   let noting = $state(false);
+  let owning = $state(false);
   let limiting = $state(false);
   let mailing = $state(false);
   let naming = $state(false);
@@ -399,6 +406,13 @@
     </div>
 
     <div class="col">
+      {#if exists && (owner || !readOnly())}
+        <section class="panel belongs">
+          <div class="panel-head"><h2>Belongs to</h2><button class="btn small" onclick={() => (owning = true)}>{owner ? 'Change' : 'Choose'}</button></div>
+          <p class="panel-body">{#if owner}<a class="owner" href={ownerPage(owner.id)}><OwnerIcon kind={owner.kind} />{owner.name}</a>{:else}<span class="faint small">Nobody yet. Choose the person or place that uses it.</span>{/if}</p>
+        </section>
+      {/if}
+
       {#if exists && (info.note || !readOnly())}
         <section class="panel">
           <div class="panel-head"><h2>Note</h2><button class="btn small" onclick={() => (noting = true)}>{info.note ? 'Edit' : 'Add'}</button></div>
@@ -523,6 +537,7 @@
   </div>
 {/if}
 
+<OwnerPick bind:open={owning} {name} {label} {owner} onsaved={loadOwner} />
 <NoteDialog bind:open={noting} {name} {label} note={info.note} onsaved={(r) => (info = r)} />
 {#if row}<LimitsDialog bind:open={limiting} {row} data={limits} onsaved={(d) => (limits = d)} />{/if}
 <CheckClient bind:open={checking} {name} {label} />
@@ -612,6 +627,8 @@
   .meter i { display: block; height: 100%; background: var(--accent); }
   .meter.warn i { background: var(--warn); }
   .meter.bad i { background: var(--bad); }
+  .owner { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 500; text-decoration: none; }
+  .owner:hover { text-decoration: underline; }
   .notes { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
   .tag { padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink-2); font-size: 12px; font-weight: 500; }
   .nets { margin: 0 var(--space-5); padding: var(--space-3) 0; border-top: 1px solid var(--line); }

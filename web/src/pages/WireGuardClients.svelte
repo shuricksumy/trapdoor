@@ -6,7 +6,7 @@
   import PeerForm from '../lib/PeerForm.svelte';
   import PeerConfig from '../lib/PeerConfig.svelte';
   import { clientRows } from '../lib/client.js';
-  import { loadUsage } from '../lib/clientActions.js';
+  import { loadUsage, loadOwners } from '../lib/clientActions.js';
   import { setClientNames } from '../lib/names.svelte.js';
 
   const app = currentServer()?.type === 'amneziawg' ? 'AmneziaWG' : 'WireGuard';
@@ -21,6 +21,7 @@
   let emails = $state({});
   let notify = $state({}); // name → true: online / offline messages on
   let info = $state({}); // notes and always-on marks
+  let owners = $state({}); // name → the person or place it belongs to
 
   async function load() {
     try {
@@ -30,6 +31,7 @@
       api('/emails').then((m) => (emails = m)).catch(() => {});
       api('/notify').then((m) => (notify = m)).catch(() => {});
       api('/client-info').then((m) => (info = m)).catch(() => {});
+    loadOwners().then((m) => (owners = m)).catch(() => {});
       loadError = '';
     } catch (e) {
       loadError = e.message;
@@ -49,7 +51,7 @@
     if (p) peerForm.openEdit(p);
   });
 
-  const rows = $derived(clientRows(peers, { ...usage, live, emails, notify, info, warnDays: settings.expiryWarnDays }));
+  const rows = $derived(clientRows(peers, { ...usage, live, emails, notify, info, owners, warnDays: settings.expiryWarnDays }));
 
   let peerForm = $state();
   let peerConfig = $state();
