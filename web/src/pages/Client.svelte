@@ -337,7 +337,7 @@
     </div>
   </section>
 
-  <div class="grid">
+  <div class="columns">
     <div class="col">
       {#if record && !record.first_seen && !online}
         <section class="panel">
@@ -586,8 +586,6 @@
   .k { font-size: var(--step--1); color: var(--ink-2); }
   .v { font-size: 1.3rem; font-weight: 500; letter-spacing: -0.01em; }
 
-  .grid { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
-  .col { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; }
   .panel-head { align-items: center; }
 
   .seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: var(--radius-s); background: var(--sunken); }
@@ -652,7 +650,6 @@
   .list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px var(--space-3); }
   .tries li { justify-content: flex-start; }
 
-  @media (max-width: 1000px) { .grid { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 760px) {
     .buttons { width: 100%; }
     .buttons .btn.primary { flex: 1; justify-content: center; }

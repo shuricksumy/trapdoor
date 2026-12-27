@@ -3,21 +3,32 @@
   import { api } from './api.js';
   import { bytes } from './format.js';
   import { navigate, readOnly, toast } from './state.svelte.js';
-  import { ownerPage, ownerStatus, ownerTotals, sendable } from './owners.js';
+  import { keyOf, labelOf, lastOnline, ownerPage, ownerStatus, ownerTotals, sendable, shares } from './owners.js';
   import AssignDialog from './AssignDialog.svelte';
   import DeviceForm from './DeviceForm.svelte';
-  import DeviceNodes from './DeviceNodes.svelte';
+  import DeviceConnections from './DeviceConnections.svelte';
   import Dialog from './Dialog.svelte';
+  import Facts from './Facts.svelte';
   import LocationDialog from './LocationDialog.svelte';
+  import NodesPanel from './NodesPanel.svelte';
   import OwnerIcon from './OwnerIcon.svelte';
   import PlacesPanel from './PlacesPanel.svelte';
   import SendOwner from './SendOwner.svelte';
+  import TrafficShare from './TrafficShare.svelte';
 
   let { device, page, nameOf, reload } = $props();
   const owner = $derived(page.owners.find((o) => o.id === device.owner_id) ?? null);
   const st = $derived(ownerStatus({ kind: owner?.kind ?? 'person', clients: device.clients }, nameOf));
   const t = $derived(ownerTotals(device.clients));
   const canSend = $derived(owner && device.clients.some(sendable));
+
+  const use = $derived(shares(device.clients.map((c) => ({ key: keyOf(c), label: `${labelOf(c)}, ${nameOf(c.server)}`, clients: [c] }))));
+  const facts = $derived([
+    { k: 'Online now', v: `${t.online} of ${t.usable}` },
+    { k: 'Downloaded this month', v: bytes(t.download) },
+    { k: 'Uploaded this month', v: bytes(t.upload) },
+    { k: 'Last online', v: lastOnline(device.clients) },
+  ]);
 
   let form = $state();
   let locate = $state();
@@ -46,7 +57,6 @@
     <div class="title">
       <h1>{device.name}</h1>
       <p class="sub"><span class="pill {st.tone}">{st.label}</span><span class="muted small">{st.detail}</span></p>
-      <p class="sub small">{#if owner}<a class="owner" href={ownerPage(owner.id)}><OwnerIcon kind={owner.kind} size={15} />{owner.name}</a>{:else}<span class="faint">Belongs to nobody</span>{/if}<span class="faint">{bytes(t.upload + t.download)} this month</span></p>
     </div>
   </div>
   <div class="buttons admin-only">
@@ -58,16 +68,26 @@
   </div>
 </header>
 
-{#if device.comment || !readOnly()}
-  <section class="panel note">
-    {#if device.comment}<p class="text">{device.comment}</p>{:else}<p class="faint small">No comment: where the device is, or how to reach it.</p>{/if}
-    <button class="btn small admin-only" onclick={() => form.edit(device)}>{device.comment ? 'Edit' : 'Add'}</button>
-  </section>
-{/if}
+<Facts items={facts} />
 
-<section class="panel"><div class="panel-head"><h2>Connections by node</h2></div><div class="nodes"><DeviceNodes {device} {owner} {page} {reload} /></div></section>
-
-{#if device.clients.length}<PlacesPanel query="device={device.id}" clients={device.clients} />{/if}
+<div class="columns">
+  <div class="col">
+    {#if device.clients.length}<PlacesPanel query="device={device.id}" clients={device.clients} few={3} tall />{/if}
+    <section class="panel conns"><div class="panel-head"><h2>Connections</h2></div><DeviceConnections {device} {owner} {page} {reload} /></section>
+  </div>
+  <div class="col">
+    <section class="panel">
+      <div class="panel-head"><h2>About</h2><button class="btn small admin-only" onclick={() => form.edit(device)}>Edit</button></div>
+      <div class="panel-body about">
+        <p class="row"><span class="muted small">Belongs to</span>{#if owner}<a class="owner" href={ownerPage(owner.id)}><OwnerIcon kind={owner.kind} size={15} />{owner.name}</a>{:else}<span>nobody</span>{/if}</p>
+        {#if device.comment}<p class="text">{device.comment}</p>
+        {:else if !readOnly()}<p class="faint small">No comment: where the device is, or how to reach it.</p>{/if}
+      </div>
+    </section>
+    {#if use.length > 1}<TrafficShare rows={use} />{/if}
+    <NodesPanel clients={device.clients} {page} {reload} />
+  </div>
+</div>
 
 <DeviceForm bind:this={form} owners={page.owners} onsaved={reload} />
 <AssignDialog bind:open={adding} target={{ type: 'device', id: device.id, name: device.name, kind: owner?.kind }} {page} onsaved={reload} />
@@ -92,7 +112,9 @@
   .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-3); margin-top: 6px; }
   .owner { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; text-decoration: none; }
   .buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .note { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-4); padding: var(--space-3) var(--space-5); }
+  .conns { overflow: hidden; }
+  .conns .panel-head { padding-bottom: var(--space-4); }
+  .about { display: grid; gap: var(--space-3); padding-top: var(--space-3); }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); }
   .text { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
-  .nodes { margin-top: var(--space-3); border-top: 1px solid var(--line); overflow: hidden; border-radius: 0 0 var(--radius-m) var(--radius-m); }
 </style>

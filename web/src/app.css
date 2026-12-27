@@ -211,6 +211,11 @@ input:focus-visible, select:focus-visible { outline-offset: 0; }
 .pill.bad { color: var(--bad); background: var(--bad-soft); }
 .pill.off { color: var(--ink-3); background: var(--sunken); }
 
+/* A wide column and one with details beside it */
+.columns { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.columns > .col { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; }
+@media (max-width: 1000px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+
 /* Panels: one quiet surface style; hierarchy from type, not boxes */
 .panel {
   background: var(--surface);

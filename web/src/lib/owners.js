@@ -148,6 +148,50 @@ export function byNode(clients, { nodes = [], servers = [] }) {
   }));
 }
 
+/**
+ * A device's connections with where each one leads, and the servers it has
+ * none on: { rows: [{ c, text }], free: [{ server, text }] }. The node is
+ * named when there are several. types: type → its name.
+ */
+export function deviceConnections(clients, page, types = {}) {
+  const rows = [];
+  const free = [];
+  for (const g of byNode(clients, page)) {
+    const on = (text) => (page.nodes.length > 1 ? `${text} on ${g.node.name}` : text);
+    for (const { server, clients: list } of g.servers) {
+      const text = on(serverText(server.name, types[server.type])) + (server.stopped ? ' (stopped)' : '');
+      if (!list.length) free.push({ server, text });
+      for (const c of list) rows.push({ c, text: server.purpose ? `${text}: ${server.purpose}` : text });
+    }
+    for (const c of g.lost) rows.push({ c, text: c.server });
+  }
+  return { rows, free };
+}
+
+/** How a group of byNode is used: { tone, label }. */
+export function nodeUse(g) {
+  if (g.node.error) return { tone: 'bad', label: 'Does not answer' };
+  const t = ownerTotals([...g.servers.flatMap((s) => s.clients), ...g.lost]);
+  if (!t.all) return { tone: 'off', label: 'Not used' };
+  return { tone: t.online ? 'ok' : 'off', label: t.online ? `${t.online} online` : 'Offline' };
+}
+
+/** The last time one of them was online: "Now", "3 days ago" or "Never". */
+export function lastOnline(clients, now = Date.now()) {
+  if (clients.some((c) => c.online)) return 'Now';
+  const last = latest(clients);
+  return last ? relative(last, now) : 'Never';
+}
+
+/** Traffic of groups [{ key, label, href, clients }], the most first; share: of the largest. */
+export function shares(groups) {
+  const rows = groups.map(({ clients, ...g }) => {
+    const t = ownerTotals(clients);
+    return { ...g, bytes: t.upload + t.download };
+  }).filter((r) => r.bytes > 0).sort((a, b) => b.bytes - a.bytes);
+  return rows.map((r) => ({ ...r, share: r.bytes / rows[0].bytes }));
+}
+
 /** A client name made of words: "Anna", "My iPhone" → "anna-my-iphone" ('' when no letter fits). */
 export const clientNameFor = (...words) =>
   words.filter(Boolean).join(' ').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);

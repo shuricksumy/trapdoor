@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byNode, clientNameFor, findDevices, findOwners, newClientPage, placePage, placeText, sortOwners, connectionPill, serverText, findConnections, nameFromEmail, ownerStatus, ownerTotals, sendable, suggestions } from './owners.js';
+import { byNode, deviceConnections, lastOnline, nodeUse, shares, clientNameFor, findDevices, findOwners, newClientPage, placePage, placeText, sortOwners, connectionPill, serverText, findConnections, nameFromEmail, ownerStatus, ownerTotals, sendable, suggestions } from './owners.js';
 
 const now = Date.parse('2026-12-20T12:00:00Z');
 const c = (name, more = {}) => ({ server: 'wg0', name, state: 'ok', online: false, ...more });
@@ -117,4 +117,29 @@ test('whom a client belongs to', () => {
   assert.equal(placeText({ id: 0, name: '', device: { id: 7, name: 'iPhone' } }), 'iPhone');
   assert.equal(placePage({ id: 1, name: 'Ann' }), '/people?id=1');
   assert.equal(placePage({ id: 1, device: { id: 7 } }), '/people?device=7');
+});
+
+test("a device's connections, and where it has none", () => {
+  const page = {
+    nodes: [{ host: '', name: 'main' }, { host: 'vps', name: 'vps', error: 'timeout' }],
+    servers: [{ id: 'openvpn', name: 'OpenVPN', type: 'openvpn' }, { id: 'wg0', name: 'Home', type: 'wireguard', purpose: 'At home' }],
+  };
+  const clients = [c('a'), c('b'), c('x', { server: 'vps.wg0', state: 'unknown' })];
+  const got = deviceConnections(clients, page, { openvpn: 'OpenVPN', wireguard: 'WireGuard' });
+  assert.deepEqual(got.rows.map((r) => `${r.c.name}: ${r.text}`), ['a: Home · WireGuard on main: At home', 'b: Home · WireGuard on main: At home', 'x: vps.wg0']);
+  assert.deepEqual(got.free.map((f) => f.text), ['OpenVPN on main']);
+  assert.equal(deviceConnections([], { ...page, nodes: page.nodes.slice(0, 1) }).free[0].text, 'OpenVPN');
+  const use = (list) => byNode(list, page).map((g) => nodeUse(g).label);
+  assert.deepEqual(use(clients), ['Offline', 'Does not answer']);
+  assert.deepEqual(use([c('a', { online: true }), c('b')])[0], '1 online');
+  assert.deepEqual(use([])[0], 'Not used');
+});
+
+test('last online, and who used the most', () => {
+  assert.equal(lastOnline([c('a', { last_seen: '2026-12-01T12:00:00Z' }), c('b', { last_seen: '2026-12-17T12:00:00Z' })], now), '3 days ago');
+  assert.equal(lastOnline([c('a', { online: true })], now), 'Now');
+  assert.equal(lastOnline([], now), 'Never');
+  const rows = shares([{ key: 1, label: 'small', clients: [c('a', { upload: 10, download: 15 })] }, { key: 2, label: 'none', clients: [c('b')] }, { key: 3, label: 'big', clients: [c('d', { upload: 50 }), c('e', { download: 50 })] }]);
+  assert.deepEqual(rows, [{ key: 3, label: 'big', bytes: 100, share: 1 }, { key: 1, label: 'small', bytes: 25, share: 0.25 }]);
+  assert.deepEqual(shares([]), []);
 });
