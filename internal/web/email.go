@@ -298,34 +298,21 @@ func (s *Server) handleSendProfile(w http.ResponseWriter, r *http.Request) {
 		s.agentError(w, err)
 		return
 	}
-	msg := mail.Message{To: []string{to}}
-	var steps []string
-	switch info.Type {
-	case api.TypeOpenVPN:
-		profile, err := ag.Profile(ctx, name)
-		if err != nil {
-			s.agentError(w, err)
+	file, err := accessFile(ctx, ag, info.Type, name)
+	if err != nil {
+		s.agentError(w, err)
+		return
+	}
+	msg := mail.Message{To: []string{to}, Attachments: []mail.Attachment{file}}
+	steps := []string{"Install " + appLinks[info.Type] + ".", openSteps(info.Type, file.Name)}
+	if info.Type != api.TypeOpenVPN && req.QRGIF != "" {
+		steps[1] = "On a phone: add a tunnel by scanning the attached QR code shown on another screen, or import " + file.Name + ". On a computer: import " + file.Name + " (Import tunnel from file)."
+		qr, err := base64.StdEncoding.DecodeString(req.QRGIF)
+		if err != nil || len(qr) > 512<<10 {
+			httpx.WriteError(w, http.StatusBadRequest, "qr_gif: base64 of a GIF")
 			return
 		}
-		msg.Attachments = append(msg.Attachments, mail.Attachment{Name: name + ".ovpn", ContentType: "application/x-openvpn-profile", Data: profile})
-		steps = []string{"Install " + appLinks[info.Type] + ".", "Open the attached " + name + ".ovpn with it (or import it in the app)."}
-	default:
-		conf, err := ag.PeerConf(ctx, name)
-		if err != nil {
-			s.agentError(w, err)
-			return
-		}
-		msg.Attachments = append(msg.Attachments, mail.Attachment{Name: name + ".conf", ContentType: "text/plain", Data: conf})
-		steps = []string{"Install " + appLinks[info.Type] + ".", "In the app, add a tunnel from the attached " + name + ".conf (Import from file)."}
-		if req.QRGIF != "" {
-			steps[1] = "On a phone: add a tunnel by scanning the attached QR code shown on another screen, or import " + name + ".conf. On a computer: import " + name + ".conf (Import tunnel from file)."
-			qr, err := base64.StdEncoding.DecodeString(req.QRGIF)
-			if err != nil || len(qr) > 512<<10 {
-				httpx.WriteError(w, http.StatusBadRequest, "qr_gif: base64 of a GIF")
-				return
-			}
-			msg.Attachments = append(msg.Attachments, mail.Attachment{Name: name + "-qr.gif", ContentType: "image/gif", Data: qr})
-		}
+		msg.Attachments = append(msg.Attachments, mail.Attachment{Name: name + "-qr.gif", ContentType: "image/gif", Data: qr})
 	}
 	server := info.Name
 	if server == "" {
@@ -352,6 +339,25 @@ func (s *Server) handleSendProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, "client.send", name+" → "+to)
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"sent_to": to})
+}
+
+// accessFile is what a client connects with, as an attachment: its profile
+// (OpenVPN) or config.
+func accessFile(ctx context.Context, ag AgentClient, typ, name string) (mail.Attachment, error) {
+	if typ == api.TypeOpenVPN {
+		data, err := ag.Profile(ctx, name)
+		return mail.Attachment{Name: name + ".ovpn", ContentType: "application/x-openvpn-profile", Data: data}, err
+	}
+	data, err := ag.PeerConf(ctx, name)
+	return mail.Attachment{Name: name + ".conf", ContentType: "text/plain", Data: data}, err
+}
+
+// openSteps tells how to use an attached file in the app.
+func openSteps(typ, file string) string {
+	if typ == api.TypeOpenVPN {
+		return "Open the attached " + file + " with it (or import it in the app)."
+	}
+	return "In the app, add a tunnel from the attached " + file + " (Import from file)."
 }
 
 func typeName(t string) string {

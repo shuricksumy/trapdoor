@@ -74,10 +74,15 @@ func (s *Server) handleServers(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	purposes, err := s.Stats.DB.Purposes(ctx)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	out := make([]api.ServerSummary, len(info.Servers))
 	var wg sync.WaitGroup
 	for i, si := range info.Servers {
-		out[i] = api.ServerSummary{ServerInfo: si, TodayIn: traffic[si.ID][0], TodayOut: traffic[si.ID][1],
+		out[i] = api.ServerSummary{ServerInfo: si, Purpose: purposes[si.ID], TodayIn: traffic[si.ID][0], TodayOut: traffic[si.ID][1],
 			Hours: hourly(hours[si.ID], today, s.Now().Unix())}
 		if si.Type == api.TypeOpenVPN {
 			if loops, err := s.Stats.DB.ReconnectLoops(ctx, si.ID, s.Now().Add(-loopWindow)); err == nil {

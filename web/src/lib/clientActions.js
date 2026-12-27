@@ -1,7 +1,7 @@
 // What the Clients page and a client's own page can do with an OpenVPN
 // client right away (after asking, where it matters: CertConfirm.svelte).
 import { api } from './api.js';
-import { toast } from './state.svelte.js';
+import { servers, toast } from './state.svelte.js';
 
 /** Run an action; true when it worked. Says how it went either way. */
 export async function certAction(kind, name) {
@@ -67,3 +67,6 @@ export async function setInfo(name, body, done) {
     return null;
   }
 }
+
+/** Whom the selected server's clients belong to: name → { id, kind, name }. */
+export const loadOwners = () => api(`/servers/${encodeURIComponent(servers.current || 'openvpn')}/owners`);

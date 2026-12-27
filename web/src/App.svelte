@@ -9,13 +9,14 @@
   import Home from './pages/Home.svelte';
 
   // Pages that do not belong to the selected server.
-  const serverFree = ['/servers', '/servers/new', '/nodes', '/hosts', '/account', '/admins', '/backups', '/notifications', '/audit'];
+  const serverFree = ['/servers', '/servers/new', '/nodes', '/hosts', '/account', '/admins', '/backups', '/notifications', '/audit', '/people'];
   import ThemeSwitch from './lib/ThemeSwitch.svelte';
   import TabBar from './lib/TabBar.svelte';
   import Login from './pages/Login.svelte';
   import Dashboard from './pages/Dashboard.svelte';
   import Certificates from './pages/Certificates.svelte';
   import Client from './pages/Client.svelte';
+  import People from './pages/People.svelte';
   import Sessions from './pages/Sessions.svelte';
   import Statistics from './pages/Statistics.svelte';
   import Uptime from './pages/Uptime.svelte';
@@ -62,10 +63,13 @@
   // With more than one server, Home (every server at a glance) is the start
   // page; with one, "/" is that server's Overview.
   const homePage = { path: '/', label: 'Home', icon: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', component: Home };
+  // On every server at once, like Home.
+  const peoplePage = { path: '/people', label: 'People & places', icon: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.5 2.9-5.5 6.5-5.5s6.5 2 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.9c2.1.7 3.5 2.4 3.5 5.1', component: People };
+  const topPages = $derived(multi() ? [homePage, peoplePage] : [peoplePage]);
   const onHome = $derived(route.path === '/' && multi());
-  const isActive = (p) => route.path === p.path || (p.path === '/clients' && route.path === '/client') || (p.path === '/overview' && route.path === '/' && !multi());
-  // Every page that runs trapdoor itself except My account (which is under your name).
-  const adminArea = () => route.path !== '/account' && serverFree.includes(route.path);
+  const isActive = (p) => (p === homePage ? onHome : route.path === p.path) || (p.path === '/clients' && route.path === '/client') || (p.path === '/overview' && route.path === '/' && !multi());
+  // Every page that runs trapdoor itself except My account (which is under your name) and People & places.
+  const adminArea = () => !['/account', '/people'].includes(route.path) && serverFree.includes(route.path);
   const free = $derived(serverFree.includes(route.path) || onHome);
 
   const gear = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z';
@@ -80,6 +84,8 @@
       ? { component: Login }
       : route.path === '/account'
         ? { component: Account }
+        : route.path === '/people'
+          ? peoplePage
         : route.path === '/admins'
           ? { component: Admins }
         : route.path === '/backups'
@@ -190,7 +196,7 @@
   });
 
   $effect(() => {
-    const titles = { '/login': 'Log in', '/account': 'My account', '/admins': 'Admins', '/backups': 'Backups', '/notifications': 'Notifications', '/audit': 'Audit log', '/setup': 'Setup', '/servers/new': 'Add a server', '/nodes': 'Nodes', '/hosts': 'Nodes', '/servers': 'Servers' };
+    const titles = { '/login': 'Log in', '/account': 'My account', '/admins': 'Admins', '/backups': 'Backups', '/notifications': 'Notifications', '/audit': 'Audit log', '/setup': 'Setup', '/servers/new': 'Add a server', '/nodes': 'Nodes', '/hosts': 'Nodes', '/servers': 'Servers', '/people': 'People & places' };
     const name = onHome ? 'Home' : route.path === '/client' ? clientName(route.query.get('name') ?? '') : (titles[route.path] ?? navPages.find((p) => p.path === route.path)?.label ?? 'Overview');
     document.title = `${name} · Trapdoor`;
   });
@@ -210,18 +216,18 @@
         </svg>
         <span>Trapdoor</span>
       </a>
-      {#if multi()}
-        <ul>
+      <ul>
+        {#each topPages as p (p.path)}
           <li>
-            <a href="/" class:active={onHome} aria-current={onHome ? 'page' : undefined}>
+            <a href={p.path} class:active={isActive(p)} aria-current={isActive(p) ? 'page' : undefined}>
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                <path d={homePage.icon} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                <path d={p.icon} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
-              <span>Home</span>
+              <span>{p.label}</span>
             </a>
           </li>
-        </ul>
-      {/if}
+        {/each}
+      </ul>
       <ul class:server-pages={multi()}>
         {#if multi() && currentServer()}
           <li class="rail-server" title={where(currentServer())}>{currentServer().name}</li>
@@ -257,7 +263,7 @@
       </div>
     </nav>
 
-    <TabBar pages={multi() ? [homePage, ...navPages] : navPages} {isActive} {gear} />
+    <TabBar pages={multi() ? [homePage, peoplePage, ...navPages] : [...navPages, peoplePage]} {isActive} {gear} />
 
     <main class:readonly={readOnly()}>
       {#if readOnly()}<div class="banner readonly-note" role="status">Read-only account: you can look around; only admins can change things.</div>{/if}
@@ -291,7 +297,7 @@
           <button class="btn small primary" disabled={starting} onclick={startCurrent}>{starting ? 'Starting…' : 'Start'}</button>
         </div>
       {/if}
-      {#key servers.current + (route.path === '/client' ? `/${route.query.get('name')}` : '')}
+      {#key servers.current + (route.path === '/client' ? `/${route.query.get('name')}` : route.path === '/people' ? `/${route.query.get('id')}` : '')}
         <current.component />
       {/key}
     </main>

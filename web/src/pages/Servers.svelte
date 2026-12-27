@@ -1,9 +1,10 @@
 <script>
   import AdminNav from '../lib/AdminNav.svelte';
   import { api, poll, reloadServers } from '../lib/api.js';
-  import { navigate, selectServer, servers, toast } from '../lib/state.svelte.js';
+  import { navigate, readOnly, selectServer, servers, toast } from '../lib/state.svelte.js';
   import { bytes, listenText } from '../lib/format.js';
   import Dialog from '../lib/Dialog.svelte';
+  import PurposeDialog from '../lib/PurposeDialog.svelte';
   import { machines, typeNames, where } from '../lib/location.js';
 
   // Every server on every machine, with start / stop, autostart and remove.
@@ -11,6 +12,7 @@
   let loadError = $state('');
   let busy = $state({}); // id → true while an action runs
   let removing = $state({ open: false, sv: null, busy: false });
+  let purpose = $state();
   let stopping = $state({ open: false, sv: null });
 
   async function load() {
@@ -155,6 +157,8 @@
                 <td data-label="Server">
                   <button class="link" onclick={() => open(s)}><strong>{s.name}</strong></button>
                   <span class="mono faint small id">{s.id}{s.subnet ? ` · ${s.subnet}` : ''}</span>
+                  {#if s.purpose}<span class="small purpose">{s.purpose}</span>{/if}
+                  {#if !readOnly()}<button class="link small faint" aria-label="Purpose of {s.name}" onclick={() => purpose.edit(s)}>{s.purpose ? 'Change purpose' : 'What is it for?'}</button>{/if}
                 </td>
                 <td data-label="Type">
                   {typeLabel(s)}
@@ -199,6 +203,7 @@
   VPN container or the machine restarts.
 </p>
 
+<PurposeDialog bind:this={purpose} onsaved={load} />
 <Dialog bind:open={stopping.open} title="Stop {stopping.sv?.name}?">
   <p><strong>{stopping.sv?.name}</strong> ({typeLabel(stopping.sv ?? {})}, id <span class="mono">{stopping.sv?.id}</span>) on <strong>{where(stopping.sv)}</strong> stops: its clients are disconnected until you start it again.</p>
   {#snippet actions()}
@@ -235,6 +240,8 @@
   .nowrap { white-space: nowrap; }
   .block { display: block; }
   .id { display: block; }
+  .purpose { display: block; color: var(--accent); }
+  .link.small { font-size: 12px; color: var(--ink-3); text-decoration: underline; }
   .why { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .link { background: none; border: 0; padding: 0; color: var(--ink); font: inherit; cursor: pointer; text-align: left; }
   .link:hover strong { text-decoration: underline; }

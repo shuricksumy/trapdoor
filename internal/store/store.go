@@ -207,6 +207,27 @@ var migrations = []string{
 		always_on INTEGER NOT NULL DEFAULT 0,
 		PRIMARY KEY (agent, client)
 	) WITHOUT ROWID;`,
+
+	// 15: the people and places clients belong to, and what a server is for
+	`CREATE TABLE IF NOT EXISTS owners (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		kind       TEXT    NOT NULL, -- person | place
+		name       TEXT    NOT NULL COLLATE NOCASE UNIQUE,
+		email      TEXT    NOT NULL DEFAULT '',
+		note       TEXT    NOT NULL DEFAULT '',
+		created_at INTEGER NOT NULL
+	);
+	CREATE TABLE IF NOT EXISTS owner_clients (
+		agent    TEXT    NOT NULL,
+		client   TEXT    NOT NULL,
+		owner_id INTEGER NOT NULL REFERENCES owners (id) ON DELETE CASCADE,
+		PRIMARY KEY (agent, client)
+	) WITHOUT ROWID;
+	CREATE INDEX IF NOT EXISTS owner_clients_owner ON owner_clients (owner_id);
+	CREATE TABLE IF NOT EXISTS server_purpose (
+		agent   TEXT NOT NULL PRIMARY KEY,
+		purpose TEXT NOT NULL
+	) WITHOUT ROWID;`,
 }
 
 // addColumns are added before a migration's SQL runs (only the missing

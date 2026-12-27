@@ -45,9 +45,10 @@ type AgentInfo struct {
 // its numbers.
 type ServerSummary struct {
 	ServerInfo
-	Clients      int    `json:"clients"`   // usable clients (valid certificates / enabled peers)
-	Connected    int    `json:"connected"` // connected now
-	TodayIn      int64  `json:"today_in"`  // bytes since midnight (TD_TZ)
+	Purpose      string `json:"purpose,omitempty"` // what it is for, in the admin's words
+	Clients      int    `json:"clients"`           // usable clients (valid certificates / enabled peers)
+	Connected    int    `json:"connected"`         // connected now
+	TodayIn      int64  `json:"today_in"`          // bytes since midnight (TD_TZ)
 	TodayOut     int64  `json:"today_out"`
 	SummaryError string `json:"summary_error,omitempty"` // numbers that could not be read
 	// Hours: bytes (both ways) per hour since midnight, the current hour last.

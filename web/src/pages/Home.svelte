@@ -128,6 +128,7 @@
             </span>
             {#if emergencies.map[s.id]}<span class="pill bad">Emergency access: {emergencies.map[s.id].label || emergencies.map[s.id].client}</span>{/if}
             <span class="type faint small">{typeNames[s.type] ?? s.type} · {st.label}</span>
+            {#if s.purpose}<span class="small muted">{s.purpose}</span>{/if}
             <span class="online">
               <span class="v">{st.key === 'ok' ? s.connected : '–'}</span>
               <span class="muted small">{st.key === 'ok' ? `of ${s.clients} online` : st.label.toLowerCase()}</span>
