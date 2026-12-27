@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { serverState, totals, bars, attention, chipsFit } from './home.js';
+import { serverState, totals, bars, attention, chipsFit, cardColumns } from './home.js';
 
 const now = new Date('2026-12-23T12:00:00Z');
 const ovpn = { id: 'openvpn', name: 'OpenVPN', type: 'openvpn', pki_ready: true, openvpn_version: 'OpenVPN 2.7.10', clients: 21, connected: 3 };
@@ -69,4 +69,16 @@ test('always-on clients that are offline, unless the reason is said already', ()
   const got = attention([s], { now });
   assert.equal(got.length, 2);
   assert.deepEqual(got[0], { tone: 'bad', server: 'openvpn', text: 'Home: Office router should always be online, but went offline 3 hours ago.', path: '/client?name=router' });
+});
+
+test('cards fill the width with few gaps', () => {
+  assert.equal(cardColumns([1, 1, 1], 4), 3);
+  assert.equal(cardColumns([1, 1, 1, 1], 4), 4);
+  assert.equal(cardColumns([1, 1, 1, 1, 1], 4), 3); // 3 + 2, not 4 + 1
+  assert.equal(cardColumns([3, 2], 4), 3);
+  assert.equal(cardColumns([2, 1, 1], 4), 4);
+  assert.equal(cardColumns([6], 4), 3);
+  assert.equal(cardColumns([1, 1, 1], 2), 2);
+  assert.equal(cardColumns([1, 1], 1), 1);
+  assert.equal(cardColumns([], 4), 1);
 });

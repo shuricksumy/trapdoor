@@ -12,7 +12,7 @@
   import { bytes } from '../lib/format.js';
   import ConnectionsMap from '../lib/ConnectionsMap.svelte';
   import { machines, nodeOf, typeNames } from '../lib/location.js';
-  import { serverState, totals, bars, attention, periods } from '../lib/home.js';
+  import { serverState, totals, bars, attention, periods, cardColumns } from '../lib/home.js';
 
   let backups = $state(null);
   let about = $state({}); // node → what it is for
@@ -55,6 +55,11 @@
     if (id) selectServer(id);
     navigate(path);
   }
+
+  // The cards fill the width: at most four in a row, none narrower than 230px.
+  let width = $state(0);
+  const sizeOf = (g) => Math.max(1, g.items.length);
+  const cols = $derived(cardColumns(groups.map(sizeOf), Math.min(4, Math.max(1, Math.floor((width + 16) / 246)))));
 </script>
 
 <header class="page-head">
@@ -108,10 +113,10 @@
   {/if}
 </section>
 
-<div class="nodes">
+<div class="nodes" bind:clientWidth={width} style="--cols: {cols}">
 {#each groups as g (g.node.key)}
-  <!-- Nodes sit side by side, each as wide as its cards need, and wrap. -->
-  <section class="node" style="--n: {Math.max(1, g.items.length)}" aria-label="{g.node.machine} › node {g.node.name}">
+  <!-- Nodes sit side by side in equal columns, one per card, and wrap. -->
+  <section class="node" style="--n: {Math.min(cols, sizeOf(g))}" aria-label="{g.node.machine} › node {g.node.name}">
     <h2 class="where">
       <span class="faint">{g.node.machine}</span> › <span>node {g.node.name}</span>
       {#if about[g.node.key]}<span class="about">{about[g.node.key]}</span>{/if}
@@ -196,17 +201,12 @@
   .dot.warn { background: var(--warn); }
   .dot.bad { background: var(--bad); }
 
-  .nodes { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-4); }
-  .node {
-    --card: 230px;
-    flex: var(--n) 1 calc(var(--n) * var(--card) + (var(--n) - 1) * var(--space-4));
-    max-width: calc(var(--n) * 340px + (var(--n) - 1) * var(--space-4));
-    min-width: 0;
-  }
+  .nodes { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--space-5) var(--space-4); }
+  .node { grid-column: span var(--n); min-width: 0; }
   .where { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-3); font-size: var(--step-0); font-weight: 600; }
   .where .about { color: var(--accent); font-size: var(--step--1); font-weight: 400; }
   .where .bad { color: var(--bad); font-weight: 500; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-4); }
+  .cards { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--space-4); }
   .card {
     display: grid;
     gap: var(--space-2);
@@ -241,8 +241,8 @@
     .summary > div:last-child { grid-column: 1 / -1; }
     .summary > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
     .list { padding: var(--space-2) var(--space-4) var(--space-3); }
-    .nodes { display: grid; gap: var(--space-5); }
-    .node { max-width: none; }
+    .nodes { grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+    .node { grid-column: auto; }
     .cards { grid-template-columns: 1fr 1fr; gap: var(--space-3); }
     .card { padding: var(--space-3); }
   }
