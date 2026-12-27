@@ -14,7 +14,9 @@
   import { serverState, totals, bars, attention, periods } from '../lib/home.js';
 
   let backups = $state(null);
+  let about = $state({}); // node → what it is for
   onMount(() => {
+    api('/node-descriptions').then((m) => (about = m), () => {});
     api('/backups').then((b) => (backups = b), () => {});
   });
 
@@ -109,6 +111,7 @@
   <section class="node" style="--n: {Math.max(1, g.items.length)}" aria-label="{g.node.machine} › node {g.node.name}">
     <h2 class="where">
       <span class="faint">{g.node.machine}</span> › <span>node {g.node.name}</span>
+      {#if about[g.node.key]}<span class="about">{about[g.node.key]}</span>{/if}
       {#if g.node.error}<span class="bad small">not answering</span>{/if}
     </h2>
     {#if g.items.length === 0}
@@ -198,6 +201,7 @@
     min-width: 0;
   }
   .where { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-3); font-size: var(--step-0); font-weight: 600; }
+  .where .about { color: var(--accent); font-size: var(--step--1); font-weight: 400; }
   .where .bad { color: var(--bad); font-weight: 500; }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-4); }
   .card {

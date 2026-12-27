@@ -5,7 +5,7 @@
   // changes a client is.
   import { dateTime, date, duration, relative, bytes } from './format.js';
   import { clientPage, findRows, listFilters, listSorts, nextSort, sortedAs } from './client.js';
-  import { ownerPage } from './owners.js';
+  import { placePage, placeText } from './owners.js';
   import { timeLeft } from './emergency.js';
   import { navigate, route, setQuery } from './state.svelte.js';
   import Pager from './Pager.svelte';
@@ -98,7 +98,7 @@
                 <div class="client">
                   <span class={{ avatar: true, on: r.online }} aria-hidden="true">{r.label.slice(0, 1).toUpperCase()}</span>
                   <div class="names">
-                    <a class="client-link" href={clientPage(r.name)}>{r.label}</a>{#if r.notify}<span class="bell" title="Online / offline messages on">🔔</span>{/if}{#if r.note}<span class="bell" title={r.note}>📝</span>{/if}{#if r.alwaysOn}<span class="tag" title="It should always be online">Always on</span>{/if}{#if r.owner}<a class="tag owner" href={ownerPage(r.owner.id)} title="Belongs to this {r.owner.kind}">{r.owner.name}</a>{/if}
+                    <a class="client-link" href={clientPage(r.name)}>{r.label}</a>{#if r.notify}<span class="bell" title="Online / offline messages on">🔔</span>{/if}{#if r.note}<span class="bell" title={r.note}>📝</span>{/if}{#if r.alwaysOn}<span class="tag" title="It should always be online">Always on</span>{/if}{#if r.owner}<a class="tag owner" href={placePage(r.owner)} title="Whom it belongs to">{placeText(r.owner)}</a>{/if}
                     {#if r.label !== r.name || r.email}
                       <span class="second faint small">{#if r.label !== r.name}<span class="mono" title="Config name">{r.name}</span>{/if}{#if r.email}<span>{r.email}</span>{/if}</span>
                     {/if}

@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { clientDays, clientPage, clientPills, clientRows, downText, findRows, historyClock, ipOf, listFilters, loginText, networkOf, nextSort, sortedAs } from './client.js';
 
 test('the search finds the person or place', () => {
-  const rows = clientRows([{ name: 'phone' }, { name: 'router' }], { owners: { router: { id: 1, kind: 'place', name: 'Cabin' } } });
+  const rows = clientRows([{ name: 'phone' }, { name: 'router' }], { owners: { router: { id: 1, kind: 'place', name: 'Cabin', device: { id: 2, name: 'Mikrotik' } } } });
   assert.deepEqual(findRows(rows, { search: 'cabin' }).map((r) => r.name), ['router']);
+  assert.deepEqual(findRows(rows, { search: 'mikro' }).map((r) => r.name), ['router']);
 });
 
 test('the address of the page', () => {

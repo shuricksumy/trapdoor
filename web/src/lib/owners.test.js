@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { connectionPill, serverText, findConnections, nameFromEmail, ownerStatus, ownerTotals, sendable, suggestions } from './owners.js';
+import { byNode, clientNameFor, findDevices, findOwners, newClientPage, placePage, placeText, sortOwners, connectionPill, serverText, findConnections, nameFromEmail, ownerStatus, ownerTotals, sendable, suggestions } from './owners.js';
 
 const now = Date.parse('2026-12-20T12:00:00Z');
 const c = (name, more = {}) => ({ server: 'wg0', name, state: 'ok', online: false, ...more });
@@ -66,4 +66,55 @@ test('suggestions: the same email address', () => {
   const got = suggestions(free, [{ id: 7, email: 'bob@example.com' }, { id: 8, email: '' }]);
   assert.deepEqual(got.map((s) => [s.email, s.owner?.id ?? null, s.clients.length]), [['Ann@example.com', null, 2], ['bob@example.com', 7, 1]]);
   assert.equal(nameFromEmail('ann.k@example.com'), 'Ann k');
+});
+
+const people = [
+  { id: 1, kind: 'person', name: 'Ann', email: 'ann@example.com', note: '', clients: [c('ann-phone', { online: true, upload: 5 })] },
+  { id: 2, kind: 'place', name: 'Cabin', email: '', note: 'By the lake', clients: [c('router')] },
+  { id: 3, kind: 'person', name: 'Bob', email: '', note: '', clients: [c('bob', { upload: 9 })] },
+];
+const devices = [{ id: 7, name: 'iPhone', comment: 'Blue', owner_id: 1, clients: [c('ann-phone')] }, { id: 8, name: 'Spare', comment: '', owner_id: 0, clients: [] }];
+
+test('the search finds people by their devices and connections', () => {
+  const names = (q) => findOwners(people, devices, q).map((o) => o.name);
+  assert.deepEqual(names('IPHONE'), ['Ann']);
+  assert.deepEqual(names('router'), ['Cabin']);
+  assert.deepEqual(names('lake'), ['Cabin']);
+  assert.equal(names('').length, 3);
+  assert.deepEqual(findDevices(devices, people, 'ann').map((d) => d.name), ['iPhone']);
+  assert.deepEqual(findDevices(devices, people, 'spare').map((d) => d.name), ['Spare']);
+});
+
+test('sorting', () => {
+  const names = (s) => sortOwners(people, s).map((o) => o.name);
+  assert.deepEqual(names('name'), ['Ann', 'Bob', 'Cabin']);
+  assert.deepEqual(names('attention'), ['Cabin', 'Ann', 'Bob']);
+  assert.deepEqual(names('traffic'), ['Bob', 'Ann', 'Cabin']);
+  assert.deepEqual(names('online'), ['Ann', 'Bob', 'Cabin']);
+});
+
+test('by node: servers and nodes without a connection too', () => {
+  const page = {
+    nodes: [{ host: '', name: 'main' }, { host: 'vps', name: 'vps', error: 'down' }, { host: 'new', name: 'new' }],
+    servers: [{ id: 'openvpn' }, { id: 'wg0' }],
+  };
+  const got = byNode([c('a'), c('b', { server: 'vps.wg0', state: 'unknown' }), c('d', { server: 'gone.wg0' })], page);
+  assert.deepEqual(got.map((g) => [g.node.name, g.servers.map((s) => `${s.server.id}:${s.clients.length}`).join(' '), g.lost.map((x) => x.name).join()]), [
+    ['main', 'openvpn:0 wg0:1', 'd'],
+    ['vps', '', 'b'],
+    ['new', '', ''],
+  ]);
+});
+
+test('a name for the new client, and where it opens', () => {
+  assert.equal(clientNameFor('Anna K.', 'My iPhone 15'), 'anna-k-my-iphone-15');
+  assert.equal(clientNameFor('Дача'), '');
+  assert.equal(newClientPage({ id: 7, name: 'My iPhone' }, { name: 'Ann' }), '/clients?new=ann-my-iphone&device=7&for=My+iPhone');
+});
+
+test('whom a client belongs to', () => {
+  assert.equal(placeText({ id: 1, name: 'Ann', device: { id: 7, name: 'iPhone' } }), 'Ann · iPhone');
+  assert.equal(placeText({ id: 0, name: '', device: { id: 7, name: 'iPhone' } }), 'iPhone');
+  assert.equal(placePage({ id: 1, name: 'Ann' }), '/people?id=1');
+  assert.equal(placePage({ id: 1, device: { id: 7 } }), '/people?device=7');
 });

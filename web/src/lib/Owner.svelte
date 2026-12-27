@@ -1,14 +1,17 @@
 <script>
   // One person or place: its connections on every server.
   import { api } from './api.js';
-  import { bytes, dateTime, relative } from './format.js';
-  import { navigate, readOnly, selectServer, toast } from './state.svelte.js';
-  import { clientPage } from './client.js';
+  import { bytes } from './format.js';
+  import { navigate, readOnly, toast } from './state.svelte.js';
   import { unassign } from './ownerActions.js';
-  import { connectionPill, keyOf, labelOf, ownerStatus, ownerTotals, sendable, serverText } from './owners.js';
+  import { devicePage, keyOf, ownerStatus, ownerTotals, sendable, serverText } from './owners.js';
   import { typeNames } from './location.js';
   import AssignDialog from './AssignDialog.svelte';
+  import ConnectionLine from './ConnectionLine.svelte';
+  import DeviceForm from './DeviceForm.svelte';
+  import DeviceNodes from './DeviceNodes.svelte';
   import Dialog from './Dialog.svelte';
+  import GiveDialog from './GiveDialog.svelte';
   import OwnerForm from './OwnerForm.svelte';
   import OwnerIcon from './OwnerIcon.svelte';
   import SendOwner from './SendOwner.svelte';
@@ -20,7 +23,12 @@
   const by = $derived(new Map(page.servers.map((s) => [s.id, s])));
   const canSend = $derived(owner.clients.some(sendable));
 
+  const devices = $derived(page.devices.filter((d) => d.owner_id === owner.id));
+  const loose = $derived(owner.clients.filter((c) => !c.device));
+
   let form = $state();
+  let deviceForm = $state();
+  let giving = $state();
   let adding = $state(false);
   let sending = $state(false);
   let removing = $state(false);
@@ -28,7 +36,7 @@
 
   async function takeAway(c) {
     busy = true;
-    if (await unassign(owner, [c])) await reload();
+    if (await unassign({ type: 'owner', id: owner.id }, [c])) await reload();
     busy = false;
   }
   async function remove() {
@@ -55,7 +63,7 @@
     </div>
   </div>
   <div class="buttons admin-only">
-    <button class={{ btn: true, primary: place || !canSend }} onclick={() => (adding = true)}>Add connections</button>
+    <button class={{ btn: true, primary: place || !canSend }} onclick={() => deviceForm.create(owner.id)}>Add a device</button>
     {#if canSend}<button class={{ btn: true, primary: !place }} onclick={() => (sending = true)}>Email the profiles</button>{/if}
     <button class="btn" onclick={() => form.edit(owner)}>Edit</button>
     <button class="btn danger" onclick={() => (removing = true)}>Delete</button>
@@ -77,38 +85,44 @@
   </section>
 {/if}
 
+{#each devices as d (d.id)}
+  {@const ds = ownerStatus({ kind: owner.kind, clients: d.clients }, nameOf)}
+  <details class="panel device" open={devices.length <= 3}>
+    <summary>
+      <OwnerIcon kind="device" />
+      <span class="dname"><a class="client-link" href={devicePage(d.id)}><strong>{d.name}</strong></a>{#if d.comment}<span class="small muted comment">{d.comment}</span>{/if}</span>
+      <span class="pill {ds.tone}">{ds.label}</span>
+    </summary>
+    <DeviceNodes device={d} {owner} {page} {reload} />
+  </details>
+{:else}
+  <section class="panel device"><p class="empty">No devices yet. Add {place ? 'the ones at this place, like a router' : 'a phone or laptop'}, then its connections: each node shows with a button to add one.</p></section>
+{/each}
+
+{#if loose.length || !readOnly()}
 <section class="panel">
-  <div class="panel-head"><h2>Connections</h2></div>
-  {#if owner.clients.length}
+  <div class="panel-head"><h2>Without a device</h2><button class="btn small" onclick={() => (adding = true)}>Add existing connections</button></div>
+  {#if loose.length}
     <ul class="conns">
-      {#each owner.clients as c (keyOf(c))}
+      {#each loose as c (keyOf(c))}
         {@const s = by.get(c.server)}
-        {@const p = connectionPill(c, owner.kind)}
-        <li>
-          <div class="what">
-            <span>{#if c.state === 'missing' || !s}<strong>{labelOf(c)}</strong>{:else}<a class="client-link" href={clientPage(c.name)} onclick={() => selectServer(c.server)}><strong>{labelOf(c)}</strong></a>{/if}{#if c.always_on}<span class="tag">Always on</span>{/if}</span>
-            <span class="small muted">{serverText(s?.name ?? c.server, typeNames[s?.type])}</span>
-            {#if s?.purpose}<span class="small purpose">{s.purpose}</span>{/if}
-          </div>
-          <div class="state">
-            <span class="pill {p.tone}" title={p.title}>{p.label}</span>
-            <span class="faint small">{#if c.online}since {dateTime(c.since)}{:else if c.last_seen}{relative(c.last_seen)}{:else}never online{/if}</span>
-          </div>
-          <div class="use small">{bytes(c.upload + c.download)}<span class="faint">{' '}this month</span></div>
-          <button class="btn small admin-only" disabled={busy} onclick={() => takeAway(c)} title="It keeps working, but no longer belongs to {owner.name}">Unassign</button>
-        </li>
+        <li><ConnectionLine {c} kind={owner.kind} sub={serverText(s?.name ?? c.server, typeNames[s?.type])}>
+          <button class="btn small" onclick={() => giving.give([c], page, { type: 'owner', id: owner.id })}>Move to a device</button>
+          <button class="btn small ghost" disabled={busy} onclick={() => takeAway(c)} title="It keeps working, but no longer belongs to {owner.name}">Unassign</button>
+        </ConnectionLine></li>
       {/each}
     </ul>
-  {:else}
-    <p class="empty">No connections yet. Add the ones {place ? 'at this place' : 'this person uses'}: OpenVPN, WireGuard and AmneziaWG clients of any server.</p>
-  {/if}
+  {:else}<p class="panel-body faint small">None. Connections can belong to {owner.name} directly when the device does not matter.</p>{/if}
 </section>
+{/if}
 
+<DeviceForm bind:this={deviceForm} owners={page.owners} onsaved={reload} />
+<GiveDialog bind:this={giving} onsaved={reload} />
 <OwnerForm bind:this={form} onsaved={reload} />
-<AssignDialog bind:open={adding} {owner} {page} onsaved={reload} />
+<AssignDialog bind:open={adding} target={{ type: 'owner', id: owner.id, name: owner.name, kind: owner.kind }} {page} onsaved={reload} />
 <SendOwner bind:open={sending} {owner} servers={page.servers} onsent={reload} />
 <Dialog bind:open={removing} title="Delete {owner.name}?">
-  <p>Only {owner.name} and the note are deleted. {owner.clients.length ? 'The connections stay, keep working, and belong to nobody.' : ''}</p>
+  <p>Only {owner.name} and the note are deleted. {owner.clients.length ? 'The connections keep working and belong to nobody; the devices stay too.' : ''}</p>
   {#snippet actions()}
     <button class="btn" onclick={() => (removing = false)}>Cancel</button>
     <button class="btn danger solid" disabled={busy} onclick={remove}>Delete</button>
@@ -134,18 +148,21 @@
   .panel-head { align-items: center; }
   .text { white-space: pre-wrap; overflow-wrap: anywhere; }
   .conns { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
-  .conns li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(110px, 0.8fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-top: 1px solid var(--line); }
-  .what { display: grid; min-width: 0; overflow-wrap: anywhere; }
-  .what strong { font-weight: 500; }
-  .purpose { color: var(--accent); }
-  .tag { margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--ink-2); font-size: 11px; white-space: nowrap; }
-  .state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2); }
+  .conns li { padding: var(--space-3) var(--space-5); border-top: 1px solid var(--line); }
+  .device { margin-bottom: var(--space-4); overflow: hidden; }
+  summary { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-5); cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: '▸'; color: var(--ink-3); }
+  details[open] > summary::after { content: '▾'; }
+  details[open] > summary { border-bottom: 1px solid var(--line); }
+  summary > :global(svg) { flex: none; color: var(--ink-2); }
+  .dname { flex: 1; display: grid; min-width: 0; overflow-wrap: anywhere; }
+  .dname strong { font-size: var(--step-1); font-weight: 600; }
+  .comment { white-space: pre-wrap; }
   @media (max-width: 760px) {
     .facts { grid-template-columns: 1fr 1fr; }
     .facts > div:nth-child(odd) { padding-left: 0; border-left: 0; }
     .facts > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
-    .conns li { grid-template-columns: minmax(0, 1fr) auto; }
-    .state { grid-column: 1 / -1; grid-row: 2; }
-    .use { grid-column: 1 / -1; grid-row: 3; }
+    .conns li, summary { padding-inline: var(--space-4); }
   }
 </style>

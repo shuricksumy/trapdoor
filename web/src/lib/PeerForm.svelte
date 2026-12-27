@@ -49,10 +49,10 @@
       lan: '', dns: '', allowed: '', mtu: '', keepalive: '', until: '' };
   }
 
-  export async function openCreate() {
+  export async function openCreate(name = '') {
     await loadDefaults();
     mode = 'add';
-    form = blank();
+    form = { ...blank(), name };
     formError = '';
     formOpen = true;
   }

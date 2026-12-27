@@ -228,6 +228,28 @@ var migrations = []string{
 		agent   TEXT NOT NULL PRIMARY KEY,
 		purpose TEXT NOT NULL
 	) WITHOUT ROWID;`,
+
+	// 16: devices, which hold connections and belong to a person or place, and
+	// what a node is for (node '': the web UI's own)
+	`CREATE TABLE IF NOT EXISTS devices (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		name       TEXT    NOT NULL,
+		comment    TEXT    NOT NULL DEFAULT '',
+		owner_id   INTEGER REFERENCES owners (id) ON DELETE SET NULL,
+		created_at INTEGER NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS devices_owner ON devices (owner_id);
+	CREATE TABLE IF NOT EXISTS device_clients (
+		agent     TEXT    NOT NULL,
+		client    TEXT    NOT NULL,
+		device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+		PRIMARY KEY (agent, client)
+	) WITHOUT ROWID;
+	CREATE INDEX IF NOT EXISTS device_clients_device ON device_clients (device_id);
+	CREATE TABLE IF NOT EXISTS node_info (
+		node        TEXT NOT NULL PRIMARY KEY,
+		description TEXT NOT NULL
+	) WITHOUT ROWID;`,
 }
 
 // addColumns are added before a migration's SQL runs (only the missing

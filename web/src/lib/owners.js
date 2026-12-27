@@ -4,6 +4,8 @@ import { relative } from './format.js';
 
 export const ownerPage = (id) => `/people?id=${id}`;
 
+export const devicePage = (id) => `/people?device=${id}`;
+
 /** A connection's id over all servers. */
 export const keyOf = (c) => `${c.server}/${c.name}`;
 export const labelOf = (c) => c.label || c.name;
@@ -90,3 +92,70 @@ export function nameFromEmail(email) {
   const n = email.split('@')[0].replace(/[._+-]+/g, ' ').trim();
   return n.charAt(0).toUpperCase() + n.slice(1);
 }
+
+const has = (q, ...texts) => texts.join(' ').toLowerCase().includes(q);
+const clientTexts = (clients) => clients.flatMap((c) => [c.name, c.label ?? '']);
+
+/** People or places that match: by name, email, note, or a device or connection of theirs. */
+export function findOwners(owners, devices, search) {
+  const q = search.trim().toLowerCase();
+  if (!q) return owners;
+  return owners.filter((o) => has(q, o.name, o.email, o.note, ...devices.filter((d) => d.owner_id === o.id).map((d) => d.name), ...clientTexts(o.clients)));
+}
+
+/** Devices that match: by name, comment, owner or a connection. */
+export function findDevices(devices, owners, search) {
+  const q = search.trim().toLowerCase();
+  if (!q) return devices;
+  const names = new Map(owners.map((o) => [o.id, o.name]));
+  return devices.filter((d) => has(q, d.name, d.comment, names.get(d.owner_id) ?? '', ...clientTexts(d.clients)));
+}
+
+export const ownerSorts = [
+  { key: 'name', label: 'By name' },
+  { key: 'attention', label: 'Offline places first' },
+  { key: 'online', label: 'Online first' },
+  { key: 'traffic', label: 'Most traffic first' },
+];
+
+/** In order; list: rows with name, clients and kind. */
+export function sortOwners(list, sort) {
+  const rank = { bad: 0, warn: 1, ok: 2, off: 3 };
+  const value = {
+    attention: (o) => rank[ownerStatus(o).tone],
+    online: (o) => (o.clients.some((c) => c.online) ? 0 : 1),
+    traffic: (o) => { const t = ownerTotals(o.clients); return -(t.upload + t.download); },
+  }[sort] ?? (() => 0);
+  return [...list].sort((a, b) => value(a) - value(b) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+/**
+ * Connections by node, every node and server included, also those without
+ * one: [{ node, servers: [{ server, clients }], lost }]. lost: connections
+ * whose server is not listed (its node does not answer).
+ */
+export function byNode(clients, { nodes = [], servers = [] }) {
+  const known = new Set(servers.map((s) => s.id));
+  const hosts = new Set(nodes.map((n) => n.host));
+  const hostOf = (id) => {
+    const h = id.includes('.') ? id.slice(0, id.indexOf('.')) : '';
+    return hosts.has(h) ? h : '';
+  };
+  return nodes.map((node) => ({
+    node,
+    servers: servers.filter((s) => (s.host ?? '') === node.host).map((server) => ({ server, clients: clients.filter((c) => c.server === server.id) })),
+    lost: clients.filter((c) => !known.has(c.server) && hostOf(c.server) === node.host),
+  }));
+}
+
+/** A client name made of words: "Anna", "My iPhone" → "anna-my-iphone" ('' when no letter fits). */
+export const clientNameFor = (...words) =>
+  words.filter(Boolean).join(' ').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+
+/** The address that opens "New client" of the selected server for a device. */
+export const newClientPage = (device, owner) =>
+  '/clients?' + new URLSearchParams({ new: clientNameFor(owner?.name, device.name), device: device.id, for: device.name });
+
+/** "Anna · iPhone": whom a client belongs to and its device (GET …/owners). */
+export const placeText = (ref) => [ref?.name, ref?.device?.name].filter(Boolean).join(' · ');
+export const placePage = (ref) => (ref.device ? devicePage(ref.device.id) : ownerPage(ref.id));

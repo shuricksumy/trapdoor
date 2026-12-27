@@ -47,6 +47,7 @@ type OwnedClient struct {
 	store.ClientKey
 	Label    string     `json:"label,omitempty"` // display name
 	State    string     `json:"state"`
+	Device   int64      `json:"device,omitempty"` // the device it is on
 	Online   bool       `json:"online"`
 	Since    *time.Time `json:"since,omitempty"`     // online since
 	LastSeen *time.Time `json:"last_seen,omitempty"` // nil: never
@@ -60,7 +61,22 @@ type OwnedClient struct {
 // OwnerView is a person or place with what belongs to it.
 type OwnerView struct {
 	store.Owner
+	Clients []OwnedClient `json:"clients"` // also those of its devices
+}
+
+// DeviceView is a device with its connections.
+type DeviceView struct {
+	store.Device
 	Clients []OwnedClient `json:"clients"`
+}
+
+// OwnedNode is a node, also one without servers.
+type OwnedNode struct {
+	Host        string `json:"host"` // "": the web UI's own
+	Name        string `json:"name"`
+	Machine     string `json:"machine,omitempty"`
+	Description string `json:"description,omitempty"`
+	Error       string `json:"error,omitempty"` // it does not answer
 }
 
 // OwnedServer is a server the clients are on.
@@ -76,9 +92,11 @@ type OwnedServer struct {
 
 // OwnersPage is GET /api/v1/owners.
 type OwnersPage struct {
+	Nodes   []OwnedNode   `json:"nodes"`
 	Servers []OwnedServer `json:"servers"`
 	Owners  []OwnerView   `json:"owners"`
-	Free    []OwnedClient `json:"free"` // clients that belong to nobody
+	Devices []DeviceView  `json:"devices"`
+	Free    []OwnedClient `json:"free"` // clients on no device that belong to nobody
 }
 
 func (s *Server) registerOwnerRoutes(mux *http.ServeMux) {
@@ -88,6 +106,12 @@ func (s *Server) registerOwnerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/owners/{id}", s.handleRemoveOwner)
 	mux.HandleFunc("POST /api/v1/owners/{id}/clients", s.handleAssign)
 	mux.HandleFunc("POST /api/v1/owners/{id}/send", s.handleSendOwner)
+	mux.HandleFunc("POST /api/v1/devices", s.handleAddDevice)
+	mux.HandleFunc("PUT /api/v1/devices/{id}", s.handleUpdateDevice)
+	mux.HandleFunc("DELETE /api/v1/devices/{id}", s.handleRemoveDevice)
+	mux.HandleFunc("POST /api/v1/devices/{id}/clients", s.handleAssignDevice)
+	mux.HandleFunc("GET /api/v1/node-descriptions", s.handleNodeInfos)
+	mux.HandleFunc("PUT /api/v1/node-descriptions", s.handleSetNodeInfo)
 	mux.HandleFunc("GET /api/v1/servers/{server}/owners", s.handleServerOwners)
 	mux.HandleFunc("PUT /api/v1/servers/{server}/purpose", s.handleSetPurpose)
 }
@@ -102,7 +126,7 @@ func (s *Server) handleOwners(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) ownersPage(ctx context.Context) (OwnersPage, error) {
-	page := OwnersPage{Servers: []OwnedServer{}, Owners: []OwnerView{}, Free: []OwnedClient{}}
+	page := OwnersPage{Nodes: []OwnedNode{}, Servers: []OwnedServer{}, Owners: []OwnerView{}, Devices: []DeviceView{}, Free: []OwnedClient{}}
 	db := s.Stats.DB
 	info, err := s.Agent.Info(ctx)
 	if err != nil {
@@ -112,9 +136,21 @@ func (s *Server) ownersPage(ctx context.Context) (OwnersPage, error) {
 	if err != nil {
 		return page, err
 	}
-	of, err := db.ClientOwners(ctx)
+	devices, err := db.Devices(ctx)
 	if err != nil {
 		return page, err
+	}
+	of, err := db.Placements(ctx)
+	if err != nil {
+		return page, err
+	}
+	nodeInfos, err := db.NodeInfos(ctx)
+	if err != nil {
+		return page, err
+	}
+	page.Nodes = append(page.Nodes, OwnedNode{Name: cmp.Or(info.Node, "main"), Machine: info.Machine, Description: nodeInfos[""]})
+	for _, h := range info.Hosts {
+		page.Nodes = append(page.Nodes, OwnedNode{Host: h.Name, Name: h.Name, Machine: h.Machine, Description: nodeInfos[h.Name], Error: h.Error})
 	}
 	purposes, err := db.Purposes(ctx)
 	if err != nil {
@@ -149,13 +185,26 @@ func (s *Server) ownersPage(ctx context.Context) (OwnersPage, error) {
 		index[o.ID] = i
 		page.Owners = append(page.Owners, OwnerView{Owner: o, Clients: []OwnedClient{}})
 	}
+	deviceIndex := map[int64]int{}
+	for i, d := range devices {
+		deviceIndex[d.ID] = i
+		page.Devices = append(page.Devices, DeviceView{Device: d, Clients: []OwnedClient{}})
+	}
 	add := func(c OwnedClient) {
-		if i, ok := index[of[c.ClientKey]]; ok {
-			page.Owners[i].Clients = append(page.Owners[i].Clients, c)
-			delete(of, c.ClientKey)
-			return
+		at := of[c.ClientKey]
+		delete(of, c.ClientKey)
+		c.Device = at.Device
+		oi, owned := index[at.Owner]
+		di, onDevice := deviceIndex[at.Device]
+		if owned {
+			page.Owners[oi].Clients = append(page.Owners[oi].Clients, c)
 		}
-		page.Free = append(page.Free, c)
+		if onDevice {
+			page.Devices[di].Clients = append(page.Devices[di].Clients, c)
+		}
+		if !owned && !onDevice && c.State != clientUnknown && c.State != clientMissing {
+			page.Free = append(page.Free, c)
+		}
 	}
 	readable := map[string]bool{}
 	for i, si := range info.Servers {
@@ -189,7 +238,7 @@ func (s *Server) ownersPage(ctx context.Context) (OwnersPage, error) {
 			add(c)
 		}
 	}
-	// What is left belongs to someone, but its server did not list it.
+	// What is left belongs somewhere, but its server did not list it.
 	for k := range of {
 		c := OwnedClient{ClientKey: k, State: clientUnknown}
 		if readable[k.Server] {
@@ -198,9 +247,7 @@ func (s *Server) ownersPage(ctx context.Context) (OwnersPage, error) {
 		if at, ok := seen[k]; ok {
 			c.LastSeen = &at
 		}
-		if i, ok := index[of[k]]; ok {
-			page.Owners[i].Clients = append(page.Owners[i].Clients, c)
-		}
+		add(c)
 	}
 	order := func(a, b OwnedClient) int {
 		return cmp.Or(cmp.Compare(strings.ToLower(cmp.Or(a.Label, a.Name)), strings.ToLower(cmp.Or(b.Label, b.Name))), cmp.Compare(a.Server, b.Server))
@@ -208,6 +255,9 @@ func (s *Server) ownersPage(ctx context.Context) (OwnersPage, error) {
 	slices.SortFunc(page.Free, order)
 	for i := range page.Owners {
 		slices.SortFunc(page.Owners[i].Clients, order)
+	}
+	for i := range page.Devices {
+		slices.SortFunc(page.Devices[i].Clients, order)
 	}
 	return page, nil
 }
@@ -280,10 +330,18 @@ func (s *Server) ownedClients(ctx context.Context, si api.ServerInfo) ([]OwnedCl
 	return out, nil
 }
 
-// OwnerRef is whom a client belongs to, for the client lists.
+// OwnerRef is whom a client belongs to, for the client lists; ID is 0 when
+// it is on a device that belongs to nobody.
 type OwnerRef struct {
+	ID     int64      `json:"id"`
+	Kind   string     `json:"kind"`
+	Name   string     `json:"name"`
+	Device *DeviceRef `json:"device,omitempty"`
+}
+
+// DeviceRef is the device a client is on.
+type DeviceRef struct {
 	ID   int64  `json:"id"`
-	Kind string `json:"kind"`
 	Name string `json:"name"`
 }
 
@@ -293,7 +351,12 @@ func (s *Server) handleServerOwners(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	of, err := s.Stats.DB.ClientOwners(r.Context())
+	devices, err := s.Stats.DB.Devices(r.Context())
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	of, err := s.Stats.DB.Placements(r.Context())
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -303,10 +366,19 @@ func (s *Server) handleServerOwners(w http.ResponseWriter, r *http.Request) {
 		refs[o.ID] = OwnerRef{ID: o.ID, Kind: o.Kind, Name: o.Name}
 	}
 	out := map[string]OwnerRef{}
-	for k, id := range of {
-		if ref, ok := refs[id]; ok && k.Server == r.PathValue("server") {
-			out[k.Name] = ref
+	names := map[int64]string{}
+	for _, d := range devices {
+		names[d.ID] = d.Name
+	}
+	for k, at := range of {
+		if k.Server != r.PathValue("server") {
+			continue
 		}
+		ref := refs[at.Owner]
+		if at.Device != 0 {
+			ref.Device = &DeviceRef{ID: at.Device, Name: names[at.Device]}
+		}
+		out[k.Name] = ref
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
@@ -442,16 +514,20 @@ func (s *Server) handleRemoveOwner(w http.ResponseWriter, r *http.Request) {
 
 // handleAssign gives clients to a person or place, or takes them away.
 func (s *Server) handleAssign(w http.ResponseWriter, r *http.Request) {
+	if o, ok := s.owner(w, r); ok {
+		s.assign(w, r, "owner.clients", o.Name, o.ID, s.Stats.DB.AssignClients)
+	}
+}
+
+// assign answers POST …/{id}/clients of an owner or a device.
+func (s *Server) assign(w http.ResponseWriter, r *http.Request, action, name string, id int64,
+	save func(ctx context.Context, id int64, add, remove []store.ClientKey, alwaysOn bool) error) {
 	var req struct {
 		Add      []store.ClientKey `json:"add"`
 		Remove   []store.ClientKey `json:"remove"`
 		AlwaysOn bool              `json:"always_on"` // mark the added ones always on
 	}
 	if !decodeJSON(w, r, &req) {
-		return
-	}
-	o, ok := s.owner(w, r)
-	if !ok {
 		return
 	}
 	if n := len(req.Add) + len(req.Remove); n == 0 || n > maxAssign {
@@ -475,7 +551,7 @@ func (s *Server) handleAssign(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if err := s.Stats.DB.AssignClients(r.Context(), o.ID, req.Add, req.Remove, req.AlwaysOn); err != nil {
+	if err := save(r.Context(), id, req.Add, req.Remove, req.AlwaysOn); err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -489,7 +565,7 @@ func (s *Server) handleAssign(w http.ResponseWriter, r *http.Request) {
 	if len(what) > 10 {
 		what = append(what[:10], fmt.Sprintf("and %d more", len(what)-10))
 	}
-	s.audit(r, "owner.clients", o.Name+": "+strings.Join(what, " "))
+	s.audit(r, action, name+": "+strings.Join(what, " "))
 	w.WriteHeader(http.StatusNoContent)
 }
 

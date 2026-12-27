@@ -79,7 +79,7 @@ const DAY = 86400e3;
  * The rows of the Clients page, the same for every VPN type. list: /certs
  * (current client certificates count) or /peers. ctx, each part optional:
  * live (GET /sessions' list), uptime (its clients, for when they were last
- * seen), month (this month's users from /stats), staticIPs, emails, notify, info (GET /client-info), owners (name → { id, kind, name }),
+ * seen), month (this month's users from /stats), staticIPs, emails, notify, info (GET /client-info), owners (name → { id, kind, name, device }),
  * refused, emergency (a name → truthy function), warnDays.
  * state: 'ok', 'expiring', 'expired' or 'off' (revoked / disabled).
  */
@@ -154,14 +154,14 @@ export function sortedAs(sort, key) {
   return !!listSorts.find((s) => s.key === key)?.down !== sort.startsWith('-') ? 'descending' : 'ascending';
 }
 
-/** Rows that match the search (name, display name, address, email, note, person or place), in order. */
+/** Rows that match the search (name, display name, address, email, note, person, place or device), in order. */
 export function findRows(rows, { search = '', sort = 'name' } = {}) {
   const q = search.trim().toLowerCase();
   const by = listSorts.find((s) => s.key === sort.replace('-', '')) ?? listSorts[0];
   const name = (a, b) => a.label.localeCompare(b.label, undefined, { numeric: true });
   const sign = sortedAs(sort, by.key) === 'descending' ? -1 : 1;
   return rows
-    .filter((r) => !q || `${r.name} ${r.label} ${r.address} ${r.email} ${r.note} ${r.owner?.name ?? ''}`.toLowerCase().includes(q))
+    .filter((r) => !q || `${r.name} ${r.label} ${r.address} ${r.email} ${r.note} ${r.owner?.name ?? ''} ${r.owner?.device?.name ?? ''}`.toLowerCase().includes(q))
     .sort((a, b) => {
       const x = by.value(a), y = by.value(b);
       if (by.key === 'name') return sign * name(a, b);

@@ -5,7 +5,7 @@
   import { onMount } from 'svelte';
   import { api, apiURL, poll } from '../lib/api.js';
   import { bytes, date, dateTime, duration, relative } from '../lib/format.js';
-  import { currentServer, emergencyFor, navigate, readOnly, route, settings } from '../lib/state.svelte.js';
+  import { currentServer, emergencyFor, navigate, readOnly, route, servers, settings } from '../lib/state.svelte.js';
   import { clientName, setClientNames } from '../lib/names.svelte.js';
   import { clientDays, clientPage, clientPills, historyClock, ipOf, loginText, networkOf } from '../lib/client.js';
   import { certAction, loadOwners, peerAction, setInfo, setNotify } from '../lib/clientActions.js';
@@ -23,8 +23,8 @@
   import NetworkDialog from '../lib/NetworkDialog.svelte';
   import NoteDialog from '../lib/NoteDialog.svelte';
   import OwnerIcon from '../lib/OwnerIcon.svelte';
-  import OwnerPick from '../lib/OwnerPick.svelte';
-  import { ownerPage } from '../lib/owners.js';
+  import GiveDialog from '../lib/GiveDialog.svelte';
+  import { devicePage, ownerPage } from '../lib/owners.js';
   import PeerConfig from '../lib/PeerConfig.svelte';
   import PeerConfirm from '../lib/PeerConfirm.svelte';
   import PeerForm from '../lib/PeerForm.svelte';
@@ -164,7 +164,8 @@
   let linux = $state(false);
   let netOpen = $state(false);
   let noting = $state(false);
-  let owning = $state(false);
+  let giving = $state();
+  const chooseOwner = () => giving.give([{ server: servers.current, name, label }], null, owner && (owner.device ? { type: 'device', id: owner.device.id } : { type: 'owner', id: owner.id }));
   let limiting = $state(false);
   let mailing = $state(false);
   let naming = $state(false);
@@ -408,8 +409,8 @@
     <div class="col">
       {#if exists && (owner || !readOnly())}
         <section class="panel belongs">
-          <div class="panel-head"><h2>Belongs to</h2><button class="btn small" onclick={() => (owning = true)}>{owner ? 'Change' : 'Choose'}</button></div>
-          <p class="panel-body">{#if owner}<a class="owner" href={ownerPage(owner.id)}><OwnerIcon kind={owner.kind} />{owner.name}</a>{:else}<span class="faint small">Nobody yet. Choose the person or place that uses it.</span>{/if}</p>
+          <div class="panel-head"><h2>Belongs to</h2><button class="btn small" onclick={() => chooseOwner()}>{owner ? 'Change' : 'Choose'}</button></div>
+          <p class="panel-body">{#if owner}{#if owner.id}<a class="owner" href={ownerPage(owner.id)}><OwnerIcon kind={owner.kind} />{owner.name}</a>{/if}{#if owner.device}<a class="owner" href={devicePage(owner.device.id)}><OwnerIcon kind="device" />{owner.device.name}</a>{/if}{:else}<span class="faint small">Nobody yet. Choose its device, person or place.</span>{/if}</p>
         </section>
       {/if}
 
@@ -537,7 +538,7 @@
   </div>
 {/if}
 
-<OwnerPick bind:open={owning} {name} {label} {owner} onsaved={loadOwner} />
+<GiveDialog bind:this={giving} onsaved={loadOwner} />
 <NoteDialog bind:open={noting} {name} {label} note={info.note} onsaved={(r) => (info = r)} />
 {#if row}<LimitsDialog bind:open={limiting} {row} data={limits} onsaved={(d) => (limits = d)} />{/if}
 <CheckClient bind:open={checking} {name} {label} />
@@ -627,7 +628,7 @@
   .meter i { display: block; height: 100%; background: var(--accent); }
   .meter.warn i { background: var(--warn); }
   .meter.bad i { background: var(--bad); }
-  .owner { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 500; text-decoration: none; }
+  .owner { margin-right: var(--space-4); display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 500; text-decoration: none; }
   .owner:hover { text-decoration: underline; }
   .notes { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
   .tag { padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink-2); font-size: 12px; font-weight: 500; }

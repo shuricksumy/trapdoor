@@ -6,7 +6,7 @@
   import ConnectionPicker from './ConnectionPicker.svelte';
   import Dialog from './Dialog.svelte';
 
-  let { open = $bindable(false), owner, servers = [], onsent = () => {} } = $props();
+  let { open = $bindable(false), owner, title = `Email ${owner.name}'s profiles`, servers = [], onsent = () => {} } = $props();
   let to = $state('');
   let note = $state('');
   let chosen = $state(new Set());
@@ -45,7 +45,7 @@
   }
 </script>
 
-<Dialog bind:open title="Email {owner.name}'s profiles" wide>
+<Dialog bind:open {title} wide>
   {#if ready === false}
     <p>Email is not set up or turned off: see <a href="/notifications">Admin → Notifications</a>.</p>
   {:else}

@@ -34,7 +34,7 @@
     error = '';
     try {
       const o = await api(owner ? `/owners/${owner.id}` : '/owners', { method: owner ? 'PUT' : 'POST', body: form });
-      if (clients.length) await assign(o, clients);
+      if (clients.length) await assign({ type: 'owner', ...o }, clients);
       else toast(owner ? 'Saved.' : `Added ${o.name}.`);
       open = false;
       onsaved(o, !owner);
@@ -58,13 +58,11 @@
       <span>Name</span>
       <input bind:value={form.name} maxlength="64" required autocomplete="off" placeholder={place ? 'e.g. Cabin' : 'e.g. Anna'} />
     </label>
-    {#if !place || form.email}
-      <label class="field">
-        <span>Email (optional)</span>
-        <input type="email" bind:value={form.email} autocomplete="off" placeholder="name@example.com" />
-        <span class="hint">To send the profiles to.</span>
-      </label>
-    {/if}
+    <label class="field">
+      <span>{place ? "Contact's email (optional)" : 'Email (optional)'}</span>
+      <input type="email" bind:value={form.email} autocomplete="off" placeholder="name@example.com" />
+      <span class="hint">{place ? 'Who looks after this place. Its profiles are sent there.' : 'To send the profiles to.'}</span>
+    </label>
     <label class="field">
       <span>Note (optional)</span>
       <textarea bind:value={form.note} rows="4" maxlength="2000" placeholder={place ? 'e.g. Local network 192.168.50.0/24.\nThe neighbour can restart the router.\nAlso has: Tailscale.' : 'e.g. Uses an iPhone and a Windows laptop.'}></textarea>
