@@ -11,6 +11,7 @@
   import DeviceForm from './DeviceForm.svelte';
   import DeviceNodes from './DeviceNodes.svelte';
   import Dialog from './Dialog.svelte';
+  import LocationDialog from './LocationDialog.svelte';
   import GiveDialog from './GiveDialog.svelte';
   import OwnerForm from './OwnerForm.svelte';
   import OwnerIcon from './OwnerIcon.svelte';
@@ -27,6 +28,7 @@
   const loose = $derived(owner.clients.filter((c) => !c.device));
 
   let form = $state();
+  let locate = $state();
   let deviceForm = $state();
   let giving = $state();
   let adding = $state(false);
@@ -65,6 +67,7 @@
   <div class="buttons admin-only">
     <button class={{ btn: true, primary: place || !canSend }} onclick={() => deviceForm.create(owner.id)}>Add a device</button>
     {#if canSend}<button class={{ btn: true, primary: !place }} onclick={() => (sending = true)}>Email the profiles</button>{/if}
+    <button class="btn" onclick={() => locate.edit('owner', owner.id, owner.name)}>Location</button>
     <button class="btn" onclick={() => form.edit(owner)}>Edit</button>
     <button class="btn danger" onclick={() => (removing = true)}>Delete</button>
   </div>
@@ -128,6 +131,7 @@
     <button class="btn danger solid" disabled={busy} onclick={remove}>Delete</button>
   {/snippet}
 </Dialog>
+<LocationDialog bind:this={locate} />
 
 <style>
   .back { display: inline-block; margin-bottom: var(--space-3); text-decoration: none; }

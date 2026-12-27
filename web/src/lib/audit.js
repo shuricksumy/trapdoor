@@ -56,6 +56,8 @@ const labels = {
   'host.add': 'added a node',
   'host.remove': 'removed a node',
   'node.description': 'said what a node is for',
+  'location.set': 'changed a location on the map',
+  'geo.settings': 'changed locations by IP address',
   'node.token': 'made a join token',
   'limits.default': 'changed the default limits',
   'limits.client': "changed a client's limits",

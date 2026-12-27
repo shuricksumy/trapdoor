@@ -250,6 +250,18 @@ var migrations = []string{
 		node        TEXT NOT NULL PRIMARY KEY,
 		description TEXT NOT NULL
 	) WITHOUT ROWID;`,
+
+	// 17: where nodes, owners and devices are on the map, when that is not
+	// found by IP address (item: a node's name, an owner's or device's id)
+	`CREATE TABLE IF NOT EXISTS locations (
+		kind TEXT NOT NULL, -- node | owner | device
+		item TEXT NOT NULL,
+		mode TEXT NOT NULL, -- set | hidden
+		lat  REAL NOT NULL DEFAULT 0,
+		lon  REAL NOT NULL DEFAULT 0,
+		name TEXT NOT NULL DEFAULT '',
+		PRIMARY KEY (kind, item)
+	) WITHOUT ROWID;`,
 }
 
 // addColumns are added before a migration's SQL runs (only the missing

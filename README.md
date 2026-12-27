@@ -53,6 +53,10 @@ each device may reach, and back it all up.
 | --- | --- |
 | <img src="docs/screenshots/admins.png" width="400"> | <img src="docs/screenshots/audit.png" width="400"> |
 
+| World map: who is connected, from where, to which node |
+| --- |
+| <img src="docs/screenshots/map.png" width="800"> |
+
 | People & places: a person's devices and their connections on every node |
 | --- |
 | <img src="docs/screenshots/people.png" width="800"> |
@@ -124,6 +128,8 @@ each device may reach, and back it all up.
 - **People & places**: people, places (a home with its routers) and their devices, with each
   device's connections by node, who is online, the traffic of all their connections, and all
   their profiles in one email ([how](docs/guide.md#people--places))
+- **World map** on Home: nodes, clients and the lines between them, by IP address (looked up on your
+  own server) or at a fixed location ([how](docs/guide.md#the-map))
 - **A page per client** (every VPN type): online now or last seen, traffic by day and month, 30 days
   of uptime, last connections, addresses, profile, network and limits, with every action,
   a note, and an *always on* mark for routers and the like that says when one is offline

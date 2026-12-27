@@ -699,6 +699,36 @@ glance and what needs attention anywhere.
   a phone, or with more than five servers, one button opens the list grouped by node instead.
 - With a single server nothing changes: `/` is its Overview and there is no Home.
 
+### The map
+
+Home shows the nodes and clients of every server on a world map, with lines from the clients to their node:
+
+- green: online; red: offline and should not be (marked *Always on*, or in a place); grey: offline, which is normal.
+- Clients near each other share a dot with their number. Click a dot to see them, with links to their pages.
+- Drag to move, + and − (two fingers on a phone, Ctrl + wheel) to zoom. *Full screen* is for a screen on the wall.
+  *Hide* removes the map in this browser.
+
+<img src="screenshots/map.png" width="720">
+
+**Where a client is** comes from the first of these that is set:
+
+1. the location of its device (*Location* on the device's page),
+2. the location of its person or place,
+3. its IP address, for an offline client the last one.
+
+A location is *Fixed* (click on the map or paste coordinates), *Hidden*, or *By IP address*. Nodes have one too:
+*Admin → Nodes → Location on the map*. By IP address a node is where the name its WireGuard clients connect to, or its
+agent's address, leads.
+
+**By IP address** is off until you turn it on, on the map or at the bottom of *Admin → Nodes*. Trapdoor then downloads
+the free city file of [DB-IP](https://db-ip.com) once a month: about 60 MB, 125 MB on the disk, in `geo/` next to the
+database (not in backups). Addresses are looked up in it on this server, so no client's address is sent to anyone.
+Turning it off deletes the file.
+
+The country is mostly right, the city often not: a phone is where its operator's network is, a client behind another
+VPN where that ends. *Not on the map* lists the clients that are online but cannot be placed, e.g. because they connect
+from a local network. Set a fixed location for those.
+
 ## Servers page: start, stop, autostart
 
 *Servers* (link above every page) lists every server on this machine and the other hosts,

@@ -8,6 +8,7 @@
   import DeviceForm from './DeviceForm.svelte';
   import DeviceNodes from './DeviceNodes.svelte';
   import Dialog from './Dialog.svelte';
+  import LocationDialog from './LocationDialog.svelte';
   import OwnerIcon from './OwnerIcon.svelte';
   import SendOwner from './SendOwner.svelte';
 
@@ -18,6 +19,7 @@
   const canSend = $derived(owner && device.clients.some(sendable));
 
   let form = $state();
+  let locate = $state();
   let adding = $state(false);
   let sending = $state(false);
   let removing = $state(false);
@@ -49,6 +51,7 @@
   <div class="buttons admin-only">
     {#if canSend}<button class="btn primary" onclick={() => (sending = true)}>Email the profiles</button>{/if}
     <button class="btn" onclick={() => (adding = true)}>Use existing connections</button>
+    <button class="btn" onclick={() => locate.edit('device', device.id, device.name)}>Location</button>
     <button class="btn" onclick={() => form.edit(device)}>Edit</button>
     <button class="btn danger" onclick={() => (removing = true)}>Delete</button>
   </div>
@@ -73,6 +76,7 @@
     <button class="btn danger solid" disabled={busy} onclick={remove}>Delete</button>
   {/snippet}
 </Dialog>
+<LocationDialog bind:this={locate} />
 
 <style>
   .back { display: inline-block; margin-bottom: var(--space-3); text-decoration: none; }

@@ -154,9 +154,12 @@ type Deps struct {
 	// where (empty = GitHub; replaced in tests).
 	UpdateCheck bool
 	ReleasesURL string
-	Location    *time.Location
-	Log         *slog.Logger
-	Now         func() time.Time // nil = time.Now
+	// GeoDir keeps the location database of the map (empty: no locations by
+	// IP address); GeoURL is where it comes from (empty = DB-IP; for tests).
+	GeoDir, GeoURL string
+	Location       *time.Location
+	Log            *slog.Logger
+	Now            func() time.Time // nil = time.Now
 }
 
 // Server is the web HTTP server.
@@ -169,6 +172,7 @@ type Server struct {
 	attempts attemptWatch
 	limitsMu sync.Mutex // the "limits" setting
 	updates  updateWatch
+	geo      geoWatch
 }
 
 // New returns a web server.
@@ -217,6 +221,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerCheckRoutes(api)
 	s.registerLimitRoutes(api)
 	s.registerUpdateRoutes(api)
+	s.registerMapRoutes(api)
 	s.registerAdminRoutes(api)
 	s.registerAuditRoutes(api)
 	s.registerRetentionRoutes(api)
