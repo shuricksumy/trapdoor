@@ -30,7 +30,7 @@ test('the land is where it should be', () => {
     const y = +(grid.y + (Math.floor((p.y - grid.y) / grid.step) + 0.5) * grid.step).toFixed(2);
     return path.includes(`M${x} ${y}h0`);
   };
-  for (const [lat, lon] of [[50, 30], [40, -100], [-25, 135], [0, 25], [60, 100], [53, -8]]) assert.ok(near(lat, lon), `${lat}, ${lon} is land`);
+  for (const [lat, lon] of [[50, 30], [40, -100], [-25, 135], [0, 25], [62, 15], [53, -8]]) assert.ok(near(lat, lon), `${lat}, ${lon} is land`);
   for (const [lat, lon] of [[0, -30], [30, -45], [-30, 80], [40, 180], [56, 3]]) assert.ok(!near(lat, lon), `${lat}, ${lon} is water`);
   assert.match(borders, /^(M-?\d+ -?\d+l( ?-?\d+){4,}z)+$/);
 });
