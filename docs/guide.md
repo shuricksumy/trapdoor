@@ -704,7 +704,7 @@ glance and what needs attention anywhere.
 Home shows the nodes and clients of every server on a world map, with lines from the clients to their node:
 
 - green: online; red: offline and should not be (marked *Always on*, or in a place); grey: offline, which is normal.
-- Clients near each other share a dot with their number. Click a dot to see them, with links to their pages.
+- Clients near each other share a dot; its number is how many have its colour. Click a dot to see them, with links to their pages.
 - Drag to move, + and − (two fingers on a phone, Ctrl + wheel) to zoom. *Full screen* is for a screen on the wall.
   *Hide* removes the map in this browser.
 
@@ -718,7 +718,7 @@ Home shows the nodes and clients of every server on a world map, with lines from
 
 A location is *Fixed* (click on the map or paste coordinates), *Hidden*, or *By IP address*. Nodes have one too:
 *Admin → Nodes → Location on the map*. By IP address a node is where the name its WireGuard clients connect to, or its
-agent's address, leads.
+agent's address, leads; nodes on the same machine share it.
 
 **By IP address** is off until you turn it on, on the map or at the bottom of *Admin → Nodes*. Trapdoor then downloads
 the free city file of [DB-IP](https://db-ip.com) once a month: about 60 MB, 125 MB on the disk, in `geo/` next to the

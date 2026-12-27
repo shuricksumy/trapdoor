@@ -135,6 +135,7 @@ func (s *Server) mapPage(ctx context.Context) (MapPage, error) {
 		}
 		page.Nodes = append(page.Nodes, m)
 	}
+	shareSpots(page.Nodes, owned.Nodes)
 
 	hosts := map[string]string{}
 	for _, sv := range owned.Servers {
@@ -201,6 +202,22 @@ func (s *Server) mapPage(ctx context.Context) (MapPage, error) {
 		add(c, nil, nil)
 	}
 	return page, nil
+}
+
+// shareSpots puts nodes on the map that are on the same machine as one that
+// is there: an OpenVPN node has no name its address could be found by.
+func shareSpots(nodes []MapNode, owned []OwnedNode) {
+	at := map[string]*MapSpot{}
+	for i, n := range nodes {
+		if m := owned[i].Machine; m != "" && n.Spot != nil && at[m] == nil {
+			at[m] = n.Spot
+		}
+	}
+	for i := range nodes {
+		if n := &nodes[i]; n.Spot == nil && !n.Hidden {
+			n.Spot = at[owned[i].Machine]
+		}
+	}
 }
 
 // setSpot is a location an admin set, or that it stays off the map.

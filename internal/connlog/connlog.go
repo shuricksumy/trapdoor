@@ -113,7 +113,7 @@ func Parse(lines []mgmt.LogLine) []api.ConnEvent {
 			if m == nil || !wrongKey(msg) {
 				continue
 			}
-			if a := address(m[1]); a != "" {
+			if a := Address(m[1]); a != "" {
 				out = append(out, api.ConnEvent{Time: l.Time, Kind: api.ConnKey, Address: a})
 			}
 			continue
@@ -323,15 +323,15 @@ func split(s string) (name, addr, msg string) {
 	if n, a, ok := strings.Cut(head, "/"); ok {
 		name, head = n, a
 	}
-	if addr = address(head); addr == "" {
+	if addr = Address(head); addr == "" {
 		return "", "", s
 	}
 	return clean(name), addr, rest
 }
 
-// address normalizes "udp4:203.0.113.5:4711", "203.0.113.5:4711" and
+// Address normalizes "udp4:203.0.113.5:4711", "203.0.113.5:4711" and
 // "2001:db8::5:4711" (no brackets) to host:port; "" if it is none.
-func address(s string) string {
+func Address(s string) string {
 	if i := strings.IndexByte(s, ':'); i > 0 && (strings.HasPrefix(s, "udp") || strings.HasPrefix(s, "tcp")) {
 		s = s[i+1:]
 	}

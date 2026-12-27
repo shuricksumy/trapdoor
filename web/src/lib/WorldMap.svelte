@@ -2,7 +2,10 @@
   // The land is the same for every map; it is loaded when the first one is shown.
   let shapes;
   const load = () => (shapes ??= import('./worldData.js').then((d) => ({ dots: landPath(d.land), borders: d.borders })));
-  import { landPath } from './worldMap.js';
+  // The detailed one, when someone zooms in for the first time.
+  let details;
+  const loadDetail = () => (details ??= import('./worldDetail.js').then((d) => ({ bits: atob(d.land), rings: rings(d.borders, d.scale), scale: d.scale })));
+  import { landPath, rings } from './worldMap.js';
 </script>
 
 <script>
@@ -10,7 +13,7 @@
   // move, buttons (or pinch, or Ctrl + wheel) to zoom. onselect(dot) when a dot is
   // clicked; onpick({ lat, lon }) makes it a map to choose a position on.
   import { onMount } from 'svelte';
-  import { clampView, clusters, fitView, links, project, titleOf, unproject, worldView, zoomView } from './worldMap.js';
+  import { clampView, clusters, dotsIn, fitView, links, nodeMarks, project, titleOf, unproject, visibleRings, worldView, zoomView } from './worldMap.js';
 
   let { nodes = [], clients = [], selected = '', onselect = null, onpick = null, mark = null, wheel = false, label = 'World map', children } = $props();
 
@@ -25,8 +28,16 @@
   const auto = $derived(onpick ? (mark ? fitView([mark], aspect, 60) : worldView(aspect)) : fitView(spots, aspect));
   const view = $derived(moved ? clampView({ ...moved, h: moved.w / aspect, y: moved.y + (moved.h - moved.w / aspect) / 2 }, aspect) : auto);
   const px = $derived(width ? view.w / width : 1); // map units per pixel
-  const dots = $derived(clusters(clients, nodes, 17 * px));
-  const lines = $derived(links(dots, nodes));
+  const marks = $derived(nodeMarks(nodes, 20 * px));
+  const dots = $derived(clusters(clients, marks, 17 * px));
+  const lines = $derived(links(dots, marks));
+
+  let detail = $state.raw(null);
+  const close = $derived(width > 0 && px < 0.17);
+  $effect(() => {
+    if (close && !detail) loadDetail().then((d) => (detail = d), () => {}); // without it: the simple outlines
+  });
+  const land = $derived(close && detail ? { dots: dotsIn(detail.bits, view, 9 * px), borders: visibleRings(detail.rings, view), scale: detail.scale } : { ...shape, scale: 10 });
   const pin = $derived(mark ? project(mark.lat, mark.lon) : null);
 
   export const showAll = () => (moved = null);
@@ -90,23 +101,25 @@
 </script>
 
 <div class="map" class:picking={!!onpick} bind:clientWidth={width} bind:clientHeight={height}>
+  <!-- On its own, so that the moving lines do not draw the land again each time. -->
+  <svg class="earth" aria-hidden="true" viewBox="{view.x} {view.y} {view.w} {view.h}" preserveAspectRatio="none">
+    <path class="borders" d={land.borders} transform="scale({1 / land.scale})" />
+    <path class="land" d={land.dots} stroke-width={Math.min(0.72, 2.4 * px)} />
+  </svg>
   <!-- The dots are buttons; what a click elsewhere does can also be typed (LocationDialog). -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
   <svg bind:this={el} role="group" aria-label={label} viewBox="{view.x} {view.y} {view.w} {view.h}" preserveAspectRatio="none"
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onclick={click}>
-    <path class="borders" d={shape.borders} transform="scale(0.1)" />
-    <path class="land" d={shape.dots} stroke-width={Math.min(0.72, 3.4 * px)} />
     {#each lines as l (l.key)}
       <path class="line" class:on={l.on} d={l.d} />
       {#if l.on}<path class="flow" d={l.d} />{/if}
     {/each}
-    {#each nodes.filter((n) => n.spot) as n (n.host)}
-      {@const p = project(n.spot.lat, n.spot.lon)}
-      <g class="node" class:down={n.error} transform="translate({p.x} {p.y}) scale({px})">
-        <title>Node {n.name}{n.spot.place ? `, ${n.spot.place}` : ''}{n.error ? ': does not answer' : ''}</title>
+    {#each marks as m (m.key)}
+      <g class="node" class:down={m.down} transform="translate({m.x} {m.y}) scale({px})">
+        <title>{m.nodes.map((n) => `Node ${n.name}${n.spot.place ? `, ${n.spot.place}` : ''}${n.error ? ': does not answer' : ''}`).join('\n')}</title>
         <circle class="halo" r="15" />
         <path d="M0-8 7-4V4L0 8-7 4V-4Z" />
-        <text y="-13">{n.name}</text>
+        <text y="-13">{m.nodes.map((n) => n.name).join(' · ')}</text>
       </g>
     {/each}
     {#each dots as d (d.key)}
@@ -115,8 +128,8 @@
         <title>{words(d)}</title>
         <circle class="hit" r="14" />
         {#if d.tone !== 'off'}<circle class="pulse" r="6" />{/if}
-        <circle class="core" r={d.clients.length > 1 ? 9 : 5} />
-        {#if d.clients.length > 1}<text y="3.5">{d.clients.length}</text>{/if}
+        <circle class="core" r={d.n > 1 ? 9 : 5} />
+        {#if d.n > 1}<text y="3.5">{d.n}</text>{/if}
       </g>
     {/each}
     {#if pin}<g class="pin" transform="translate({pin.x} {pin.y}) scale({px})"><circle r="11" /><path d="M-17 0h10M7 0h10M0-17v10M0 7v10" /><circle class="mid" r="2.5" /></g>{/if}
@@ -143,9 +156,10 @@
     background: radial-gradient(ellipse at 50% 35%, #10262c, #081014 75%);
     color: #d6e6e7;
   }
-  svg { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
-  svg:active { cursor: grabbing; }
-  .picking svg { cursor: crosshair; touch-action: none; }
+  .earth { position: absolute; inset: 0; width: 100%; height: 100%; will-change: transform; }
+  svg:not(.earth) { position: relative; display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+  svg:not(.earth):active { cursor: grabbing; }
+  .picking svg:not(.earth) { cursor: crosshair; touch-action: none; }
   .land { fill: none; stroke: #2f6670; stroke-linecap: round; }
   .borders { fill: #17343b; fill-opacity: 0.45; stroke: #2b5a63; stroke-width: 0.7; vector-effect: non-scaling-stroke; }
   .line, .flow { fill: none; vector-effect: non-scaling-stroke; pointer-events: none; }
