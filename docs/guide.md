@@ -186,6 +186,34 @@ meantime. The check refuses a template without a `remote` line (or `<connection>
 lines or blocks, which trapdoor adds itself. A `remote` port or a protocol that does not match
 `server.conf` is only a note, since a port forward can change it.
 
+### A Linux machine as a client
+
+A server, a mini PC or a Raspberry Pi connects as a service (`openvpn-client@<name>`, which comes with
+OpenVPN), with nobody there to type a password. On the client's page, *Set up, step by step* (or
+More → *Set up on Linux*) shows every command with this client's name, ready to copy.
+
+<img src="screenshots/linux-client.png" width="720">
+
+The important part is the file: **Download `<name>.conf`** there, not the normal profile. The normal
+one says just `auth-user-pass`, so OpenVPN asks for the username and password; a service then waits
+forever, even with a password file next to it. The Linux one names the file:
+
+```
+auth-user-pass /etc/openvpn/client/<name>.pass
+```
+
+That file has the client's name on the first line and its static password on the second, readable by
+root only. The steps create it. A new profile later (renewed, or the server changed) replaces only
+`<name>.conf`; the password file stays.
+
+- The client needs a **static password** and no authenticator: a code changes every 30 seconds, so the
+  machine could not log in by itself. The dialog says so.
+- Where profiles ask for no login, there is no password file.
+- Keep both files in `/etc/openvpn/client/`: the service cannot read `/home`.
+- **It asks for a username**: the installed profile is the normal one. Stop the service and clear the
+  question, which systemd keeps otherwise, then install the Linux profile:
+  `sudo systemctl kill -s KILL openvpn-client@<name>; sudo rm -f /run/systemd/ask-password/ask.*`
+
 ## Client two-factor login
 
 Per client, in the UI (the client's page → More → Two-factor login) or `PUT /api/v1/servers/openvpn/certs/{name}/auth`:

@@ -625,6 +625,21 @@ curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/certs/dan/ovpn" >"$WORK/dan.ovp
 connect "$(profile2fa dan carol "carolpin$(totp "$SECRET" b32)")" "$WORK/c2fa-cross.log" && fail "carol's credentials worked with dan's certificate"
 log "carol's credentials refused on dan's certificate"
 
+log "a Linux machine: the profile for its service names the password file and logs in by itself"
+curl -fsS -b "$JAR" -H "Origin: $WEB" -H "Content-Type: application/json" -d '{"name":"pi"}' "$WEB/api/v1/servers/openvpn/certs" >/dev/null || fail "issue pi"
+webput pi '{"static_password":"pi secret"}' >/dev/null || fail "static password for pi"
+cp "$WORK/client-template.txt" "$WORK/client-template.keep"
+printf 'auth-user-pass\nauth-nocache\n' >>"$WORK/client-template.txt"
+curl -fsS -b "$JAR" -D "$WORK/pi.headers" "$WEB/api/v1/servers/openvpn/certs/pi/ovpn?for=linux" >"$WORK/pi.conf" || fail "download pi.conf"
+mv "$WORK/client-template.keep" "$WORK/client-template.txt"
+grep -q 'filename="pi.conf"' "$WORK/pi.headers" || fail "pi.conf: $(cat "$WORK/pi.headers")"
+grep -q "^auth-user-pass /etc/openvpn/client/pi.pass$" "$WORK/pi.conf" || fail "pi.conf does not name the password file"
+sed -i 's/^remote 127.0.0.1 .*/remote 127.0.0.1 11941/' "$WORK/pi.conf"
+mkdir -p /etc/openvpn/client
+printf '%s\n%s\n' pi "pi secret" >/etc/openvpn/client/pi.pass
+connect "$WORK/pi.conf" "$WORK/pi.log" || { rm -f /etc/openvpn/client/pi.pass; fail "pi could not log in from its password file"; }
+rm -f /etc/openvpn/client/pi.pass
+
 HEXKEY=$(python3 -c 'import os; print(os.urandom(32).hex())')
 printf '#2FA OTP and/or static pass for auth.\n#2FA_KEY:%s\n#2FA_USER:dan\n#STATIC_PASS:danpin\n' "$HEXKEY" >"$WORK/ccd/dan"
 connect "$(profile2fa dan dan "danpin$(totp "$HEXKEY" hex)")" "$WORK/c2fa-legacy.log" || fail "openvpn-ui style ccd login failed"

@@ -121,6 +121,8 @@ each device may reach, and back it all up.
   of uptime, last connections, addresses, profile, network and limits, with every action,
   a note, and an *always on* mark for routers and the like that says when one is offline
   ([how](docs/guide.md#clients-and-a-clients-page))
+- **Linux machines as clients**: a profile for the systemd service that logs in by itself, with every
+  command to copy ([how](docs/guide.md#a-linux-machine-as-a-client))
 - **Two-factor login** per client with an authenticator app (QR code) and/or a static password
 - **Connected now**: live sessions with traffic, disconnect a device
 - **Check this client**: why a device cannot connect, or cannot reach an address, step by step
