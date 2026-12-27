@@ -1,5 +1,5 @@
-// The steps to run an OpenVPN client as a service on a Linux machine
-// (openvpn-client@<name>, the unit OpenVPN itself ships). Names are safe in a
+// The steps to run a client as a service on a Linux machine, with the unit
+// its VPN ships: openvpn-client@<name>, wg-quick@<name> or awg-quick@<name>. Names are safe in a
 // shell: the server allows only letters, digits and _.@- in them.
 
 /** Whether profiles from this client template ask for a username and password. */
@@ -40,5 +40,30 @@ export function linuxSteps(name, login) {
     // kill, not stop: stop waits a minute and a half for a service that is asking
     unstick: login ? `sudo systemctl kill -s KILL ${unit}; sudo rm -f /run/systemd/ask-password/ask.*` : '',
     remove: `sudo systemctl disable --now ${unit}; sudo rm -f ${dir}/${name}.conf${login ? ` ${dir}/${name}.pass` : ''}`,
+  };
+}
+
+/** The network interface of a client, which wg-quick names after the file: at most 15 characters, no @. */
+export const ifaceName = (name) => name.replaceAll('@', '-').slice(0, 15);
+
+/** The commands for a WireGuard or AmneziaWG (awg) client; dns: its config has a DNS line. */
+export function wgLinuxSteps(name, { awg = false, dns = false } = {}) {
+  const dir = awg ? '/etc/amnezia/amneziawg' : '/etc/wireguard';
+  const iface = ifaceName(name);
+  const file = `${dir}/${iface}.conf`;
+  const unit = `${awg ? 'awg' : 'wg'}-quick@${iface}`;
+  return {
+    iface,
+    file,
+    packages: awg
+      ? 'sudo apt install software-properties-common python3-launchpadlib gnupg2 linux-headers-$(uname -r) && sudo add-apt-repository ppa:amnezia/ppa && sudo apt install amneziawg'
+      : 'sudo apt install --no-install-recommends wireguard-tools iptables', // what it recommends can bring another kernel
+    // only where nothing has it: openresolv would replace systemd-resolved
+    dns: dns ? `sudo sh -c 'command -v resolvconf || apt install openresolv'` : '',
+    copy: `scp ${name}.conf USER@MACHINE:`,
+    install: `sudo install -D -m 600 ${name}.conf ${file} && sudo systemctl enable ${unit} && sudo systemctl restart ${unit}`,
+    status: `sudo ${awg ? 'awg' : 'wg'} show ${iface}`,
+    log: `sudo journalctl -u ${unit} -n 30`,
+    remove: `sudo systemctl disable --now ${unit}; sudo rm -f ${file}`,
   };
 }

@@ -210,6 +210,10 @@
   {@render toggle('always', 'Always on', info.always_on, toggleAlways, 'It should always be online, like a router: Home and Overview say when it is not.')}
 {/snippet}
 
+{#snippet linuxRow()}
+  {#if usable && !readOnly()}<div><dt>Linux machine</dt><dd><button class="link" onclick={() => (linux = true)}>Set up, step by step</button></dd></div>{/if}
+{/snippet}
+
 {#snippet netlist(title, list, none)}
   <div class="nets">
     <h3>{title}</h3>
@@ -275,6 +279,7 @@
               {#if usable}
                 <a href={apiURL(`/peers/${at}/conf`)} download="{name}.conf" onclick={() => (menu.open = false)}>Download config</a>
                 {#if !peer.own_key}<button onclick={pick(() => peerConfig.email(name))}>Email the config</button>{/if}
+                <button onclick={pick(() => (linux = true))}>Set up on Linux</button>
               {/if}
               <button onclick={pick(() => peerForm.openEdit(peer))}>Edit</button>
               <button onclick={pick(() => setDisabled(!peer.disabled))}>{peer.disabled ? 'Enable' : 'Disable'}</button>
@@ -427,7 +432,7 @@
             {/if}
             {#if auth}{@render item('Login', loginText(auth))}{/if}
             {@render item('Email', email || 'not set')}
-            {#if usable && !readOnly()}<div><dt>Linux machine</dt><dd><button class="link" onclick={() => (linux = true)}>Set up, step by step</button></dd></div>{/if}
+            {@render linuxRow()}
             {@render switches()}
             <div><dt>Certificate</dt><dd class="mono serial">{cert.serial}</dd></div>
           </dl>
@@ -451,6 +456,7 @@
             {@render item('Keepalive', (peer.keepalive ?? defaults?.keepalive) ? `${peer.keepalive ?? defaults?.keepalive} s` : 'off')}
             {#if peer.mtu || defaults?.mtu}{@render item('MTU', peer.mtu || defaults.mtu)}{/if}
             {@render item('Email', email || 'not set')}
+            {@render linuxRow()}
             {@render switches()}
             <div><dt>Public key</dt><dd class="mono serial">{peer.public_key}</dd></div>
           </dl>
@@ -520,11 +526,11 @@
 <NoteDialog bind:open={noting} {name} {label} note={info.note} onsaved={(r) => (info = r)} />
 {#if row}<LimitsDialog bind:open={limiting} {row} data={limits} onsaved={(d) => (limits = d)} />{/if}
 <CheckClient bind:open={checking} {name} {label} />
+<LinuxSetup bind:open={linux} {type} {name} {auth} onlogin={() => (twoFactor = true)} ownKey={!!peer?.own_key} dns={!!(peer?.dns ?? defaults?.dns)?.length} internet={!!nets?.internet} />
 {#if vpn}
   <CertConfirm bind:open={confirm.open} kind={confirm.kind} {name} ondone={(kind) => (kind === 'delete' ? navigate('/clients') : reload())} />
   <DisplayName bind:open={naming} {name} notes={cert?.notes ?? ''} onsaved={reload} />
   <NetworkDialog bind:open={netOpen} {name} {online} onsaved={reload} />
-  <LinuxSetup bind:open={linux} {name} {auth} onlogin={() => (twoFactor = true)} />
   <TwoFactor bind:open={() => twoFactor, (v) => { twoFactor = v; if (!v) details(); }} {name} />
   <EmergencyDialog bind:open={emergency.open} client={emergency.client} />
   <SendProfile bind:open={mailing} {name} {email} onsent={(to) => (email = to)} />
