@@ -49,6 +49,28 @@
   --bad-soft: #f7dedc;
   --focus: #0e6e78;
   --shadow: 0 1px 2px rgb(28 42 46 / 6%), 0 4px 16px rgb(28 42 46 / 6%);
+
+  /* The world map */
+  --map-bg: #dfeaec;
+  --map-glow: #f3f8f8;
+  --map-ink: #1c2a2e;
+  --map-sub: #4f6066;
+  --map-line: #b4c8cb;
+  --map-card: rgb(255 255 255 / 94%);
+  --map-button: rgb(255 255 255 / 85%);
+  --map-link: #0e6e78;
+  --map-land: #86abb0;
+  --map-country: #a3c3c7;
+  --map-border: #86a9ae;
+  --map-node: #0e6e78;
+  --map-node-fill: #ffffff;
+  --map-node-ink: #0b4a52;
+  --map-dot-ink: #ffffff;
+  --map-ok: #1c8a4c;
+  --map-bad: #cf2f26;
+  --map-bad-ink: #b3261e;
+  --map-off: #6d7f84;
+  --map-past: #b36b00;
 }
 
 :root[data-theme='dark'] {
@@ -72,6 +94,28 @@
   --bad-soft: #3d1c1a;
   --focus: #4fb9c3;
   --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 24px rgb(0 0 0 / 25%);
+
+  /* The world map */
+  --map-bg: #081014;
+  --map-glow: #10262c;
+  --map-ink: #d6e6e7;
+  --map-sub: #a3bbbf;
+  --map-line: #2b5a63;
+  --map-card: rgb(8 18 22 / 92%);
+  --map-button: rgb(8 16 20 / 75%);
+  --map-link: #8fe3ec;
+  --map-land: #2f6670;
+  --map-country: #17343b;
+  --map-border: #2b5a63;
+  --map-node: #52d3e0;
+  --map-node-fill: #0b2a30;
+  --map-node-ink: #c5f3f7;
+  --map-dot-ink: #06110d;
+  --map-ok: #46e08a;
+  --map-bad: #ff5a52;
+  --map-bad-ink: #ff8a84;
+  --map-off: #8aa0a6;
+  --map-past: #ffc861;
 }
 
 *, *::before, *::after { box-sizing: border-box; }

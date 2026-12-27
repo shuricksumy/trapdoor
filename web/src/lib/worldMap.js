@@ -100,9 +100,9 @@ export function zoomView(v, factor, aspect, at = { x: v.x + v.w / 2, y: v.y + v.
   return clampView({ x: at.x - (at.x - v.x) * f, y: at.y - (at.y - v.y) * f, w, h: v.h * f }, aspect);
 }
 
-/** ok: online; bad: offline and should not be; off: offline, which is normal. */
-export const toneOf = (c) => (c.online ? 'ok' : c.expected ? 'bad' : 'off');
-const rank = { bad: 0, ok: 1, off: 2 };
+/** ok: online; bad: offline and should not be; past: a place it was connected from; off: offline, which is normal. */
+export const toneOf = (c) => (c.online ? 'ok' : c.expected ? 'bad' : c.past ? 'past' : 'off');
+const rank = { bad: 0, ok: 1, past: 2, off: 3 };
 
 /**
  * Clients on the map as dots: those closer than gap (map units) share one.
@@ -120,7 +120,7 @@ export function clusters(clients, marks, gap) {
   return out.map((g) => {
     const near = marks.find((n) => Math.hypot(n.x - g.x, n.y - g.y) < gap);
     const list = [...g.clients].sort((a, b) => rank[toneOf(a)] - rank[toneOf(b)] || titleOf(a).localeCompare(titleOf(b)));
-    const tone = list.some((c) => toneOf(c) === 'bad') ? 'bad' : list.some((c) => c.online) ? 'ok' : 'off';
+    const tone = toneOf(list[0]);
     return {
       key: list.map((c) => `${c.server}/${c.name}`).sort()[0],
       x: near ? near.x + gap : g.x,
@@ -153,9 +153,10 @@ export function links(dots, marks) {
   const out = [];
   for (const to of marks) {
     for (const g of dots) {
-      const mine = g.clients.filter((c) => to.hosts.includes(c.host));
-      const online = mine.filter((c) => c.online).length;
-      if (online || mine.some((c) => c.expected)) out.push({ key: `${g.key}>${to.key}`, d: arc(g, to), on: online > 0, n: online });
+      const here = (hosts) => hosts.some((h) => to.hosts.includes(h));
+      const mine = g.clients.filter((c) => here(c.hosts ?? [c.host]));
+      const online = mine.filter((c) => c.online && (!c.hosts || here(c.online_hosts ?? []))).length;
+      if (online || mine.some((c) => c.expected || c.past)) out.push({ key: `${g.key}>${to.key}`, d: arc(g, to), on: online > 0, past: !mine.some((c) => c.expected), n: online });
     }
   }
   return out;
@@ -166,6 +167,18 @@ export function arc(a, b) {
   const dist = Math.hypot(b.x - a.x, b.y - a.y);
   const r = (n) => +n.toFixed(2);
   return `M${r(a.x)} ${r(a.y)}Q${r((a.x + b.x) / 2)} ${r((a.y + b.y) / 2 - dist * 0.22)} ${r(b.x)} ${r(b.y)}`;
+}
+
+/** The places of GET /places as dots for the map, named like clients. */
+export const placeDots = (places) => places.map((p, i) => ({ server: 'place', name: String(i), label: p.spot.place || formatCoords(p.spot), spot: p.spot, hosts: p.hosts, online: p.online, online_hosts: p.online_hosts, past: true }));
+
+/** What GET /places could not put on the map, as a sentence. */
+export function leftOut(unplaced) {
+  const parts = [];
+  if (unplaced.local) parts.push(`${unplaced.local} from a local network`);
+  if (unplaced.unknown) parts.push(`${unplaced.unknown} from addresses that are not in the location database`);
+  const n = (unplaced.local ?? 0) + (unplaced.unknown ?? 0);
+  return n ? `Not on the map: ${n === 1 ? '1 connection' : `${n} connections`}${parts.length > 1 ? `, ${parts.join(' and ')}` : parts[0].slice(String(n).length)}.` : '';
 }
 
 /** What to call a client: its device, else its own name. */

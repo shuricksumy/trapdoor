@@ -145,7 +145,7 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
       what each node is for; search and pages for long lists
 - [x] World map on Home: nodes and clients, by IP address (DB-IP's free file, looked up locally) or at a
       fixed location
-- [ ] The map for one client, device or person: where it connected from over time
+- [x] The map for one client, device or person: where it connected from over time
 - [x] Set up a WireGuard / AmneziaWG client on Linux: the commands for its service
 - [x] Set up an OpenVPN client on Linux: a profile that names its password file, and the commands to
       install it as a service or replace it

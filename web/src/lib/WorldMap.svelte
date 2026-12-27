@@ -9,13 +9,13 @@
 </script>
 
 <script>
-  // A dark world map with nodes, clients and lines between them. Drag to
+  // A world map with nodes, clients and lines between them. Drag to
   // move, buttons (or pinch, or Ctrl + wheel) to zoom. onselect(dot) when a dot is
-  // clicked; onpick({ lat, lon }) makes it a map to choose a position on.
+  // clicked, selected: "server/name" of a client in the chosen dot; onpick({ lat, lon }) makes it a map to choose a position on.
   import { onMount } from 'svelte';
   import { clampView, clusters, dotsIn, fitView, links, nodeMarks, project, titleOf, unproject, visibleRings, worldView, zoomView } from './worldMap.js';
 
-  let { nodes = [], clients = [], selected = '', onselect = null, onpick = null, mark = null, wheel = false, label = 'World map', children } = $props();
+  let { nodes = [], clients = [], selected = '', onselect = null, onpick = null, mark = null, wheel = false, label = 'World map', noun = 'clients', children } = $props();
 
   let shape = $state({ dots: '', borders: '' });
   onMount(() => void load().then((s) => (shape = s), () => {})); // without it: only the dots
@@ -96,7 +96,8 @@
     e.stopPropagation();
     if (!dragged) onselect?.(d);
   };
-  const words = (d) => (d.clients.length === 1 ? `${titleOf(d.clients[0])}, ${d.online ? 'online' : 'offline'}` : `${d.clients.length} clients, ${d.online} online`);
+  const words = (d) => (d.clients.length === 1 ? `${titleOf(d.clients[0])}, ${d.online ? 'online' : d.tone === 'past' ? 'earlier' : 'offline'}` : `${d.clients.length} ${noun}, ${d.online} online`);
+  const isChosen = (d) => !!selected && d.clients.some((c) => `${c.server}/${c.name}` === selected);
   const zoomed = $derived(moved !== null);
 </script>
 
@@ -111,7 +112,7 @@
   <svg bind:this={el} role="group" aria-label={label} viewBox="{view.x} {view.y} {view.w} {view.h}" preserveAspectRatio="none"
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onclick={click}>
     {#each lines as l (l.key)}
-      <path class="line" class:on={l.on} d={l.d} />
+      <path class="line" class:on={l.on} class:past={l.past && !l.on} d={l.d} />
       {#if l.on}<path class="flow" d={l.d} />{/if}
     {/each}
     {#each marks as m (m.key)}
@@ -123,11 +124,11 @@
       </g>
     {/each}
     {#each dots as d (d.key)}
-      <g class="dot {d.tone}" class:selected={d.key === selected} transform="translate({d.x} {d.y}) scale({px})" role="button" tabindex="0" aria-label={words(d)}
+      <g class="dot {d.tone}" class:selected={isChosen(d)} transform="translate({d.x} {d.y}) scale({px})" role="button" tabindex="0" aria-label={words(d)}
         onclick={(e) => pick(e, d)} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onselect?.(d))}>
         <title>{words(d)}</title>
         <circle class="hit" r="14" />
-        {#if d.tone !== 'off'}<circle class="pulse" r="6" />{/if}
+        {#if d.tone === 'ok' || d.tone === 'bad'}<circle class="pulse" r="6" />{/if}
         <circle class="core" r={d.n > 1 ? 9 : 5} />
         {#if d.n > 1}<text y="3.5">{d.n}</text>{/if}
       </g>
@@ -143,52 +144,49 @@
 </div>
 
 <style>
-  /* Dark in both themes. */
   .map {
-    --m-ok: #46e08a;
-    --m-bad: #ff5a52;
-    --m-off: #8aa0a6;
-    --m-node: #52d3e0;
     position: relative;
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: radial-gradient(ellipse at 50% 35%, #10262c, #081014 75%);
-    color: #d6e6e7;
+    background: radial-gradient(ellipse at 50% 35%, var(--map-glow), var(--map-bg) 75%);
+    color: var(--map-ink);
   }
   .earth { position: absolute; inset: 0; width: 100%; height: 100%; will-change: transform; }
   svg:not(.earth) { position: relative; display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
   svg:not(.earth):active { cursor: grabbing; }
   .picking svg:not(.earth) { cursor: crosshair; touch-action: none; }
-  .land { fill: none; stroke: #2f6670; stroke-linecap: round; }
-  .borders { fill: #17343b; fill-opacity: 0.45; stroke: #2b5a63; stroke-width: 0.7; vector-effect: non-scaling-stroke; }
+  .land { fill: none; stroke: var(--map-land); stroke-linecap: round; }
+  .borders { fill: var(--map-country); fill-opacity: 0.45; stroke: var(--map-border); stroke-width: 0.7; vector-effect: non-scaling-stroke; }
   .line, .flow { fill: none; vector-effect: non-scaling-stroke; pointer-events: none; }
-  .line { stroke: var(--m-bad); stroke-opacity: 0.4; stroke-width: 1; stroke-dasharray: 2 5; }
-  .line.on { stroke: var(--m-ok); stroke-opacity: 0.3; stroke-width: 1.2; stroke-dasharray: none; }
-  .flow { stroke: var(--m-ok); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 10 70; animation: flow 2.4s linear infinite; }
+  .line { stroke: var(--map-bad); stroke-opacity: 0.4; stroke-width: 1; stroke-dasharray: 2 5; }
+  .line.on { stroke: var(--map-ok); stroke-opacity: 0.3; stroke-width: 1.2; stroke-dasharray: none; }
+  .line.past { stroke: var(--map-past); }
+  .flow { stroke: var(--map-ok); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 10 70; animation: flow 2.4s linear infinite; }
   @keyframes flow { from { stroke-dashoffset: 80; } to { stroke-dashoffset: 0; } }
 
   text { font: 600 11px var(--font); text-anchor: middle; pointer-events: none; }
-  .node path { fill: #0b2a30; stroke: var(--m-node); stroke-width: 2; }
-  .node text { fill: #c5f3f7; paint-order: stroke; stroke: #081014; stroke-width: 3px; }
-  .node .halo { fill: var(--m-node); opacity: 0.14; }
-  .node.down path { stroke: var(--m-bad); }
-  .dot { cursor: pointer; --c: var(--m-off); outline: none; }
-  .dot.ok { --c: var(--m-ok); }
-  .dot.bad { --c: var(--m-bad); }
+  .node path { fill: var(--map-node-fill); stroke: var(--map-node); stroke-width: 2; }
+  .node text { fill: var(--map-node-ink); paint-order: stroke; stroke: var(--map-bg); stroke-width: 3px; }
+  .node .halo { fill: var(--map-node); opacity: 0.14; }
+  .node.down path { stroke: var(--map-bad); }
+  .dot { cursor: pointer; --c: var(--map-off); outline: none; }
+  .dot.ok { --c: var(--map-ok); }
+  .dot.bad { --c: var(--map-bad); }
+  .dot.past { --c: var(--map-past); }
   .dot .hit { fill: transparent; }
-  .dot .core { fill: var(--c); stroke: #081014; stroke-width: 1.5; }
+  .dot .core { fill: var(--c); stroke: var(--map-bg); stroke-width: 1.5; }
   .dot.off .core { opacity: 0.8; }
-  .dot text { fill: #06110d; }
+  .dot text { fill: var(--map-dot-ink); }
   .dot .pulse { fill: none; stroke: var(--c); stroke-width: 1.5; animation: pulse 2.6s ease-out infinite; }
-  .dot.selected .core, .dot:focus-visible .core { stroke: #fff; stroke-width: 2; }
+  .dot.selected .core, .dot:focus-visible .core { stroke: var(--map-ink); stroke-width: 2; }
   @keyframes pulse { from { r: 6px; opacity: 0.9; } to { r: 20px; opacity: 0; } }
-  .pin circle, .pin path { fill: none; stroke: #ffd166; stroke-width: 2; }
-  .pin .mid { fill: #ffd166; stroke: none; }
+  .pin circle, .pin path { fill: none; stroke: var(--map-past); stroke-width: 2; }
+  .pin .mid { fill: var(--map-past); stroke: none; }
 
   .zoom { position: absolute; top: var(--space-3); right: var(--space-3); display: flex; gap: 4px; }
-  .zoom button { min-width: 30px; height: 30px; padding: 0 9px; border: 1px solid #2b5a63; border-radius: var(--radius-s); background: rgb(8 16 20 / 75%); color: #d6e6e7; font: inherit; font-weight: 500; line-height: 1; cursor: pointer; }
-  .zoom button:hover { border-color: var(--m-node); }
+  .zoom button { min-width: 30px; height: 30px; padding: 0 9px; border: 1px solid var(--map-line); border-radius: var(--radius-s); background: var(--map-button); color: var(--map-ink); font: inherit; font-weight: 500; line-height: 1; cursor: pointer; }
+  .zoom button:hover { border-color: var(--map-node); }
   .zoom .word { font-size: var(--step--1); }
 
   @media (prefers-reduced-motion: reduce) {

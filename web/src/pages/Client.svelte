@@ -28,6 +28,7 @@
   import PeerConfig from '../lib/PeerConfig.svelte';
   import PeerConfirm from '../lib/PeerConfirm.svelte';
   import PeerForm from '../lib/PeerForm.svelte';
+  import PlacesPanel from '../lib/PlacesPanel.svelte';
   import SendProfile from '../lib/SendProfile.svelte';
   import TwoFactor from '../lib/TwoFactor.svelte';
 
@@ -376,6 +377,8 @@
           </div>
         </section>
       {/if}
+
+      {#if currentServer()}<PlacesPanel query="server={encodeURIComponent(currentServer().id)}&name={at}" />{/if}
 
       <section class="panel">
         <div class="panel-head">

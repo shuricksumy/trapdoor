@@ -262,6 +262,15 @@ var migrations = []string{
 		name TEXT NOT NULL DEFAULT '',
 		PRIMARY KEY (kind, item)
 	) WITHOUT ROWID;`,
+
+	// 18: addresses a session had before its real_address (a phone that went
+	// from Wi-Fi to mobile data while connected), each until it changed
+	`CREATE TABLE IF NOT EXISTS session_moves (
+		session_id INTEGER NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+		until      INTEGER NOT NULL, -- unix seconds
+		address    TEXT    NOT NULL,
+		PRIMARY KEY (session_id, until)
+	) WITHOUT ROWID;`,
 }
 
 // addColumns are added before a migration's SQL runs (only the missing

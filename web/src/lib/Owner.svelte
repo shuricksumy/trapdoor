@@ -15,6 +15,7 @@
   import GiveDialog from './GiveDialog.svelte';
   import OwnerForm from './OwnerForm.svelte';
   import OwnerIcon from './OwnerIcon.svelte';
+  import PlacesPanel from './PlacesPanel.svelte';
   import SendOwner from './SendOwner.svelte';
 
   let { owner, page, nameOf, reload } = $props();
@@ -118,6 +119,8 @@
   {:else}<p class="panel-body faint small">None. Connections can belong to {owner.name} directly when the device does not matter.</p>{/if}
 </section>
 {/if}
+
+{#if owner.clients.length}<PlacesPanel query="owner={owner.id}" clients={owner.clients} />{/if}
 
 <DeviceForm bind:this={deviceForm} owners={page.owners} onsaved={reload} />
 <GiveDialog bind:this={giving} onsaved={reload} />
