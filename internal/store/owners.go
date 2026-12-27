@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -95,8 +96,10 @@ func (db *DB) UpdateOwner(ctx context.Context, o Owner) error {
 // RemoveOwner deletes a person or place; its devices and clients then belong
 // to nobody.
 func (db *DB) RemoveOwner(ctx context.Context, id int64) error {
-	_, err := db.ExecContext(ctx, `DELETE FROM owners WHERE id = ?`, id) // see the foreign keys
-	return err
+	if _, err := db.ExecContext(ctx, `DELETE FROM owners WHERE id = ?`, id); err != nil { // see the foreign keys
+		return err
+	}
+	return db.SetLocation(ctx, Location{Kind: LocationOwner, Item: strconv.FormatInt(id, 10)})
 }
 
 // Device is a phone, laptop or router: it holds connections (clients of any
@@ -176,6 +179,9 @@ func (db *DB) RemoveDevice(ctx context.Context, id int64) error {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM devices WHERE id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM locations WHERE kind = ? AND item = ?`, LocationDevice, id); err != nil {
 		return err
 	}
 	return tx.Commit()

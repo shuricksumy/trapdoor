@@ -56,6 +56,8 @@ type OwnedClient struct {
 	Email    string     `json:"email,omitempty"`
 	Upload   int64      `json:"upload"` // this month
 	Download int64      `json:"download"`
+
+	addr string // online from this address
 }
 
 // OwnerView is a person or place with what belongs to it.
@@ -316,15 +318,15 @@ func (s *Server) ownedClients(ctx context.Context, si api.ServerInfo) ([]OwnedCl
 	if err != nil {
 		return out, nil
 	}
-	since := map[string]time.Time{}
+	since, from := map[string]time.Time{}, map[string]string{}
 	for _, x := range live.Sessions {
 		if t, ok := since[x.Name]; !ok || x.ConnectedSince.Before(t) {
-			since[x.Name] = x.ConnectedSince
+			since[x.Name], from[x.Name] = x.ConnectedSince, host(x.RealAddress)
 		}
 	}
 	for i := range out {
 		if t, ok := since[out[i].Name]; ok {
-			out[i].Online, out[i].Since = true, &t
+			out[i].Online, out[i].Since, out[i].addr = true, &t, from[out[i].Name]
 		}
 	}
 	return out, nil

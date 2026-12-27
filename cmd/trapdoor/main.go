@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -235,6 +236,7 @@ func runWeb(ctx context.Context, log *slog.Logger) error {
 		Auth: authSvc, APIToken: cfg.APIToken, CookieSecure: cfg.CookieSecure,
 		TrustedProxies: cfg.TrustedProxies, PasswordFrom: cfg.PasswordFrom, Location: cfg.Location, Log: log,
 		ExpiryWarnDays: cfg.ExpiryWarnDays, BackupDir: cfg.BackupDir, BackupPassphrase: cfg.BackupPassphrase, UpdateCheck: cfg.UpdateCheck,
+		GeoDir:    filepath.Join(filepath.Dir(cfg.DBPath), "geo"),
 		PublicURL: cfg.PublicURL, FrameAncestors: cfg.FrameAncestors,
 		OIDC: sso, OIDCName: cfg.OIDCName, OIDCUser: cfg.OIDCUser, OIDCAdminGroups: cfg.OIDCGroups,
 	})
@@ -246,6 +248,7 @@ func runWeb(ctx context.Context, log *slog.Logger) error {
 	go srv.WatchLimits(ctx)
 	go srv.WatchRetention(ctx)
 	go srv.WatchUpdates(ctx)
+	go srv.WatchGeo(ctx)
 	log.Info("listening", "addr", cfg.Listen, "agent", cfg.AgentURL, "db", cfg.DBPath,
 		"tz", cfg.Location.String(), "version", version.Version)
 	return httpx.Serve(ctx, l, srv.Handler())

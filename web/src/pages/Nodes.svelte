@@ -8,6 +8,8 @@
   // The repository's compose file for a node, built in (the configurator uses it too).
   import remoteCompose from '../../../docker-compose.remote.yml?raw';
   import PurposeDialog from '../lib/PurposeDialog.svelte';
+  import LocationDialog from '../lib/LocationDialog.svelte';
+  import GeoSettings from '../lib/GeoSettings.svelte';
   import Dialog from '../lib/Dialog.svelte';
   import { machines, typeNames } from '../lib/location.js';
   import { vpnSilentText } from '../lib/home.js';
@@ -27,6 +29,7 @@
   const loadAbout = () => api('/node-descriptions').then((m) => (about = m), () => {});
   $effect(() => void loadAbout());
   let purpose = $state();
+  let locate = $state();
 
   const groups = $derived(machines());
   const serversOn = (key) => servers.list.filter((s) => (s.host ?? '') === key);
@@ -152,7 +155,7 @@
             <div class="what">
               <strong><span class="tag">Node</span> {n.name}</strong>
               {#if about[n.key]}<span class="small about">{about[n.key]}</span>{/if}
-              {#if !readOnly()}<button class="why small" aria-label="Description of node {n.name}" onclick={() => purpose.editNode({ host: n.key, name: n.name, description: about[n.key] })}>{about[n.key] ? 'Change description' : 'What is it for?'}</button>{/if}
+              {#if !readOnly()}<button class="why small" aria-label="Description of node {n.name}" onclick={() => purpose.editNode({ host: n.key, name: n.name, description: about[n.key] })}>{about[n.key] ? 'Change description' : 'What is it for?'}</button><button class="why small" aria-label="Location of node {n.name}" onclick={() => locate.edit('node', n.key, `node ${n.name}`)}>Location on the map</button>{/if}
               {#if n.own}
                 <span class="faint small">With this web UI</span>
               {:else if n.error}
@@ -323,6 +326,8 @@
 </section>
 
 <PurposeDialog bind:this={purpose} onsaved={loadAbout} />
+<LocationDialog bind:this={locate} />
+<GeoSettings />
 <Dialog bind:open={removing.open} title="Remove node {removing.name}?">
   <p>trapdoor stops managing it. Its VPN servers keep running there, and their traffic history stays here. A node with a join token or secret in its settings joins again when it restarts.</p>
   {#snippet actions()}

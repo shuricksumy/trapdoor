@@ -10,6 +10,7 @@
   import { api } from '../lib/api.js';
   import { navigate, selectServer, servers, settings, summaries, emergencies } from '../lib/state.svelte.js';
   import { bytes } from '../lib/format.js';
+  import ConnectionsMap from '../lib/ConnectionsMap.svelte';
   import { machines, nodeOf, typeNames } from '../lib/location.js';
   import { serverState, totals, bars, attention, periods } from '../lib/home.js';
 
@@ -85,6 +86,8 @@
   <div><span class="k">Uploaded {when}</span><span class="v">{usage(traffic?.total.upload)}</span></div>
   <div><span class="k">Total {when}</span><span class="v">{usage(traffic?.total.download + traffic?.total.upload)}</span></div>
 </section>
+
+<ConnectionsMap />
 
 <section class="panel attention">
   <div class="panel-head"><h2>Needs attention</h2></div>
