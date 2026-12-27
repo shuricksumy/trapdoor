@@ -13,6 +13,7 @@ import (
 
 	"github.com/shuricksumy/trapdoor/internal/agent"
 	"github.com/shuricksumy/trapdoor/internal/api"
+	"github.com/shuricksumy/trapdoor/internal/connlog"
 	"github.com/shuricksumy/trapdoor/internal/firewall"
 	"github.com/shuricksumy/trapdoor/internal/httpx"
 	"github.com/shuricksumy/trapdoor/internal/store"
@@ -754,8 +755,10 @@ func in(ip netip.Addr, nets []string) bool {
 	return false
 }
 
+// host is the address without its port, also of OpenVPN 2.7's
+// "udp4:203.0.113.5:4711" and "tcp4-server:203.0.113.5:4711".
 func host(addr string) string {
-	if ap, err := netip.ParseAddrPort(addr); err == nil {
+	if ap, err := netip.ParseAddrPort(connlog.Address(addr)); err == nil {
 		return ap.Addr().Unmap().String()
 	}
 	return addr

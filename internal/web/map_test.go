@@ -111,11 +111,11 @@ func TestMap(t *testing.T) {
 	on := func(name, from string) api.Session {
 		return api.Session{Name: name, RealAddress: from, ConnectedSince: at}
 	}
-	e.agent.online["wg0"] = []api.Session{on("phone", "203.0.113.7:4000"), on("lan", "192.168.1.5:4000"), on("odd", "192.0.2.1:4000")}
+	e.agent.online["wg0"] = []api.Session{on("phone", "tcp4-server:203.0.113.7:4000"), on("lan", "192.168.1.5:4000"), on("odd", "192.0.2.1:4000")}
 	for _, x := range []struct {
 		from string
 		at   int
-	}{{"203.0.113.9:1", 100}, {"198.51.100.9:1", 200}} { // the last one counts
+	}{{"203.0.113.9:1", 100}, {"udp4:198.51.100.9:1", 200}} { // the last one counts
 		if _, err := e.db.ExecContext(ctx, `INSERT INTO sessions (agent, name, client_id, real_address, connected_at, last_seen, disconnected_at)
 			VALUES ('wg0', 'router', 1, ?, ?, ?, ?)`, x.from, x.at, x.at+50, x.at+50); err != nil {
 			t.Fatal(err)
@@ -191,6 +191,27 @@ func TestMap(t *testing.T) {
 	e.call(http.MethodPut, "/geo", `{"enabled":false}`, http.StatusOK)
 	if _, err := os.Stat(filepath.Join(e.dir, geoFile)); !os.IsNotExist(err) {
 		t.Error("the database is still there:", err)
+	}
+}
+
+// OpenVPN 2.7 writes the protocol before the address.
+func TestHost(t *testing.T) {
+	for in, want := range map[string]string{"203.0.113.5:4711": "203.0.113.5", "udp4:203.0.113.5:4711": "203.0.113.5", "tcp4-server:203.0.113.5:4711": "203.0.113.5",
+		"udp6:2001:db8::5:4711": "2001:db8::5", "[2001:db8::5]:4711": "2001:db8::5", "[::ffff:203.0.113.5]:1": "203.0.113.5", "": "", "somewhere": "somewhere"} {
+		if got := host(in); got != want {
+			t.Errorf("%s: %s", in, got)
+		}
+	}
+}
+
+func TestShareSpots(t *testing.T) {
+	spot := &MapSpot{Place: "Frankfurt"}
+	nodes := []MapNode{{Name: "main"}, {Name: "wg", Spot: spot}, {Name: "off", Hidden: true}, {Name: "vps"}, {Name: "old"}}
+	shareSpots(nodes, []OwnedNode{{Machine: "a"}, {Machine: "a"}, {Machine: "a"}, {Machine: "b"}, {}})
+	for i, want := range []*MapSpot{spot, spot, nil, nil, nil} {
+		if nodes[i].Spot != want {
+			t.Errorf("%s: %+v", nodes[i].Name, nodes[i].Spot)
+		}
 	}
 }
 

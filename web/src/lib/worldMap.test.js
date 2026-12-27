@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { borders, land } from './worldData.js';
-import { arc, clampView, clusters, counts, fitView, formatCoords, grid, hereText, landPath, links, parseCoords, project, titleOf, subOf, toneOf, unproject, whyText, world, worldView, zoomView } from './worldMap.js';
+import { borders, land, scale } from './worldData.js';
+import * as detail from './worldDetail.js';
+import { arc, clampView, clusters, counts, fitView, dotsIn, fine, formatCoords, grid, hereText, landPath, links, nodeMarks, rings, visibleRings, parseCoords, project, titleOf, subOf, toneOf, unproject, whyText, world, worldView, zoomView } from './worldMap.js';
 
 const dublin = { lat: 53.35, lon: -6.26, place: 'Dublin, Ireland' };
 const kyiv = { lat: 50.45, lon: 30.52, place: 'Kyiv, Ukraine' };
@@ -62,7 +63,7 @@ test('clients that lie together share a dot, next to a node', () => {
   const list = [c('phone', dublin), c('laptop', { ...dublin, lat: 53.4 }), c('router', kyiv, { online: false, expected: true })];
   const dots = clusters(list, [], 2);
   assert.deepEqual(dots.map((d) => [d.tone, d.online, d.clients.map((x) => x.name).join()]), [['ok', 2, 'laptop,phone'], ['bad', 0, 'router']]);
-  const [moved] = clusters([c('phone', dublin)], [{ host: '', spot: dublin }], 2);
+  const [moved] = clusters([c('phone', dublin)], nodeMarks([{ host: '', spot: dublin }], 2), 2);
   assert.ok(Math.hypot(moved.x - dublin.lon, moved.y - project(dublin.lat, 0).y) >= 2);
   // one dot stays the same while others join it
   assert.equal(clusters(list, [], 100)[0].key, 'wg0/laptop');
@@ -70,9 +71,65 @@ test('clients that lie together share a dot, next to a node', () => {
 
 test('lines go to the node a client is on', () => {
   const nodes = [{ host: '', spot: dublin }, { host: 'vps', spot: kyiv }, { host: 'new' }];
-  const dots = clusters([c('a', sydney), c('b', sydney, { host: 'vps', online: false }), c('r', kyiv, { online: false, expected: true })], nodes, 1);
-  assert.deepEqual(links(dots, nodes).map((l) => [l.key, l.on, l.n]), [['wg0/a>', true, 1], ['wg0/r>', false, 0]]);
+  const marks = nodeMarks(nodes, 1);
+  const dots = clusters([c('a', sydney), c('b', sydney, { host: 'vps', online: false }), c('r', kyiv, { online: false, expected: true })], marks, 1);
+  assert.deepEqual(links(dots, marks).map((l) => [l.key, l.on, l.n]), [['wg0/a>', true, 1], ['wg0/r>', false, 0]]);
   assert.match(arc({ x: 0, y: 0 }, { x: 10, y: 0 }), /^M0 0Q5 -2.2 10 0$/);
+});
+
+test('nodes in one place share a mark and its lines', () => {
+  const nodes = [{ host: '', name: 'main', spot: dublin }, { host: 'wg', name: 'wg', spot: dublin, error: 'x' }, { host: 'vps', name: 'vps', spot: kyiv }, { host: 'new', name: 'new' }];
+  const marks = nodeMarks(nodes, 1);
+  assert.deepEqual(marks.map((m) => [m.hosts, m.down]), [[['', 'wg'], true], [['vps'], false]]);
+  const dots = clusters([c('a', sydney), c('b', sydney, { host: 'wg' })], marks, 1);
+  assert.deepEqual(links(dots, marks).map((l) => l.n), [2]);
+});
+
+test('a dot counts the clients of its colour', () => {
+  const off = { online: false };
+  const n = (list) => clusters(list, [], 1).map((d) => [d.tone, d.n])[0];
+  assert.deepEqual(n([c('a', dublin), c('b', dublin), c('d', dublin, off)]), ['ok', 2]);
+  assert.deepEqual(n([c('a', dublin), c('b', dublin, { ...off, expected: true })]), ['bad', 1]);
+  assert.deepEqual(n([c('a', dublin, off), c('b', dublin, off)]), ['off', 2]);
+});
+
+test('the detailed map: only what is in view', () => {
+  const all = rings(detail.borders, detail.scale);
+  assert.ok(all.length > 1000 && all.every((g) => g.l >= -181 && g.r <= 181 && g.l <= g.r && g.t <= g.b));
+  assert.ok(rings(borders, scale).length > 150);
+  const v = fitView([dublin], 2, 20);
+  const shown = visibleRings(all, v);
+  assert.ok(shown.length > 1000 && shown.length < detail.borders.length / 5);
+  const bits = atob(detail.land);
+  const count = (view, gap) => (dotsIn(bits, view, gap).match(/M/g) ?? []).length;
+  assert.ok(count(v, 0.5) > count(v, 1) && count(v, 1) > 20);
+  const p = project(53.3, -7.8); // the middle of Ireland
+  const cell = (at, from) => from + (Math.floor((at - from) / fine.step) + 0.5) * fine.step;
+  assert.ok(dotsIn(bits, v, 0.5).includes(`M${cell(p.x, fine.x)} ${+cell(p.y, fine.y).toFixed(2)}h0`));
+  const sea = project(53.5, -5.0);
+  assert.ok(!dotsIn(bits, v, 0.5).includes(`M${cell(sea.x, fine.x)} ${+cell(sea.y, fine.y).toFixed(2)}h0`));
+});
+
+test('Crimea is drawn as a part of Ukraine', () => {
+  for (const [path, k] of [[borders, scale], [detail.borders, detail.scale]]) {
+    const around = (lat, lon) => {
+      const p = project(lat, lon);
+      return path.split('z').filter((d) => {
+        const n = d.match(/-?\d+/g)?.map(Number) ?? [];
+        let inside = false;
+        const pts = [];
+        for (let i = 0, x = 0, y = 0; i < n.length; i += 2) pts.push([(x += n[i]) / k, (y += n[i + 1]) / k]);
+        for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+          const [x1, y1] = pts[i], [x2, y2] = pts[j];
+          if (y1 > p.y !== y2 > p.y && p.x < ((x2 - x1) * (p.y - y1)) / (y2 - y1) + x1) inside = !inside;
+        }
+        return inside;
+      });
+    };
+    const kyivRing = around(50.4, 30.5);
+    assert.equal(kyivRing.length, 1);
+    assert.deepEqual(around(45.1, 34.1), kyivRing);
+  }
 });
 
 test('names', () => {

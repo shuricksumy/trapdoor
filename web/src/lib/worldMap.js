@@ -20,6 +20,42 @@ export const world = { x: -180, y: y0, w: 360, h: y1 - y0 };
 /** The dots land is drawn with. */
 export const grid = { x: -180, y: y0, step: 1.5, cols: 240, rows: Math.floor((y1 - y0) / 1.5) };
 
+const inView = (v, x, y, m) => x > v.x - m && x < v.x + v.w + m && y > v.y - m && y < v.y + v.h + m;
+
+/** The outlines ("M…l…z" per ring, in 1/scale degrees) as rings with their bounds, to draw only what is in view. */
+export function rings(path, scale) {
+  return path.split('z').filter(Boolean).map((d) => {
+    const n = d.match(/-?\d+/g);
+    let x = +n[0], y = +n[1];
+    let [l, r, t, b] = [x, x, y, y];
+    for (let i = 2; i < n.length; i += 2) {
+      x += +n[i];
+      y += +n[i + 1];
+      if (x < l) l = x;
+      else if (x > r) r = x;
+      if (y < t) t = y;
+      else if (y > b) b = y;
+    }
+    return { d: d + 'z', l: l / scale, r: r / scale, t: t / scale, b: b / scale };
+  });
+}
+export const visibleRings = (list, v) => list.filter((g) => g.r > v.x && g.l < v.x + v.w && g.b > v.y && g.t < v.y + v.h).map((g) => g.d).join('');
+
+/** The dots of the detailed map: every n-th of a finer grid, at least gap apart, only those in view. */
+export const fine = { x: -180, y: y0, step: 0.5, cols: 720, rows: Math.floor((y1 - y0) / 0.5) };
+export function dotsIn(bits, v, gap) {
+  const every = Math.max(1, Math.ceil(gap / fine.step));
+  const from = (at, start) => Math.max(0, Math.floor((at - start) / fine.step / every) * every);
+  let out = '';
+  for (let r = from(v.y, fine.y); r < fine.rows && fine.y + r * fine.step < v.y + v.h; r += every) {
+    for (let c = from(v.x, fine.x); c < fine.cols && fine.x + c * fine.step < v.x + v.w; c += every) {
+      const i = r * fine.cols + c;
+      if (bits.charCodeAt(i >> 3) & (128 >> (i & 7))) out += `M${fine.x + (c + 0.5) * fine.step} ${+(fine.y + (r + 0.5) * fine.step).toFixed(2)}h0`;
+    }
+  }
+  return out;
+}
+
 /** SVG path of the land's dots (each a line of no length, drawn with round ends). */
 export function landPath(base64) {
   const bits = atob(base64);
@@ -71,9 +107,9 @@ const rank = { bad: 0, ok: 1, off: 2 };
 /**
  * Clients on the map as dots: those closer than gap (map units) share one.
  * A dot that would cover a node moves next to it.
- * → [{ key, x, y, tone, clients, online }]
+ * → [{ key, x, y, tone, clients, online, n }]; n: how many have the dot's colour
  */
-export function clusters(clients, nodes, gap) {
+export function clusters(clients, marks, gap) {
   const out = [];
   for (const c of clients) {
     const p = project(c.spot.lat, c.spot.lon);
@@ -81,31 +117,45 @@ export function clusters(clients, nodes, gap) {
     if (!g) out.push((g = { ...p, clients: [] }));
     g.clients.push(c);
   }
-  const at = nodes.filter((n) => n.spot).map((n) => project(n.spot.lat, n.spot.lon));
   return out.map((g) => {
-    const near = at.find((n) => Math.hypot(n.x - g.x, n.y - g.y) < gap);
+    const near = marks.find((n) => Math.hypot(n.x - g.x, n.y - g.y) < gap);
     const list = [...g.clients].sort((a, b) => rank[toneOf(a)] - rank[toneOf(b)] || titleOf(a).localeCompare(titleOf(b)));
+    const tone = list.some((c) => toneOf(c) === 'bad') ? 'bad' : list.some((c) => c.online) ? 'ok' : 'off';
     return {
       key: list.map((c) => `${c.server}/${c.name}`).sort()[0],
       x: near ? near.x + gap : g.x,
       y: near ? near.y + gap * 0.6 : g.y,
-      tone: list.some((c) => toneOf(c) === 'bad') ? 'bad' : list.some((c) => c.online) ? 'ok' : 'off',
+      tone,
+      n: list.filter((c) => toneOf(c) === tone).length,
       clients: list,
       online: list.filter((c) => c.online).length,
     };
   });
 }
 
-/** Lines from dots to the nodes their clients are connected to: [{ key, d, on, n }]. */
-export function links(dots, nodes) {
+/** Nodes on the map; those closer than gap share a mark: [{ key, x, y, nodes, hosts, down }]. */
+export function nodeMarks(nodes, gap) {
   const out = [];
   for (const n of nodes) {
     if (!n.spot) continue;
-    const to = project(n.spot.lat, n.spot.lon);
+    const p = project(n.spot.lat, n.spot.lon);
+    let g = out.find((o) => Math.hypot(o.x - p.x, o.y - p.y) < gap);
+    if (!g) out.push((g = { key: n.host, ...p, nodes: [], hosts: [], down: false }));
+    g.nodes.push(n);
+    g.hosts.push(n.host);
+    g.down ||= !!n.error;
+  }
+  return out;
+}
+
+/** Lines from dots to the nodes their clients are connected to: [{ key, d, on, n }]. */
+export function links(dots, marks) {
+  const out = [];
+  for (const to of marks) {
     for (const g of dots) {
-      const mine = g.clients.filter((c) => c.host === n.host);
+      const mine = g.clients.filter((c) => to.hosts.includes(c.host));
       const online = mine.filter((c) => c.online).length;
-      if (online || mine.some((c) => c.expected)) out.push({ key: `${g.key}>${n.host}`, d: arc(g, to), on: online > 0, n: online });
+      if (online || mine.some((c) => c.expected)) out.push({ key: `${g.key}>${to.key}`, d: arc(g, to), on: online > 0, n: online });
     }
   }
   return out;
