@@ -68,6 +68,7 @@ func (c *Collector) Run(ctx context.Context) {
 type activeRow struct {
 	id       int64
 	name     string
+	from     string // real address
 	in, out  int64
 	lastSeen int64
 }
@@ -137,6 +138,16 @@ func (c *Collector) Poll(ctx context.Context) error {
 			now.Unix(), s.BytesReceived, s.BytesSent, s.VirtualAddress, row.id); err != nil {
 			return err
 		}
+		// Another network, not only another port.
+		if to := hostOf(s.RealAddress); to != "" && to != hostOf(row.from) {
+			if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO session_moves (session_id, until, address) VALUES (?, ?, ?)`,
+				row.id, now.Unix(), row.from); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE sessions SET real_address = ? WHERE id = ?`, s.RealAddress, row.id); err != nil {
+				return err
+			}
+		}
 		if err := c.addTraffic(ctx, tx, row.name, row.lastSeen, now.Unix(), dIn, dOut); err != nil {
 			return err
 		}
@@ -177,7 +188,7 @@ func markUp(ctx context.Context, tx *sql.Tx, agent string, now, gap int64) error
 }
 
 func loadActive(ctx context.Context, tx *sql.Tx, agent string) (map[sessionKey]activeRow, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, name, client_id, connected_at, bytes_in, bytes_out, last_seen
+	rows, err := tx.QueryContext(ctx, `SELECT id, name, client_id, connected_at, bytes_in, bytes_out, last_seen, real_address
 		FROM sessions WHERE agent = ? AND disconnected_at IS NULL`, agent)
 	if err != nil {
 		return nil, err
@@ -187,7 +198,7 @@ func loadActive(ctx context.Context, tx *sql.Tx, agent string) (map[sessionKey]a
 	for rows.Next() {
 		var r activeRow
 		var k sessionKey
-		if err := rows.Scan(&r.id, &r.name, &k.clientID, &k.connectedAt, &r.in, &r.out, &r.lastSeen); err != nil {
+		if err := rows.Scan(&r.id, &r.name, &k.clientID, &k.connectedAt, &r.in, &r.out, &r.lastSeen, &r.from); err != nil {
 			return nil, err
 		}
 		out[k] = r

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { borders, land, scale } from './worldData.js';
 import * as detail from './worldDetail.js';
-import { arc, clampView, clusters, counts, fitView, dotsIn, fine, formatCoords, grid, hereText, landPath, links, nodeMarks, rings, visibleRings, parseCoords, project, titleOf, subOf, toneOf, unproject, whyText, world, worldView, zoomView } from './worldMap.js';
+import { arc, clampView, clusters, counts, fitView, dotsIn, fine, formatCoords, grid, hereText, landPath, links, nodeMarks, rings, visibleRings, parseCoords, project, titleOf, subOf, toneOf, unproject, whyText, world, worldView, zoomView, leftOut, placeDots } from './worldMap.js';
 
 const dublin = { lat: 53.35, lon: -6.26, place: 'Dublin, Ireland' };
 const kyiv = { lat: 50.45, lon: 30.52, place: 'Kyiv, Ukraine' };
@@ -151,4 +151,27 @@ test('coordinates as people paste them', () => {
   assert.deepEqual(parseCoords('33.87S;151.21E'), { lat: -33.87, lon: 151.21 });
   for (const bad of ['', 'Dublin', '53.35', '91, 0', '0, 181', '1,2,3']) assert.equal(parseCoords(bad), null, bad);
   assert.equal(formatCoords({ lat: 53.349805, lon: -6.26031 }), '53.3498, -6.2603');
+});
+
+test('places a client connected from', () => {
+  const places = [
+    { spot: dublin, hosts: ['', 'vps'], online: true, online_hosts: ['vps'] },
+    { spot: kyiv, hosts: [''], online: false },
+    { spot: { lat: 1, lon: 2 }, hosts: [], online: false },
+  ];
+  const list = placeDots(places);
+  assert.deepEqual(list.map(toneOf), ['ok', 'past', 'past']);
+  assert.deepEqual(list.map(titleOf), [dublin.place, kyiv.place, '1, 2']);
+  const marks = nodeMarks([{ host: '', name: 'main', spot: { lat: 40, lon: -74 } }, { host: 'vps', name: 'vps', spot: { lat: 50, lon: 9 } }], 1);
+  const dots = clusters(list, marks, 1);
+  assert.deepEqual(dots.map((d) => [d.tone, d.n]), [['ok', 1], ['past', 1], ['past', 1]]);
+  // Green only to the node it is connected to now.
+  assert.deepEqual(links(dots, marks).map((l) => [l.key, l.on, l.past]), [['place/0>', false, true], ['place/1>', false, true], ['place/0>vps', true, true]]);
+});
+
+test('what is not on the map', () => {
+  assert.equal(leftOut({}), '');
+  assert.equal(leftOut({ local: 1 }), 'Not on the map: 1 connection from a local network.');
+  assert.equal(leftOut({ local: 12 }), 'Not on the map: 12 connections from a local network.');
+  assert.equal(leftOut({ local: 2, unknown: 3 }), 'Not on the map: 5 connections, 2 from a local network and 3 from addresses that are not in the location database.');
 });

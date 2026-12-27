@@ -10,6 +10,7 @@
   import Dialog from './Dialog.svelte';
   import LocationDialog from './LocationDialog.svelte';
   import OwnerIcon from './OwnerIcon.svelte';
+  import PlacesPanel from './PlacesPanel.svelte';
   import SendOwner from './SendOwner.svelte';
 
   let { device, page, nameOf, reload } = $props();
@@ -65,6 +66,8 @@
 {/if}
 
 <section class="panel"><div class="panel-head"><h2>Connections by node</h2></div><div class="nodes"><DeviceNodes {device} {owner} {page} {reload} /></div></section>
+
+{#if device.clients.length}<PlacesPanel query="device={device.id}" clients={device.clients} />{/if}
 
 <DeviceForm bind:this={form} owners={page.owners} onsaved={reload} />
 <AssignDialog bind:open={adding} target={{ type: 'device', id: device.id, name: device.name, kind: owner?.kind }} {page} onsaved={reload} />

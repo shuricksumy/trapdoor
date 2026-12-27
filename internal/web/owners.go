@@ -127,6 +127,15 @@ func (s *Server) handleOwners(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, page)
 }
 
+// ownedNodes are the web UI's own node and the others.
+func ownedNodes(info api.AgentInfo, descriptions map[string]string) []OwnedNode {
+	out := []OwnedNode{{Name: cmp.Or(info.Node, "main"), Machine: info.Machine, Description: descriptions[""]}}
+	for _, h := range info.Hosts {
+		out = append(out, OwnedNode{Host: h.Name, Name: h.Name, Machine: h.Machine, Description: descriptions[h.Name], Error: h.Error})
+	}
+	return out
+}
+
 func (s *Server) ownersPage(ctx context.Context) (OwnersPage, error) {
 	page := OwnersPage{Nodes: []OwnedNode{}, Servers: []OwnedServer{}, Owners: []OwnerView{}, Devices: []DeviceView{}, Free: []OwnedClient{}}
 	db := s.Stats.DB
@@ -150,10 +159,7 @@ func (s *Server) ownersPage(ctx context.Context) (OwnersPage, error) {
 	if err != nil {
 		return page, err
 	}
-	page.Nodes = append(page.Nodes, OwnedNode{Name: cmp.Or(info.Node, "main"), Machine: info.Machine, Description: nodeInfos[""]})
-	for _, h := range info.Hosts {
-		page.Nodes = append(page.Nodes, OwnedNode{Host: h.Name, Name: h.Name, Machine: h.Machine, Description: nodeInfos[h.Name], Error: h.Error})
-	}
+	page.Nodes = ownedNodes(info, nodeInfos)
 	purposes, err := db.Purposes(ctx)
 	if err != nil {
 		return page, err

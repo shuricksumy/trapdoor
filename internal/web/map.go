@@ -86,6 +86,7 @@ type MapPage struct {
 
 func (s *Server) registerMapRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/map", s.handleMap)
+	mux.HandleFunc("GET /api/v1/places", s.handlePlaces)
 	mux.HandleFunc("GET /api/v1/geo", s.handleGeo)
 	mux.HandleFunc("PUT /api/v1/geo", s.handleSetGeo)
 	mux.HandleFunc("GET /api/v1/locations", s.handleLocations)
@@ -112,7 +113,7 @@ func (s *Server) mapPage(ctx context.Context) (MapPage, error) {
 	if page.Geo, err = s.geoInfo(ctx); err != nil {
 		return page, err
 	}
-	list, err := s.Stats.DB.Locations(ctx)
+	set, err := s.locations(ctx)
 	if err != nil {
 		return page, err
 	}
@@ -120,22 +121,7 @@ func (s *Server) mapPage(ctx context.Context) (MapPage, error) {
 	if err != nil {
 		return page, err
 	}
-	set := map[locationKey]store.Location{}
-	for _, l := range list {
-		set[locationKey{l.Kind, l.Item}] = l
-	}
-
-	guesses := s.nodeAddresses(ctx, set, page.Geo.Ready)
-	for _, n := range owned.Nodes {
-		m := MapNode{Host: n.Host, Name: n.Name, Description: n.Description, Error: n.Error}
-		if l, ok := set[locationKey{store.LocationNode, n.Host}]; ok {
-			m.Hidden, m.Spot = setSpot(l)
-		} else if ip, ok := guesses[n.Host]; ok {
-			m.Spot, _ = s.ipSpot(ip)
-		}
-		page.Nodes = append(page.Nodes, m)
-	}
-	shareSpots(page.Nodes, owned.Nodes)
+	page.Nodes = s.mapNodes(ctx, owned.Nodes, set, page.Geo.Ready)
 
 	hosts := map[string]string{}
 	for _, sv := range owned.Servers {
@@ -202,6 +188,33 @@ func (s *Server) mapPage(ctx context.Context) (MapPage, error) {
 		add(c, nil, nil)
 	}
 	return page, nil
+}
+
+// locations are the ones admins set.
+func (s *Server) locations(ctx context.Context) (map[locationKey]store.Location, error) {
+	list, err := s.Stats.DB.Locations(ctx)
+	set := map[locationKey]store.Location{}
+	for _, l := range list {
+		set[locationKey{l.Kind, l.Item}] = l
+	}
+	return set, err
+}
+
+// mapNodes says where the nodes are.
+func (s *Server) mapNodes(ctx context.Context, nodes []OwnedNode, set map[locationKey]store.Location, ready bool) []MapNode {
+	out := []MapNode{}
+	guesses := s.nodeAddresses(ctx, set, ready)
+	for _, n := range nodes {
+		m := MapNode{Host: n.Host, Name: n.Name, Description: n.Description, Error: n.Error}
+		if l, ok := set[locationKey{store.LocationNode, n.Host}]; ok {
+			m.Hidden, m.Spot = setSpot(l)
+		} else if ip, ok := guesses[n.Host]; ok {
+			m.Spot, _ = s.ipSpot(ip)
+		}
+		out = append(out, m)
+	}
+	shareSpots(out, nodes)
+	return out
 }
 
 // shareSpots puts nodes on the map that are on the same machine as one that

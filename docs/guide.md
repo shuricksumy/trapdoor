@@ -706,7 +706,7 @@ Home shows the nodes and clients of every server on a world map, with lines from
 - green: online; red: offline and should not be (marked *Always on*, or in a place); grey: offline, which is normal.
 - Clients near each other share a dot; its number is how many have its colour. Click a dot to see them, with links to their pages.
 - Drag to move, + and − (two fingers on a phone, Ctrl + wheel) to zoom. *Full screen* is for a screen on the wall.
-  *Hide* removes the map in this browser.
+  *Hide* removes the map in this browser. Its colours follow the light or dark theme.
 
 <img src="screenshots/map.png" width="720">
 
@@ -728,6 +728,16 @@ Turning it off deletes the file.
 The country is mostly right, the city often not: a phone is where its operator's network is, a client behind another
 VPN where that ends. *Not on the map* lists the clients that are online but cannot be placed, e.g. because they connect
 from a local network. Set a fixed location for those.
+
+**Where it connected from over time** is *Connected from* on the page of a client, a device and a person or place: a map
+and a list for the last 30 days, 3 months, year or everything recorded.
+
+- Each place has its addresses, the number of connections, the time connected and the last time. Click one to find it on
+  the map, or a dot to find it in the list. Green: connected from there now; yellow: earlier.
+- It goes by IP address only: fixed and hidden locations do not change it. So it needs the location file, also for the
+  connections that were recorded before the file was there.
+- A client that changes networks without reconnecting (WireGuard does) counts for each of them. Trapdoor records these
+  changes since 0.22; before, only the address a connection began with.
 
 ## Servers page: start, stop, autostart
 

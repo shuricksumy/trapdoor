@@ -129,7 +129,8 @@ each device may reach, and back it all up.
   device's connections by node, who is online, the traffic of all their connections, and all
   their profiles in one email ([how](docs/guide.md#people--places))
 - **World map** on Home: nodes, clients and the lines between them, by IP address (looked up on your
-  own server) or at a fixed location ([how](docs/guide.md#the-map))
+  own server) or at a fixed location, and where each client, device or person connected from over
+  time ([how](docs/guide.md#the-map))
 - **A page per client** (every VPN type): online now or last seen, traffic by day and month, 30 days
   of uptime, last connections, addresses, profile, network and limits, with every action,
   a note, and an *always on* mark for routers and the like that says when one is offline
