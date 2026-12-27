@@ -172,18 +172,18 @@ traffic or status.
 *Not assigned* and choose where they belong. *Belongs to* on a client's page does the same for one client, and
 *Move to a device* on a person's or place's page for one that has no device yet.
 
-**A device's connections are listed by node**: the node's name and what it is for, its servers, and the connection on
-each. Servers without one are listed too: *Add connection* opens that server's *New client* form with the name filled
-in, and the new client is put on the device.
+**A device shows its connections**, each with its server and node, and below them a **+** button for every server it has
+none on: it opens that server's *New client* form with the name filled in, and the new client is put on the device.
 
 It only groups connections. Certificates, keys, addresses and rules do not change, and clients that belong to nobody
 work as before. *Unassign* never disconnects or deletes a client. When a person or place is deleted, their devices stay
 and belong to nobody; when a device is deleted, its connections stay with its person or place. A deleted client, or a
 removed server, is forgotten here too.
 
-The page of a person or place also has:
+The page of a person, a place or a device has [the map](#the-map) of where they connected from on top, the connections
+below it, and beside them what the nodes are for and which of them are used. It also has:
 
-- whether they are online and this month's traffic, in total and per connection,
+- whether they are online and this month's traffic, in total, per device and per connection,
 - a note, e.g. a place's local network, who can restart the router, or what else runs there (*Also has: Tailscale*),
 - *Email the profiles*: the ticked profiles and configs in **one email**, with what each is for and how to set it up.
   It goes to the person's email, or to the place's contact: whoever looks after it. Nothing else is sent to these

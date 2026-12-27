@@ -1,15 +1,14 @@
 <script>
   // Where a client, or those of a device, person or place, connected from over
   // time (GET /places): a map and the list. query: what to ask for; clients:
-  // with their labels, to say which of several it was.
+  // with their labels, to say which of several it was; few: places listed at first.
   import { api, poll } from './api.js';
   import { dateTime, duration, relative } from './format.js';
   import { readOnly, toast } from './state.svelte.js';
   import { formatCoords, leftOut, placeDots } from './worldMap.js';
   import WorldMap from './WorldMap.svelte';
 
-  let { query, clients = [] } = $props();
-  const FEW = 6;
+  let { query, clients = [], few = 6, tall = false } = $props();
   const periods = [
     { days: 30, label: '30 days' },
     { days: 90, label: '3 months' },
@@ -54,7 +53,7 @@
 
   const places = $derived(page?.places ?? []);
   const dots = $derived(placeDots(places));
-  const shown = $derived(all ? places : places.filter((_, i) => i < FEW || picked.includes(i)));
+  const shown = $derived(all ? places : places.filter((_, i) => i < few || picked.includes(i)));
   const choose = (d) => {
     const next = d ? d.clients.map((c) => Number(c.name)) : [];
     picked = next.join() === picked.join() ? [] : next;
@@ -70,7 +69,7 @@
   const rest = $derived(page ? leftOut(page.unplaced) : '');
 </script>
 
-<section class="panel places">
+<section class={{ panel: true, places: true, tall, quiet: !!page && !places.length }}>
   <div class="panel-head">
     <h2>Connected from</h2>
     {#if page?.geo.ready}
@@ -113,7 +112,7 @@
       {/each}
     </ul>
     <div class="foot small faint">
-      {#if places.length > FEW}<button class="link small" onclick={() => (all = !all)}>{all ? 'Show fewer' : `Show all ${places.length} places`}</button>{/if}
+      {#if places.length > few}<button class="link small" onclick={() => (all = !all)}>{all ? 'Show fewer' : `Show all ${places.length} places`}</button>{/if}
       {#if rest}<span>{rest}</span>{/if}
       <span>The city is a guess and can be wrong. <a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a></span>
     </div>
@@ -122,6 +121,7 @@
 
 <style>
   .panel-head { padding-bottom: var(--space-4); }
+  .quiet { order: 1; } /* no map to show: below the rest of its column */
   .stage { height: 260px; background: var(--map-bg); }
   .seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: var(--radius-s); background: var(--sunken); }
   .seg button { height: 28px; padding: 0 var(--space-3); border: 0; border-radius: 3px; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--step--1); font-weight: 500; cursor: pointer; }
@@ -130,6 +130,7 @@
   .link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 500; cursor: pointer; }
   .link:hover { text-decoration: underline; }
   .link.small { font-size: var(--step--1); }
+  .tall .stage { height: 340px; }
   .ask { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); }
@@ -143,6 +144,6 @@
   @media (max-width: 640px) {
     .panel-head { flex-wrap: wrap; }
     .seg button { padding: 0 var(--space-2); }
-    .stage { height: 220px; }
+    .stage, .tall .stage { height: 220px; }
   }
 </style>
