@@ -1,8 +1,8 @@
 <script module>
   const HIDDEN = 'td-map-hidden';
-  const stored = () => {
+  const stored = (key) => {
     try {
-      return localStorage.getItem(HIDDEN) === '1';
+      return localStorage.getItem(key) === '1';
     } catch {
       return false;
     }
@@ -10,18 +10,24 @@
 </script>
 
 <script>
-  // Home: every node and client on the world map (GET /map).
+  // The world map (GET /map): every node and client on Home; with server (its
+  // entry of the server list) only that one's, on its Overview.
   import { api, poll } from './api.js';
   import { dateTime, relative } from './format.js';
   import { clientPage } from './client.js';
   import { devicePage, ownerPage } from './owners.js';
   import { readOnly, selectServer, toast } from './state.svelte.js';
-  import { counts, hereText, subOf, titleOf, toneOf, whyText } from './worldMap.js';
+  import { counts, forServer, hereText, subOf, titleOf, toneOf, whyText } from './worldMap.js';
   import LocationDialog from './LocationDialog.svelte';
   import WorldMap from './WorldMap.svelte';
 
-  let hidden = $state(stored());
-  let page = $state(null);
+  let { server = null } = $props();
+  // Hidden on Home and on the Overviews separately.
+  // svelte-ignore state_referenced_locally
+  const key = server ? `${HIDDEN}-overview` : HIDDEN;
+  let hidden = $state(stored(key));
+  let whole = $state(null);
+  const page = $derived(whole && server ? forServer(whole, server.id, server.host) : whole);
   let error = $state('');
   let full = $state(false);
   let chosen = $state(''); // key of the chosen dot
@@ -32,7 +38,7 @@
 
   async function load() {
     try {
-      page = await api('/map');
+      whole = await api('/map');
       error = '';
     } catch (e) {
       error = e.message;
@@ -46,8 +52,8 @@
     hidden = !on;
     full = false;
     try {
-      if (on) localStorage.removeItem(HIDDEN);
-      else localStorage.setItem(HIDDEN, '1');
+      if (on) localStorage.removeItem(key);
+      else localStorage.setItem(key, '1');
     } catch {
       /* private window: until the next reload */
     }
@@ -55,7 +61,7 @@
   async function turnOn() {
     busy = true;
     try {
-      page.geo = await api('/geo', { method: 'PUT', body: { enabled: true } });
+      whole.geo = await api('/geo', { method: 'PUT', body: { enabled: true } });
       await load();
     } catch (e) {
       toast(e.message, 'bad');

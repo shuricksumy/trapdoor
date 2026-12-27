@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { borders, land, scale } from './worldData.js';
 import * as detail from './worldDetail.js';
-import { arc, clampView, clusters, counts, fitView, dotsIn, fine, formatCoords, grid, hereText, landPath, links, nodeMarks, rings, visibleRings, parseCoords, project, titleOf, subOf, toneOf, unproject, whyText, world, worldView, zoomView, leftOut, placeDots } from './worldMap.js';
+import { arc, forServer, clampView, clusters, counts, fitView, dotsIn, fine, formatCoords, grid, hereText, landPath, links, nodeMarks, rings, visibleRings, parseCoords, project, titleOf, subOf, toneOf, unproject, whyText, world, worldView, zoomView, leftOut, placeDots } from './worldMap.js';
 
 const dublin = { lat: 53.35, lon: -6.26, place: 'Dublin, Ireland' };
 const kyiv = { lat: 50.45, lon: 30.52, place: 'Kyiv, Ukraine' };
@@ -174,4 +174,12 @@ test('what is not on the map', () => {
   assert.equal(leftOut({ local: 1 }), 'Not on the map: 1 connection from a local network.');
   assert.equal(leftOut({ local: 12 }), 'Not on the map: 12 connections from a local network.');
   assert.equal(leftOut({ local: 2, unknown: 3 }), 'Not on the map: 5 connections, 2 from a local network and 3 from addresses that are not in the location database.');
+});
+
+test("one server's part of the map", () => {
+  const page = { geo: { ready: true }, nodes: [{ host: '' }, { host: 'vps' }], clients: [c('a', dublin), c('b', kyiv, { server: 'vps.wg0' })], unplaced: [c('d', null, { server: 'vps.wg0' })] };
+  const own = forServer(page, 'wg0');
+  assert.deepEqual([own.nodes.map((n) => n.host), own.clients.map((x) => x.name), own.unplaced.length, own.geo.ready], [[''], ['a'], 0, true]);
+  const vps = forServer(page, 'vps.wg0', 'vps');
+  assert.deepEqual([vps.nodes.map((n) => n.host), vps.clients.map((x) => x.name), vps.unplaced.length], [['vps'], ['b'], 1]);
 });

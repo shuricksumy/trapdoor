@@ -211,6 +211,14 @@ const reasons = {
 };
 export const whyText = (c) => reasons[c.why] ?? '';
 
+/** GET /map with only one server's clients and its node (host: '' the web UI's own). */
+export const forServer = (page, id, host = '') => ({
+  ...page,
+  nodes: page.nodes.filter((n) => n.host === host),
+  clients: page.clients.filter((c) => c.server === id),
+  unplaced: page.unplaced.filter((c) => c.server === id),
+});
+
 /** Numbers for the map's corner. */
 export function counts(page) {
   const all = [...page.clients, ...page.unplaced];
