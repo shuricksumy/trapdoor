@@ -1,11 +1,13 @@
 <script>
   import { onMount } from 'svelte';
   import { api, poll } from '../lib/api.js';
-  import { currentServer, route, setQuery, settings } from '../lib/state.svelte.js';
+  import { currentServer, readOnly, route, servers, setQuery, settings } from '../lib/state.svelte.js';
   import ClientTable from '../lib/ClientTable.svelte';
   import PeerForm from '../lib/PeerForm.svelte';
   import PeerConfig from '../lib/PeerConfig.svelte';
   import { clientRows } from '../lib/client.js';
+  import ForDevice from '../lib/ForDevice.svelte';
+  import { assign, wantedDevice } from '../lib/ownerActions.js';
   import { loadUsage, loadOwners } from '../lib/clientActions.js';
   import { setClientNames } from '../lib/names.svelte.js';
 
@@ -53,6 +55,16 @@
 
   const rows = $derived(clientRows(peers, { ...usage, live, emails, notify, info, owners, warnDays: settings.expiryWarnDays }));
 
+  // From a device's "Add connection".
+  const forDevice = wantedDevice(route.query);
+  onMount(() => {
+    if (forDevice && !readOnly()) peerForm.openCreate(forDevice.client);
+  });
+  async function added(p) {
+    if (forDevice && (await assign(forDevice, [{ server: servers.current, name: p.name }]))) load();
+    peerConfig.show(p.name, p.own_key);
+  }
+
   let peerForm = $state();
   let peerConfig = $state();
 </script>
@@ -67,6 +79,7 @@
 
 {#if loadError}<div class="banner bad" role="alert">Could not load clients: {loadError}</div>{/if}
 
+<ForDevice target={forDevice} />
 <ClientTable {rows} {loaded} offLabel="Disabled" empty="No clients yet. Add the first one to get a config for a phone or laptop.">
   {#snippet actions(r)}
     {@const p = r.item}
@@ -74,7 +87,7 @@
   {/snippet}
 </ClientTable>
 
-<PeerForm bind:this={peerForm} {peers} onsaved={load} onadded={(p) => peerConfig.show(p.name, p.own_key)} />
+<PeerForm bind:this={peerForm} {peers} onsaved={load} onadded={added} />
 <PeerConfig bind:this={peerConfig} {emails} onsent={(name, to) => (emails = { ...emails, [name]: to })} />
 
 <style>

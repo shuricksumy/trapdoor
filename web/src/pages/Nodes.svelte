@@ -2,11 +2,12 @@
   import AdminNav from '../lib/AdminNav.svelte';
   import { listenText } from '../lib/format.js';
   import { api, poll, reloadServers } from '../lib/api.js';
-  import { navigate, selectServer, servers, settings, toast } from '../lib/state.svelte.js';
+  import { navigate, readOnly, selectServer, servers, settings, toast } from '../lib/state.svelte.js';
   import SetupFiles from '../lib/SetupFiles.svelte';
   import { newSecrets, nodeFiles, vpnDefaults } from '../lib/nodeSetup.js';
   // The repository's compose file for a node, built in (the configurator uses it too).
   import remoteCompose from '../../../docker-compose.remote.yml?raw';
+  import PurposeDialog from '../lib/PurposeDialog.svelte';
   import Dialog from '../lib/Dialog.svelte';
   import { machines, typeNames } from '../lib/location.js';
   import { vpnSilentText } from '../lib/home.js';
@@ -22,6 +23,10 @@
     }
   }
   $effect(() => poll(load, 10_000));
+  let about = $state({}); // node → what it is for
+  const loadAbout = () => api('/node-descriptions').then((m) => (about = m), () => {});
+  $effect(() => void loadAbout());
+  let purpose = $state();
 
   const groups = $derived(machines());
   const serversOn = (key) => servers.list.filter((s) => (s.host ?? '') === key);
@@ -146,6 +151,8 @@
           <div class="node-head">
             <div class="what">
               <strong><span class="tag">Node</span> {n.name}</strong>
+              {#if about[n.key]}<span class="small about">{about[n.key]}</span>{/if}
+              {#if !readOnly()}<button class="why small" aria-label="Description of node {n.name}" onclick={() => purpose.editNode({ host: n.key, name: n.name, description: about[n.key] })}>{about[n.key] ? 'Change description' : 'What is it for?'}</button>{/if}
               {#if n.own}
                 <span class="faint small">With this web UI</span>
               {:else if n.error}
@@ -315,6 +322,7 @@
   </div>
 </section>
 
+<PurposeDialog bind:this={purpose} onsaved={loadAbout} />
 <Dialog bind:open={removing.open} title="Remove node {removing.name}?">
   <p>trapdoor stops managing it. Its VPN servers keep running there, and their traffic history stays here. A node with a join token or secret in its settings joins again when it restarts.</p>
   {#snippet actions()}
@@ -341,6 +349,8 @@
   .node-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2); }
   .what { display: grid; gap: 2px; min-width: 0; }
   .what span { overflow-wrap: anywhere; }
+  .about { color: var(--accent); }
+  .why { justify-self: start; padding: 0; border: 0; background: none; color: var(--ink-3); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
   .runs { margin: 0; color: var(--ink-2); }
   .servers { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
   .servers li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--line); border-radius: 8px; }

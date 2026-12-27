@@ -297,7 +297,7 @@
           <button class="btn small primary" disabled={starting} onclick={startCurrent}>{starting ? 'Starting…' : 'Start'}</button>
         </div>
       {/if}
-      {#key servers.current + (route.path === '/client' ? `/${route.query.get('name')}` : route.path === '/people' ? `/${route.query.get('id')}` : '')}
+      {#key servers.current + (route.path === '/client' ? `/${route.query.get('name')}` : route.path === '/people' ? `/${route.query.get('id')}/${route.query.get('device')}` : '')}
         <current.component />
       {/key}
     </main>

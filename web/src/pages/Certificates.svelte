@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { api, apiURL, poll } from '../lib/api.js';
   import { date } from '../lib/format.js';
-  import { toast, settings, emergencyFor } from '../lib/state.svelte.js';
+  import { emergencyFor, readOnly, route, servers, settings, toast } from '../lib/state.svelte.js';
   import EmergencyDialog from '../lib/EmergencyDialog.svelte';
   import RefusedDevices from '../lib/RefusedDevices.svelte';
   import Dialog from '../lib/Dialog.svelte';
@@ -10,6 +10,8 @@
   import Lifetime from '../lib/Lifetime.svelte';
   import ClientTable from '../lib/ClientTable.svelte';
   import { clientRows } from '../lib/client.js';
+  import ForDevice from '../lib/ForDevice.svelte';
+  import { assign, wantedDevice } from '../lib/ownerActions.js';
   import { loadUsage, loadOwners } from '../lib/clientActions.js';
 
   let namedOpen = $state(false);
@@ -108,8 +110,16 @@
   let formError = $state('');
   const nameOk = $derived(/^[A-Za-z0-9][A-Za-z0-9_.@-]{0,63}$/.test(form.name) && form.name !== 'ca');
 
-  function openCreate() {
-    form = { name: '', notes: '', passphrase: '', validity: defaultDays, makeDefault: false };
+  // From a device's "Add connection".
+  const forDevice = wantedDevice(route.query);
+  onMount(async () => {
+    if (!forDevice || readOnly()) return;
+    await loadDefaults();
+    openCreate(forDevice.client);
+  });
+
+  function openCreate(name = '') {
+    form = { name, notes: '', passphrase: '', validity: defaultDays, makeDefault: false };
     formError = '';
     showPass = false;
     createOpen = true;
@@ -128,6 +138,7 @@
         await api('/cert-defaults', { method: 'PUT', body: { validity_days: Number(form.validity) } });
         await loadDefaults();
       }
+      if (forDevice) await assign(forDevice, [{ server: servers.current, name: form.name }]);
       createOpen = false;
       toast(`Created ${form.name}. Download the profile to set up the device.`);
       await load();
@@ -156,12 +167,13 @@
   <div class="head-actions">
     <button class="btn" onclick={() => (namedOpen = true)}>Named networks</button>
     {#if rows.length > 1 && !selecting}<button class="btn" onclick={() => (selecting = true)}>Select</button>{/if}
-    <button class="btn primary" onclick={openCreate}>New client</button>
+    <button class="btn primary" onclick={() => openCreate()}>New client</button>
   </div>
 </header>
 
 {#if loadError}<div class="banner bad" role="alert">Could not load clients: {loadError}</div>{/if}
 
+<ForDevice target={forDevice} />
 <RefusedDevices list={refused} onemergency={openEmergency} />
 
 {#if selecting}

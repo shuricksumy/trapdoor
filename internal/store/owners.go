@@ -92,48 +92,153 @@ func (db *DB) UpdateOwner(ctx context.Context, o Owner) error {
 	return ownerErr(err)
 }
 
-// RemoveOwner deletes a person or place; its clients then belong to nobody.
+// RemoveOwner deletes a person or place; its devices and clients then belong
+// to nobody.
 func (db *DB) RemoveOwner(ctx context.Context, id int64) error {
-	_, err := db.ExecContext(ctx, `DELETE FROM owners WHERE id = ?`, id) // owner_clients: ON DELETE CASCADE
+	_, err := db.ExecContext(ctx, `DELETE FROM owners WHERE id = ?`, id) // see the foreign keys
 	return err
 }
 
-// ClientOwners is whom each client belongs to (client → owner id); clients
-// that belong to nobody are left out.
-func (db *DB) ClientOwners(ctx context.Context) (map[ClientKey]int64, error) {
-	rows, err := db.QueryContext(ctx, `SELECT agent, client, owner_id FROM owner_clients`)
+// Device is a phone, laptop or router: it holds connections (clients of any
+// server) and belongs to a person, a place or nobody.
+type Device struct {
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	Comment   string    `json:"comment"`
+	OwnerID   int64     `json:"owner_id"` // 0: nobody
+	CreatedAt time.Time `json:"created_at"`
+}
+
+const deviceColumns = `id, name, comment, COALESCE(owner_id, 0), created_at`
+
+func scanDevice(row interface{ Scan(...any) error }) (Device, error) {
+	var d Device
+	var at int64
+	err := row.Scan(&d.ID, &d.Name, &d.Comment, &d.OwnerID, &at)
+	d.CreatedAt = time.Unix(at, 0).UTC()
+	return d, err
+}
+
+// Devices lists every device by name.
+func (db *DB) Devices(ctx context.Context) ([]Device, error) {
+	rows, err := db.QueryContext(ctx, `SELECT `+deviceColumns+` FROM devices ORDER BY name COLLATE NOCASE, id`)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	out := map[ClientKey]int64{}
+	var out []Device
 	for rows.Next() {
-		var k ClientKey
-		var id int64
-		if err := rows.Scan(&k.Server, &k.Name, &id); err != nil {
+		d, err := scanDevice(rows)
+		if err != nil {
 			return nil, err
 		}
-		out[k] = id
+		out = append(out, d)
 	}
 	return out, rows.Err()
 }
 
-// AssignClients gives add to the owner (also from another one) and takes
-// remove away from it; all or nothing. alwaysOn marks the added ones.
-func (db *DB) AssignClients(ctx context.Context, id int64, add, remove []ClientKey, alwaysOn bool) error {
+// Device returns one device; ok is false when there is none.
+func (db *DB) Device(ctx context.Context, id int64) (d Device, ok bool, err error) {
+	d, err = scanDevice(db.QueryRowContext(ctx, `SELECT `+deviceColumns+` FROM devices WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Device{}, false, nil
+	}
+	return d, err == nil, err
+}
+
+// AddDevice stores a new device and returns its id.
+func (db *DB) AddDevice(ctx context.Context, d Device) (int64, error) {
+	res, err := db.ExecContext(ctx, `INSERT INTO devices (name, comment, owner_id, created_at) VALUES (?, ?, NULLIF(?, 0), ?)`,
+		d.Name, d.Comment, d.OwnerID, d.CreatedAt.Unix())
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// UpdateDevice stores everything but the creation time.
+func (db *DB) UpdateDevice(ctx context.Context, d Device) error {
+	_, err := db.ExecContext(ctx, `UPDATE devices SET name = ?, comment = ?, owner_id = NULLIF(?, 0) WHERE id = ?`, d.Name, d.Comment, d.OwnerID, d.ID)
+	return err
+}
+
+// RemoveDevice deletes a device; its clients stay with its owner, if it had one.
+func (db *DB) RemoveDevice(ctx context.Context, id int64) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO owner_clients (agent, client, owner_id)
+		SELECT c.agent, c.client, d.owner_id FROM device_clients c JOIN devices d ON d.id = c.device_id
+		WHERE d.id = ? AND d.owner_id IS NOT NULL
+		ON CONFLICT (agent, client) DO UPDATE SET owner_id = excluded.owner_id`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM devices WHERE id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Placement is where a client belongs: on a device and / or to an owner
+// (the device's, when it is on one); 0 = none.
+type Placement struct{ Owner, Device int64 }
+
+// Placements is where each client belongs; clients that belong nowhere are
+// left out.
+func (db *DB) Placements(ctx context.Context) (map[ClientKey]Placement, error) {
+	rows, err := db.QueryContext(ctx, `SELECT agent, client, owner_id, 0 FROM owner_clients
+		UNION ALL SELECT c.agent, c.client, COALESCE(d.owner_id, 0), d.id FROM device_clients c JOIN devices d ON d.id = c.device_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[ClientKey]Placement{}
+	for rows.Next() {
+		var k ClientKey
+		var p Placement
+		if err := rows.Scan(&k.Server, &k.Name, &p.Owner, &p.Device); err != nil {
+			return nil, err
+		}
+		if out[k].Device == 0 {
+			out[k] = p
+		}
+	}
+	return out, rows.Err()
+}
+
+// AssignClients gives add to the owner directly (also from another one, or
+// from a device) and takes remove away from it; all or nothing. alwaysOn
+// marks the added ones.
+func (db *DB) AssignClients(ctx context.Context, owner int64, add, remove []ClientKey, alwaysOn bool) error {
+	return db.place(ctx, `DELETE FROM owner_clients WHERE agent = ? AND client = ? AND owner_id = ?`,
+		`INSERT INTO owner_clients (agent, client, owner_id) VALUES (?, ?, ?)`, owner, add, remove, alwaysOn)
+}
+
+// AssignToDevice is AssignClients for a device.
+func (db *DB) AssignToDevice(ctx context.Context, device int64, add, remove []ClientKey, alwaysOn bool) error {
+	return db.place(ctx, `DELETE FROM device_clients WHERE agent = ? AND client = ? AND device_id = ?`,
+		`INSERT INTO device_clients (agent, client, device_id) VALUES (?, ?, ?)`, device, add, remove, alwaysOn)
+}
+
+func (db *DB) place(ctx context.Context, del, ins string, id int64, add, remove []ClientKey, alwaysOn bool) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 	for _, k := range remove {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM owner_clients WHERE agent = ? AND client = ? AND owner_id = ?`, k.Server, k.Name, id); err != nil {
+		if _, err := tx.ExecContext(ctx, del, k.Server, k.Name, id); err != nil {
 			return err
 		}
 	}
 	for _, k := range add {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO owner_clients (agent, client, owner_id) VALUES (?, ?, ?)
-			ON CONFLICT (agent, client) DO UPDATE SET owner_id = excluded.owner_id`, k.Server, k.Name, id); err != nil {
+		// A client is in one place only.
+		if err := forgetPlace(ctx, tx, k); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, ins, k.Server, k.Name, id); err != nil {
 			return err
 		}
 		if !alwaysOn {
@@ -147,26 +252,60 @@ func (db *DB) AssignClients(ctx context.Context, id int64, add, remove []ClientK
 	return tx.Commit()
 }
 
-// ForgetClientOwner drops a deleted client's owner.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func forgetPlace(ctx context.Context, e execer, k ClientKey) error {
+	for _, t := range []string{"owner_clients", "device_clients"} {
+		if _, err := e.ExecContext(ctx, `DELETE FROM `+t+` WHERE agent = ? AND client = ?`, k.Server, k.Name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ForgetClientOwner drops where a deleted client belonged.
 func (db *DB) ForgetClientOwner(ctx context.Context, agent, client string) error {
-	_, err := db.ExecContext(ctx, `DELETE FROM owner_clients WHERE agent = ? AND client = ?`, agent, client)
+	return forgetPlace(ctx, db, ClientKey{Server: agent, Name: client})
+}
+
+// NodeInfos is what each node is for, in the admin's words (node → text;
+// "" is the web UI's own node).
+func (db *DB) NodeInfos(ctx context.Context) (map[string]string, error) {
+	return db.texts(ctx, `SELECT node, description FROM node_info`)
+}
+
+// SetNodeInfo says what a node is for; empty removes it.
+func (db *DB) SetNodeInfo(ctx context.Context, node, text string) error {
+	if text == "" {
+		_, err := db.ExecContext(ctx, `DELETE FROM node_info WHERE node = ?`, node)
+		return err
+	}
+	_, err := db.ExecContext(ctx, `INSERT INTO node_info (node, description) VALUES (?, ?)
+		ON CONFLICT (node) DO UPDATE SET description = excluded.description`, node, text)
 	return err
 }
 
 // Purposes is what each server is for, in the admin's words (server → text).
 func (db *DB) Purposes(ctx context.Context) (map[string]string, error) {
-	rows, err := db.QueryContext(ctx, `SELECT agent, purpose FROM server_purpose`)
+	return db.texts(ctx, `SELECT agent, purpose FROM server_purpose`)
+}
+
+// texts reads a query of two text columns into a map.
+func (db *DB) texts(ctx context.Context, query string) (map[string]string, error) {
+	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	out := map[string]string{}
 	for rows.Next() {
-		var a, p string
-		if err := rows.Scan(&a, &p); err != nil {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
 			return nil, err
 		}
-		out[a] = p
+		out[k] = v
 	}
 	return out, rows.Err()
 }
@@ -184,8 +323,10 @@ func (db *DB) SetPurpose(ctx context.Context, agent, purpose string) error {
 
 // ForgetServer drops a removed server's purpose and its clients' owners.
 func (db *DB) ForgetServer(ctx context.Context, agent string) error {
-	if _, err := db.ExecContext(ctx, `DELETE FROM owner_clients WHERE agent = ?`, agent); err != nil {
-		return err
+	for _, t := range []string{"owner_clients", "device_clients"} {
+		if _, err := db.ExecContext(ctx, `DELETE FROM `+t+` WHERE agent = ?`, agent); err != nil {
+			return err
+		}
 	}
 	return db.SetPurpose(ctx, agent, "")
 }

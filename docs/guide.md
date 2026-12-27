@@ -150,40 +150,57 @@ Notes and marks are kept in the web part's database, so they are in its backups.
 
 ## People & places
 
-*People & places* in the menu shows whom the connections of every server and node belong to. A **connection** is a
-client of any type: an OpenVPN profile, a WireGuard or an AmneziaWG config. Each belongs to one person, one place, or
-nobody.
+*People & places* in the menu shows whom the connections of every server and node belong to:
 
-- A **person** moves around, often with several connections, even on one phone. Offline is normal and grey.
+- A **connection** is a client of any type: an OpenVPN profile, a WireGuard or an AmneziaWG config.
+- A **device** is what the connections are on: a phone, a laptop, a router. It has a name and a comment, and usually
+  one connection per node it uses.
+- A **person** has devices and moves around. Offline is normal and grey.
 - A **place** stays where it is: a home, an office, with its routers and media servers. Offline is a problem and red;
   *1 of 2 connected* names the one that is missing.
 
+A device belongs to one person, one place, or nobody. A connection is on one device, or belongs to a person or place
+directly (*Without a device* on their page), or to nobody.
+
 <img src="screenshots/people.png" width="720">
 
-To sort the clients you already have: add a person or place, then tick connections under *Belong to nobody yet* and
-give them to it. Clients with an email address are suggested by it. *Add connections* on a person's or place's page
-and *Belongs to* on a client's page do the same.
+The tabs *People*, *Places*, *Devices* and *Not assigned* share one search: it looks at names, emails, comments,
+devices and connections, and each tab shows how many it found. Long lists come in pages and can be sorted by name,
+traffic or status.
 
-It only groups connections. Certificates, keys, addresses and rules do not change, and clients that belong to nobody work as before.
-*Unassign*, or deleting a person or place, never disconnects or deletes a client. A deleted client, or
-a removed server, is forgotten here too.
+**To sort the clients you already have**: add people and places, then their devices, then tick connections under
+*Not assigned* and choose where they belong. *Belongs to* on a client's page does the same for one client, and
+*Move to a device* on a person's or place's page for one that has no device yet.
 
-The page of a person or place has:
+**A device's connections are listed by node**: the node's name and what it is for, its servers, and the connection on
+each. Servers without one are listed too: *Add connection* opens that server's *New client* form with the name filled
+in, and the new client is put on the device.
 
-- its connections with their server, whether they are online, this month's traffic, and the total of all of them,
+It only groups connections. Certificates, keys, addresses and rules do not change, and clients that belong to nobody
+work as before. *Unassign* never disconnects or deletes a client. When a person or place is deleted, their devices stay
+and belong to nobody; when a device is deleted, its connections stay with its person or place. A deleted client, or a
+removed server, is forgotten here too.
+
+The page of a person or place also has:
+
+- whether they are online and this month's traffic, in total and per connection,
 - a note, e.g. a place's local network, who can restart the router, or what else runs there (*Also has: Tailscale*),
 - *Email the profiles*: the ticked profiles and configs in **one email**, with what each is for and how to set it up.
-  The files are private keys, so untick what is not needed. A client with its own key, or one that is revoked, disabled
-  or ended, cannot be sent. Needs [email](#email),
-- for places, *Add connections* can mark them [*Always on*](#clients-and-a-clients-page), so Home says when one is offline.
+  It goes to the person's email, or to the place's contact: whoever looks after it. Nothing else is sent to these
+  addresses. A device's page can send just its own. The files are private keys, so untick what is not needed. A client
+  with its own key, or one that is revoked, disabled or ended, cannot be sent. Needs [email](#email).
 
-A click on a connection opens its client page with every action, such as *Check*, *Set up on Linux* and emergency access.
-The client lists show the person or place next to the name, and their search finds it.
+Connections of a place can be marked [*Always on*](#clients-and-a-clients-page) when they are assigned, so Home says
+when one is offline. A click on a connection opens its client page with every action, such as *Check*, *Set up on
+Linux* and emergency access. The client lists show the person or place and the device next to the name, and their
+search finds both.
 
-**What a server is for**: *Admin → Servers → What is it for?* takes a few words, e.g. *Reach home* or *Private internet
-abroad*. They show on Home, next to each connection here, and in the emails.
+**What a node or server is for**: *What is it for?* in *Admin → Nodes* and *Admin → Servers* takes a few words, e.g.
+*Reach home* or *Private internet abroad*. They show on Home and next to the connections here; a server's also in
+the emails.
 
-People, places and purposes are kept in the web part's database, so they are in its backups. Read-only accounts see them.
+People, places, devices and descriptions are kept in the web part's database, so they are in its backups. Read-only
+accounts see them.
 
 ## Display names
 

@@ -53,7 +53,7 @@ each device may reach, and back it all up.
 | --- | --- |
 | <img src="docs/screenshots/admins.png" width="400"> | <img src="docs/screenshots/audit.png" width="400"> |
 
-| People & places: whom every connection belongs to |
+| People & places: a person's devices and their connections on every node |
 | --- |
 | <img src="docs/screenshots/people.png" width="800"> |
 
@@ -121,9 +121,9 @@ each device may reach, and back it all up.
   optional key passphrase; a display name ("Anna's phone") shown on every page; warnings
   before certificates expire; the CRL renewed before it ends (an expired CRL locks out every
   client)
-- **People & places**: give the clients of every server to a person or a place (a home with its
-  routers), see who is online and the traffic of all their connections, and send a person all
-  their profiles in one email
+- **People & places**: people, places (a home with its routers) and their devices, with each
+  device's connections by node, who is online, the traffic of all their connections, and all
+  their profiles in one email ([how](docs/guide.md#people--places))
 - **A page per client** (every VPN type): online now or last seen, traffic by day and month, 30 days
   of uptime, last connections, addresses, profile, network and limits, with every action,
   a note, and an *always on* mark for routers and the like that says when one is offline
