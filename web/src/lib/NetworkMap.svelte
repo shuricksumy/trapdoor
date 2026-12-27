@@ -4,6 +4,7 @@
   // reaches them. Half-done routes are orange. Built by networkMap.js (buildMap
   // for OpenVPN, buildWGMap for WireGuard / AmneziaWG).
   import { clientName } from './names.svelte.js';
+  import { fitCidrs } from './networkMap.js';
 
   // server: { title, ip, subnet, line }; onclient(name), onnetwork(node): open the editors.
   let { map, server, onclient, onnetwork } = $props();
@@ -43,6 +44,9 @@
     for (; i < names.length && (out + ', ' + names[i]).length <= n; i++) out += ', ' + names[i];
     return i < names.length ? `${out} +${names.length - i}` : out;
   };
+  // A named network's addresses go between its name and the right edge, or the "needs route" pill.
+  const nameOf = (n, warn) => trunc(n.name, warn ? 26 : 38);
+  const cidrsOf = (n, warn) => fitCidrs(n.cidrs, Math.floor(((warn ? 858 : 944) - 624 - 12 - nameOf(n, warn).length * 7.6) / 7));
   const where = (n) => (n.via ? `behind ${clientName(n.via)}` : 'through the server');
   const key = (e, f) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), f());
 </script>
@@ -87,8 +91,8 @@
       <path d="M512 {clamp(y)} C 550 {clamp(y)}, 560 {y}, 606 {y}" class="wire link" class:warn marker-end="url(#nm-{warn ? 'warn' : 'ok'})" />
       {#snippet body()}
         <rect x="610" y={y - 26} width="349" height="56" rx="10" class="box net" class:warn class:named={n.named} />
-        <text x="624" y={y - 7} class="t s b">{trunc(n.name, warn ? 26 : 38)}</text>
-        {#if n.named}<text x="944" y={y - 7} class="t xs m mono" text-anchor="end">{trunc(n.cidrs.join(', '), warn ? 0 : 22)}</text>{/if}
+        <text x="624" y={y - 7} class="t s b">{nameOf(n, warn)}</text>
+        {#if n.named}<title>{n.name}: {n.cidrs.join(', ')}</title><text x={warn ? 858 : 944} y={y - 7} class="t xs m mono" text-anchor="end">{cidrsOf(n, warn)}</text>{/if}
         {#if warn}
           <rect x="866" y={y - 21} width="82" height="20" rx="10" class="pill warn" />
           <text x="907" y={y - 7} class="t xs b warn-t" text-anchor="middle">needs route</text>

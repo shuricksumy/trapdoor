@@ -1,7 +1,7 @@
 // node --test: the OpenVPN network map.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMap, buildWGMap, checkNetwork, covers, fold, normalize, overlaps, parse } from './networkMap.js';
+import { buildMap, buildWGMap, checkNetwork, covers, fold, normalize, overlaps, parse, fitCidrs } from './networkMap.js';
 
 const srv = { subnet: '10.8.0.0/24', server_ip: '10.8.0.1', pushes_full_tunnel: false, routes: ['192.168.1.0/24'] };
 const clients = [
@@ -213,4 +213,13 @@ test('fold', () => {
   assert.deepEqual(fold(l, true), { shown: l, more: 0 });
   assert.deepEqual(fold([1, 2, 3, 4, 5], false), { shown: [1, 2, 3, 4, 5], more: 0 }); // no "+1 more"
   assert.deepEqual(fold([], false), { shown: [], more: 0 });
+});
+
+test('networks that fit are shown whole', () => {
+  const two = ['192.168.1.0/24', '192.168.2.0/24'];
+  assert.equal(fitCidrs(two, 30), '192.168.1.0/24, 192.168.2.0/24');
+  assert.equal(fitCidrs(two, 29), '192.168.1.0/24 +1');
+  assert.equal(fitCidrs(two, 16), '');
+  assert.equal(fitCidrs(['10.0.0.0/8'], 10), '10.0.0.0/8');
+  assert.equal(fitCidrs([], 10), '');
 });

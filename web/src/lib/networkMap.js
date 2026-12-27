@@ -195,3 +195,12 @@ export function fold(list, open, max = 4) {
   if (open || list.length <= max + 1) return { shown: list, more: 0 };
   return { shown: list.slice(0, max), more: list.length - max };
 }
+
+/** The networks that fit in n characters, whole ones only: "10.0.0.0/24 +2"; '' when not even one does. */
+export function fitCidrs(cidrs, n) {
+  for (let k = cidrs.length; k > 0; k--) {
+    const text = cidrs.slice(0, k).join(', ') + (k < cidrs.length ? ` +${cidrs.length - k}` : '');
+    if (text.length <= n) return text;
+  }
+  return '';
+}
