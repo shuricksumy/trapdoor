@@ -21,7 +21,7 @@ each device may reach, and back it all up.
 >
 > [<img src="docs/screenshots/configurator.png" width="800" alt="The configurator: choices on the left, the files on the right">](https://shuricksumy.github.io/trapdoor/)
 
-| Home: every server at a glance |
+| Home: every server at a glance, and who is connected from where |
 | --- |
 | <img src="docs/screenshots/home.png" width="800"> |
 
@@ -53,11 +53,11 @@ each device may reach, and back it all up.
 | --- | --- |
 | <img src="docs/screenshots/admins.png" width="400"> | <img src="docs/screenshots/audit.png" width="400"> |
 
-| World map: who is connected, from where, to which node |
+| The map (dark): who is connected, from where, to which node |
 | --- |
 | <img src="docs/screenshots/map.png" width="800"> |
 
-| People & places: a person's devices and their connections on every node |
+| People & places: where a person connected from, their devices and connections |
 | --- |
 | <img src="docs/screenshots/people.png" width="800"> |
 
