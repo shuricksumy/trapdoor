@@ -29,7 +29,7 @@
         from: e.from ?? '',
         admins: (e.admins ?? []).join(', '),
         insecure: !!e.insecure_skip_verify,
-        notify: { backup_failed: true, node_down: true, cert_expiry: true, usage_limit: true, reconnects: true, ...(e.notify ?? {}) },
+        notify: { backup_failed: true, node_down: true, cert_expiry: true, usage_limit: true, reconnects: true, blocked: true, ...(e.notify ?? {}) },
       };
       loadError = '';
     } catch (err) {
@@ -170,6 +170,7 @@
           <label class="check"><input type="checkbox" bind:checked={f.notify.cert_expiry} /><span>certificates expire soon (once per certificate)</span></label>
           <label class="check"><input type="checkbox" bind:checked={f.notify.usage_limit} /><span>a client reaches 80% or 100% of its usage limit, or a server its traffic alarm (Limits page)</span></label>
           <label class="check"><input type="checkbox" bind:checked={f.notify.reconnects} /><span>an OpenVPN client keeps reconnecting (once a day per client)</span></label>
+          <label class="check"><input type="checkbox" bind:checked={f.notify.blocked} /><span>a blocked OpenVPN client tries to connect (once a day per client)</span></label>
         </fieldset>
       {/if}
 

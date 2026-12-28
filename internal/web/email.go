@@ -33,6 +33,7 @@ type Notify struct {
 	CertExpiry   bool `json:"cert_expiry"`
 	UsageLimit   bool `json:"usage_limit"` // a client reaches 80% / 100% of its usage limit
 	Reconnects   bool `json:"reconnects"`  // an OpenVPN client connects again and again
+	Blocked      bool `json:"blocked"`     // a blocked OpenVPN client tries to connect
 }
 
 // EmailSettings is GET / PUT /api/v1/email.
@@ -60,7 +61,7 @@ type EmailStatus struct {
 
 func (s *Server) emailSettings(ctx context.Context) (EmailSettings, error) {
 	es := EmailSettings{Config: mail.Config{Port: 587, Security: mail.SecuritySTARTTLS},
-		Notify: Notify{BackupFailed: true, NodeDown: true, CertExpiry: true, UsageLimit: true, Reconnects: true}}
+		Notify: Notify{BackupFailed: true, NodeDown: true, CertExpiry: true, UsageLimit: true, Reconnects: true, Blocked: true}}
 	_, err := s.Stats.DB.Setting(ctx, settingEmail, &es)
 	return es, err
 }

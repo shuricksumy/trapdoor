@@ -57,7 +57,17 @@ type OwnedClient struct {
 	Upload   int64      `json:"upload"` // this month
 	Download int64      `json:"download"`
 
+	// Tried: blocked, but the device tried to connect in the last day (OpenVPN).
+	Tried *Tried `json:"tried,omitempty"`
+
 	addr string // online from this address
+}
+
+// Tried is how often and from where a blocked client tried to connect.
+type Tried struct {
+	IP    string    `json:"ip"` // the last one's
+	Count int       `json:"count"`
+	Last  time.Time `json:"last"`
 }
 
 // OwnerView is a person or place with what belongs to it.
@@ -238,7 +248,16 @@ func (s *Server) ownersPage(ctx context.Context) (OwnersPage, error) {
 		if err != nil {
 			return page, err
 		}
+		var tries map[string]store.AttemptRow
+		if si.Type == api.TypeOpenVPN {
+			if tries, err = s.blockedTries(ctx, si.ID); err != nil {
+				return page, err
+			}
+		}
 		for _, c := range lists[i] {
+			if a, ok := tries[c.Name]; ok && c.State == clientOff && !c.Online {
+				c.Tried = &Tried{IP: a.IP, Count: a.Count, Last: a.Last}
+			}
 			c.AlwaysOn, c.Email = infos[c.Name].AlwaysOn, emails[c.Name]
 			c.Upload, c.Download = usage[c.Name].In, usage[c.Name].Out
 			if at, ok := seen[c.ClientKey]; ok {

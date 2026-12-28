@@ -11,7 +11,7 @@
   import { certAction, loadOwners, setInfo, setNotify } from '../lib/clientActions.js';
   import { money, overText, quotaText, resetsIn, speedPair, usagePct } from '../lib/limits.js';
   import { kind as attemptKind, times } from '../lib/attempts.js';
-  import { refusedWhy, timeLeft } from '../lib/emergency.js';
+  import { refusedWhy, triedText, timeLeft } from '../lib/emergency.js';
   import { placeMenu } from '../lib/menu.js';
   import BarChart from '../lib/BarChart.svelte';
   import CertConfirm from '../lib/CertConfirm.svelte';
@@ -299,6 +299,8 @@
 
   {#if loaded && !exists}
     <div class="banner warn">This client was deleted. Its history is still here.</div>
+  {:else if refused?.revoked && !em && !online}
+    <div class="banner bad trouble"><span><strong>Blocked, and its device is switched on:</strong> it tried to connect {triedText(refused)}. It cannot get in.</span></div>
   {:else if refused && !em && !online}
     <div class="banner warn trouble">
       <span><strong>Back, but cannot connect:</strong> {refusedWhy(refused)}. Last try {relative(refused.last)} from <span class="mono">{refused.ip}</span>.</span>

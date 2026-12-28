@@ -49,11 +49,12 @@ func (s *Server) refusedClients(ctx context.Context, server string, certs []api.
 	var out []api.RefusedClient
 	for _, a := range rows {
 		c, ok := clients[a.Name]
-		if !ok || a.Count < refusedMin {
+		off := c.Status == "revoked"
+		if !ok || a.Count < refusedMin && !off {
 			continue
 		}
 		out = append(out, api.RefusedClient{Name: a.Name, Label: c.Notes, Kind: a.Kind, Detail: a.Detail, IP: a.IP,
-			Count: a.Count, Last: a.Last, Revoked: c.Status == "revoked"})
+			Count: a.Count, Last: a.Last, Revoked: off})
 	}
 	return out
 }

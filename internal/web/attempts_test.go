@@ -23,6 +23,7 @@ type logAgent struct {
 	Agent
 	events []api.ConnEvent
 	err    error
+	status string // of anna's certificate
 }
 
 func (a *logAgent) Info(context.Context) (api.AgentInfo, error) {
@@ -44,7 +45,7 @@ func (s logServer) ConnLog(context.Context) (api.ConnLog, error) {
 	return api.ConnLog{Events: s.a.events}, s.a.err
 }
 func (s logServer) ListCerts(context.Context) ([]api.Cert, error) {
-	return []api.Cert{{Name: "anna", Notes: "Anna's phone", Current: true}}, nil
+	return []api.Cert{{Name: "anna", Notes: "Anna's phone", Current: true, Status: s.a.status}}, nil
 }
 
 func TestAttempts(t *testing.T) {
@@ -62,7 +63,7 @@ func TestAttempts(t *testing.T) {
 			Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return clock }, SendTelegram: tg.send})
 	}
 	srv := newServer()
-	if err := db.SetSetting(ctx, settingTelegram, TelegramSettings{Enabled: true, Token: tgToken, Chats: []string{"1"}, Notify: Notify{Reconnects: true}}); err != nil {
+	if err := db.SetSetting(ctx, settingTelegram, TelegramSettings{Enabled: true, Token: tgToken, Chats: []string{"1"}, Notify: Notify{Reconnects: true, Blocked: true}}); err != nil {
 		t.Fatal(err)
 	}
 	get := func(q string) Attempts {
@@ -138,6 +139,23 @@ func TestAttempts(t *testing.T) {
 	msgs := tg.take()
 	if len(msgs) != 1 || !strings.Contains(msgs[0], "Anna's phone (anna) keeps reconnecting") || !strings.Contains(msgs[0], "connected to OpenVPN 25 times") {
 		t.Fatalf("messages = %q", msgs)
+	}
+
+	// Her replaced certificate is refused: nothing to say. Then she is
+	// blocked and her device tries: one message a day.
+	ag.events = append(ag.events, ev(320, "revoked", "anna", "203.0.113.5:3000"))
+	srv.checkAttempts(ctx)
+	srv.mailWG.Wait()
+	if msgs := tg.take(); len(msgs) != 0 {
+		t.Fatalf("a replaced certificate: %q", msgs)
+	}
+	ag.status = "revoked"
+	srv.checkAttempts(ctx)
+	ag.events = append(ag.events, ev(340, "revoked", "anna", "203.0.113.5:3001"))
+	srv.checkAttempts(ctx)
+	srv.mailWG.Wait()
+	if msgs := tg.take(); len(msgs) != 1 || !strings.Contains(msgs[0], "Blocked Anna's phone (anna) tries to connect") || !strings.Contains(msgs[0], "from 203.0.113.5") {
+		t.Fatalf("blocked: %q", msgs)
 	}
 
 	// An agent from before this version, and one that does not answer.

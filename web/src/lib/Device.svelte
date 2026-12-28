@@ -2,6 +2,7 @@
   // One device: its connections on every node.
   import { api } from './api.js';
   import { bytes } from './format.js';
+  import { triedText } from './emergency.js';
   import { navigate, readOnly, toast } from './state.svelte.js';
   import { blockState, deviceStatus, keyOf, labelOf, lastOnline, ownerPage, ownerTotals, sendable, shares } from './owners.js';
   import AssignDialog from './AssignDialog.svelte';
@@ -21,6 +22,7 @@
   const owner = $derived(page.owners.find((o) => o.id === device.owner_id) ?? null);
   const st = $derived(deviceStatus({ kind: owner?.kind ?? 'person', clients: device.clients }, nameOf));
   const t = $derived(ownerTotals(device.clients));
+  const tried = $derived(device.clients.filter((c) => c.tried));
   const canSend = $derived(owner && device.clients.some(sendable));
 
   const use = $derived(shares(device.clients.map((c) => ({ key: keyOf(c), label: `${labelOf(c)}, ${nameOf(c.server)}`, clients: [c] }))));
@@ -72,6 +74,10 @@
   </div>
 </header>
 
+{#if tried.length}
+  <div class="banner bad" role="alert"><strong>Somebody has this device switched on.</strong> It tried to connect and was refused:
+    {#each tried as c, i (keyOf(c))}{i ? '; ' : ' '}{labelOf(c)}, {triedText(c.tried)}{/each}.</div>
+{/if}
 <Facts items={facts} />
 
 <div class="columns">
@@ -117,6 +123,7 @@
   .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-3); margin-top: 6px; }
   .owner { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; text-decoration: none; }
   .buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .banner { margin-bottom: var(--space-4); }
   .conns { overflow: hidden; }
   .conns .panel-head { padding-bottom: var(--space-4); }
   .about { display: grid; gap: var(--space-3); padding-top: var(--space-3); }

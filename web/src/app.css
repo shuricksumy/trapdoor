@@ -71,6 +71,7 @@
   --map-bad-ink: #b3261e;
   --map-off: #6d7f84;
   --map-past: #b36b00;
+  --map-blocked: #a3128c;
 }
 
 :root[data-theme='dark'] {
@@ -116,6 +117,7 @@
   --map-bad-ink: #ff8a84;
   --map-off: #8aa0a6;
   --map-past: #ffc861;
+  --map-blocked: #ff6fe0;
 }
 
 *, *::before, *::after { box-sizing: border-box; }

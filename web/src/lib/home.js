@@ -3,7 +3,7 @@
 
 import { clientPage, downText } from './client.js';
 import { crlAttention } from './crl.js';
-import { activeOn, refusedWhy, stuck, timeLeft } from './emergency.js';
+import { activeOn, refusedWhy, blockedTries, stuck, triedText, timeLeft } from './emergency.js';
 
 const DAY = 86400000;
 
@@ -87,6 +87,9 @@ export function attention(list, { hosts = [], own = null, backups = null, warnDa
     for (const r of stuck(s.refused)) {
       if (r.name === em?.client) continue;
       add('warn', s.id, `${s.name}: ${r.label || r.name} is back but cannot connect: ${refusedWhy(r)}.`, clientPage(r.name));
+    }
+    for (const r of blockedTries(s.refused)) {
+      if (r.name !== em?.client) add('bad', s.id, `${s.name}: ${r.label || r.name} is blocked and tried to connect ${triedText(r, now)}.`, clientPage(r.name));
     }
     const back = new Set((s.refused ?? []).map((r) => r.name)); // said above, with the reason
     for (const d of s.down ?? []) {

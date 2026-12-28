@@ -10,7 +10,7 @@
   import { clientPage, downText } from '../lib/client.js';
   import { setClientNames, clientName, clientTitle } from '../lib/names.svelte.js';
   import { crlAttention } from '../lib/crl.js';
-  import { refusedWhy, stuck } from '../lib/emergency.js';
+  import { refusedWhy, blockedTries, stuck, triedText } from '../lib/emergency.js';
   import { looping, loopHint, times } from '../lib/attempts.js';
 
   let status = $state(null);
@@ -24,8 +24,10 @@
   let certs = $state([]);
   let loops = $state([]); // clients that connect again and again (last 24 hours)
   let refusedList = $state([]);
+  let triedList = $state([]); // blocked, but the device tries to connect
   let downList = $state([]); // always-on clients that are offline
   // Devices that are back but cannot connect, without the one emergency access is on for.
+  const tried = $derived(triedList.filter((r) => !emergencyFor(r.name)));
   const refused = $derived(refusedList.filter((r) => !emergencyFor(r.name)));
   const down = $derived(downList.filter((d) => !emergencyFor(d.name) && !refused.some((r) => r.name === d.name)));
   let now = $state(new Date());
@@ -41,7 +43,7 @@
     if (st.status === 'fulfilled') status = st.value;
     if (hs.status === 'fulfilled') history = hs.value;
     if (rep.status === 'fulfilled') today = rep.value;
-    api('/attempts?days=1').then((a) => { loops = a.loops; refusedList = stuck(a.refused); }, () => {});
+    api('/attempts?days=1').then((a) => { loops = a.loops; refusedList = stuck(a.refused); triedList = blockedTries(a.refused); }, () => {});
     api('/down').then((d) => (downList = d), () => {});
     api('/cost').then((c) => (cost = c), () => {});
     if (cs.status === 'fulfilled') {
@@ -169,7 +171,7 @@
       <h2>Needs attention</h2>
       <a class="small" href="/clients?show=expiring">Clients</a>
     </div>
-    {#if attention.length === 0 && caDays >= 90 && crls.length === 0 && loops.length === 0 && refused.length === 0 && down.length === 0}
+    {#if attention.length === 0 && caDays >= 90 && crls.length === 0 && loops.length === 0 && refused.length === 0 && tried.length === 0 && down.length === 0}
       <p class="empty">No certificates expire in the next {settings.expiryWarnDays} days.</p>
     {:else}
       <ul class="list">
@@ -189,6 +191,12 @@
             {:else}
               <span class="muted small right">Expires {relative(c.next_update)} ({date(c.next_update)}). Every client stops working then.</span>
             {/if}
+          </li>
+        {/each}
+        {#each tried as r (r.name)}
+          <li>
+            <a class="pill bad" href={clientPage(r.name)} title={clientTitle(r.name)}>{clientName(r.name)}</a>
+            <span class="muted small right">Blocked, and it tried to connect {triedText(r, now)}.</span>
           </li>
         {/each}
         {#each refused as r (r.name)}

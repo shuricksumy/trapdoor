@@ -192,6 +192,11 @@ A device is *Blocked* while all its connections are, wherever they were blocked.
 page, one by one. Do that only when nobody else could have copied the profiles; otherwise delete the clients and add new
 ones, which have new keys. *Block* on a client's page blocks just that one.
 
+**When a blocked device tries to connect** with OpenVPN, somebody has it switched on, and trapdoor says so for 24 hours: on
+the device's and the client's page, in *Needs attention* on Home and Overview, on [the map](#the-map) at the place it tried
+from, and by email or Telegram once a day per client (*a blocked OpenVPN client tries to connect*, can be turned off).
+WireGuard and AmneziaWG ignore unknown keys without a word, so their attempts cannot be seen.
+
 It blocks the VPN only: passwords and accounts on the device need their own care.
 
 ### Their pages
@@ -721,6 +726,8 @@ Home shows the nodes and clients of every server on a world map, with lines from
 *Overview* has the same map with only its own clients and node:
 
 - green: online; red: offline and should not be (marked *Always on*, or in a place); grey: offline, which is normal.
+- Pink with a cross: a [blocked](#block-a-lost-device) OpenVPN client that tried to connect in the last 24 hours, where it
+  tried from by its IP address, whatever location is set for it.
 - Clients near each other share a dot; its number is how many have its colour. Click a dot to see them, with links to their pages.
 - Drag to move, + and − (two fingers on a phone, Ctrl + wheel) to zoom. *Full screen* is for a screen on the wall.
   *Hide* removes the map in this browser. Its colours follow the light or dark theme.
@@ -1111,7 +1118,8 @@ the settings.
 - a node has not answered for 5 minutes, and again when it is back;
 - certificates (client, server, and a CA within 90 days) enter the expiry warning window
   (`TD_EXPIRY_WARN_DAYS`): one email per certificate, checked at start and once a day;
-- an OpenVPN client [keeps reconnecting](#failed-attempts), once a day per client.
+- an OpenVPN client [keeps reconnecting](#failed-attempts), once a day per client;
+- a [blocked](#block-a-lost-device) OpenVPN client tries to connect, once a day per client.
 
 **Clients**: *Email* on a WireGuard / AmneziaWG client (also in *Show config*) and *Email the
 profile* in an OpenVPN client's *More* menu send the client its `.conf` (with its QR code as

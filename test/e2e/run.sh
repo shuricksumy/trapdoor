@@ -793,6 +793,8 @@ PY
 	! wgping || fail "the blocked phone still gets through WireGuard"
 	kill "$LOST" 2>/dev/null || true
 	connect "$WORK/lost.ovpn" "$WORK/lost2.log" && fail "the blocked phone connected again"
+	tried() { webapi "$WEB/api/v1/owners" | grep -q '"tried":{"ip":"127.0.0.1"'; }
+	wait_for 25 tried || fail "the blocked phone's attempts are not shown" # read every 15 s
 	webj -X POST "$WEB/api/v1/servers/openvpn/certs/lost/unrevoke" >/dev/null || fail "unblock the phone's OpenVPN client"
 	connect "$WORK/lost.ovpn" "$WORK/lost3.log" || fail "the unblocked phone cannot connect: $(tail -5 "$WORK/lost3.log")"
 	! wgping || fail "unblocking OpenVPN also unblocked WireGuard"

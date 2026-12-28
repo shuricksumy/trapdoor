@@ -14,6 +14,7 @@
   // entry of the server list) only that one's, on its Overview.
   import { api, poll } from './api.js';
   import { dateTime, relative } from './format.js';
+  import { triedText } from './emergency.js';
   import { clientPage } from './client.js';
   import { devicePage, ownerPage } from './owners.js';
   import { readOnly, selectServer, toast } from './state.svelte.js';
@@ -100,9 +101,9 @@
     <span class="who">
       <a href={c.device ? devicePage(c.device.id) : clientPage(c.name)} onclick={() => !c.device && selectServer(c.server)}><strong>{titleOf(c)}</strong></a>
       <span class="sub">{#if c.spot}{subOf(c)}{:else}{whyText(c)}{/if}</span>
-      <span class="sub" title={c.online ? dateTime(c.since) : c.last_seen ? dateTime(c.last_seen) : undefined}>{#if c.online}Online since {relative(c.since)}{:else if c.last_seen}Offline, last seen {relative(c.last_seen)}{:else}Never online{/if}</span>
+      <span class="sub" title={c.online ? dateTime(c.since) : c.last_seen ? dateTime(c.last_seen) : undefined}>{#if c.tried}Blocked. It tried to connect {triedText(c.tried)}{:else if c.online}Online since {relative(c.since)}{:else if c.last_seen}Offline, last seen {relative(c.last_seen)}{:else}Never online{/if}</span>
     </span>
-    {#if !readOnly()}
+    {#if !readOnly() && !c.tried}
       {#if c.device}<button class="place" onclick={() => locate.edit('device', c.device.id, c.device.name)}>Location</button>
       {:else if c.owner?.kind === 'place'}<button class="place" onclick={() => locate.edit('owner', c.owner.id, c.owner.name)}>Location</button>{/if}
     {/if}
@@ -121,6 +122,7 @@
           {:else if n}
             <span class="count"><i class="ok"></i>{n.online} online</span>
             {#if n.bad}<span class="count"><i class="bad"></i>{n.bad} offline</span>{/if}
+            {#if n.blocked}<span class="count"><i class="blocked"></i>{n.blocked} blocked, {n.blocked === 1 ? 'tries' : 'try'} to connect</span>{/if}
             {#if n.unplaced && page.geo.enabled}<button class="count" aria-expanded={others} onclick={() => ((others = !others), (chosen = ''), (picked = []))}>{n.unplaced} not on the map</button>{/if}
           {/if}
         </div>
@@ -133,7 +135,7 @@
     </div>
     {#if list.length || (others && page?.unplaced.length)}
       <div class="card" role="region" aria-label="Clients here">
-        <div class="card-head"><strong>{others ? 'Online, not on the map' : hereText(list)}</strong><button aria-label="Close" onclick={close}>×</button></div>
+        <div class="card-head"><strong>{others ? 'Not on the map' : hereText(list)}</strong><button aria-label="Close" onclick={close}>×</button></div>
         <ul>{#each others ? page.unplaced : list as c (id(c))}{@render row(c)}{/each}</ul>
       </div>
     {:else if page && !page.geo.enabled && !readOnly()}
@@ -171,6 +173,7 @@
   i, .state { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--map-off); }
   i.ok, .state.ok { background: var(--map-ok); box-shadow: 0 0 8px var(--map-ok); }
   i.bad, .state.bad { background: var(--map-bad); box-shadow: 0 0 8px var(--map-bad); }
+  i.blocked, .state.blocked { background: var(--map-blocked); box-shadow: 0 0 8px var(--map-blocked); }
   .bad { color: var(--map-bad-ink); }
   i.bad { color: inherit; }
   .corner { position: absolute; right: var(--space-3); bottom: var(--space-3); display: flex; gap: 4px; }

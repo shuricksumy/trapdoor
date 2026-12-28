@@ -96,7 +96,7 @@
     e.stopPropagation();
     if (!dragged) onselect?.(d);
   };
-  const words = (d) => (d.clients.length === 1 ? `${titleOf(d.clients[0])}, ${d.online ? 'online' : d.tone === 'past' ? 'earlier' : 'offline'}` : `${d.clients.length} ${noun}, ${d.online} online`);
+  const words = (d) => (d.clients.length === 1 ? `${titleOf(d.clients[0])}, ${d.online ? 'online' : d.tone === 'blocked' ? 'blocked, tries to connect' : d.tone === 'past' ? 'earlier' : 'offline'}` : `${d.clients.length} ${noun}, ${d.online} online`);
   const isChosen = (d) => !!selected && d.clients.some((c) => `${c.server}/${c.name}` === selected);
   const zoomed = $derived(moved !== null);
 </script>
@@ -112,7 +112,7 @@
   <svg bind:this={el} role="group" aria-label={label} viewBox="{view.x} {view.y} {view.w} {view.h}" preserveAspectRatio="none"
     onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up} onclick={click}>
     {#each lines as l (l.key)}
-      <path class="line" class:on={l.on} class:past={l.past && !l.on} d={l.d} />
+      <path class="line" class:on={l.on} class:blocked={l.blocked} class:past={l.past && !l.on} d={l.d} />
       {#if l.on}<path class="flow" d={l.d} />{/if}
     {/each}
     {#each marks as m (m.key)}
@@ -128,9 +128,9 @@
         onclick={(e) => pick(e, d)} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onselect?.(d))}>
         <title>{words(d)}</title>
         <circle class="hit" r="14" />
-        {#if d.tone === 'ok' || d.tone === 'bad'}<circle class="pulse" r="6" />{/if}
-        <circle class="core" r={d.n > 1 ? 9 : 5} />
-        {#if d.n > 1}<text y="3.5">{d.n}</text>{/if}
+        {#if d.tone !== 'off' && d.tone !== 'past'}<circle class="pulse" r="6" />{/if}
+        <circle class="core" r={d.n > 1 ? 9 : d.tone === 'blocked' ? 8 : 5} />
+        {#if d.n > 1}<text y="3.5">{d.n}</text>{:else if d.tone === 'blocked'}<path class="cross" d="M-3-3 3 3M3-3-3 3" />{/if}
       </g>
     {/each}
     {#if pin}<g class="pin" transform="translate({pin.x} {pin.y}) scale({px})"><circle r="11" /><path d="M-17 0h10M7 0h10M0-17v10M0 7v10" /><circle class="mid" r="2.5" /></g>{/if}
@@ -161,6 +161,7 @@
   .line, .flow { fill: none; vector-effect: non-scaling-stroke; pointer-events: none; }
   .line { stroke: var(--map-bad); stroke-opacity: 0.4; stroke-width: 1; stroke-dasharray: 2 5; }
   .line.on { stroke: var(--map-ok); stroke-opacity: 0.3; stroke-width: 1.2; stroke-dasharray: none; }
+  .line.blocked { stroke: var(--map-blocked); stroke-opacity: 0.8; }
   .line.past { stroke: var(--map-past); }
   .flow { stroke: var(--map-ok); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 10 70; animation: flow 2.4s linear infinite; }
   @keyframes flow { from { stroke-dashoffset: 80; } to { stroke-dashoffset: 0; } }
@@ -173,6 +174,8 @@
   .dot { cursor: pointer; --c: var(--map-off); outline: none; }
   .dot.ok { --c: var(--map-ok); }
   .dot.bad { --c: var(--map-bad); }
+  .dot.blocked { --c: var(--map-blocked); }
+  .dot .cross { stroke: var(--map-dot-ink); stroke-width: 2; stroke-linecap: round; }
   .dot.past { --c: var(--map-past); }
   .dot .hit { fill: transparent; }
   .dot .core { fill: var(--c); stroke: var(--map-bg); stroke-width: 1.5; }
