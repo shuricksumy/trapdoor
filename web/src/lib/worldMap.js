@@ -100,9 +100,9 @@ export function zoomView(v, factor, aspect, at = { x: v.x + v.w / 2, y: v.y + v.
   return clampView({ x: at.x - (at.x - v.x) * f, y: at.y - (at.y - v.y) * f, w, h: v.h * f }, aspect);
 }
 
-/** ok: online; bad: offline and should not be; past: a place it was connected from; off: offline, which is normal. */
-export const toneOf = (c) => (c.online ? 'ok' : c.expected ? 'bad' : c.past ? 'past' : 'off');
-const rank = { bad: 0, ok: 1, past: 2, off: 3 };
+/** blocked: blocked, but tries to connect; ok: online; bad: offline and should not be; past: a place it was connected from; off: offline, which is normal. */
+export const toneOf = (c) => (c.tried ? 'blocked' : c.online ? 'ok' : c.expected ? 'bad' : c.past ? 'past' : 'off');
+const rank = { blocked: -1, bad: 0, ok: 1, past: 2, off: 3 };
 
 /**
  * Clients on the map as dots: those closer than gap (map units) share one.
@@ -156,7 +156,7 @@ export function links(dots, marks) {
       const here = (hosts) => hosts.some((h) => to.hosts.includes(h));
       const mine = g.clients.filter((c) => here(c.hosts ?? [c.host]));
       const online = mine.filter((c) => c.online && (!c.hosts || here(c.online_hosts ?? []))).length;
-      if (online || mine.some((c) => c.expected || c.past)) out.push({ key: `${g.key}>${to.key}`, d: arc(g, to), on: online > 0, past: !mine.some((c) => c.expected), n: online });
+      if (online || mine.some((c) => c.expected || c.past || c.tried)) out.push({ key: `${g.key}>${to.key}`, d: arc(g, to), on: online > 0, past: !mine.some((c) => c.expected || c.tried), blocked: !online && mine.some((c) => c.tried), n: online });
     }
   }
   return out;
@@ -225,6 +225,7 @@ export function counts(page) {
   return {
     online: all.filter((c) => c.online).length,
     bad: all.filter((c) => toneOf(c) === 'bad').length,
+    blocked: all.filter((c) => c.tried).length,
     unplaced: page.unplaced.length,
   };
 }

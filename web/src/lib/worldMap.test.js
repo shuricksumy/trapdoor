@@ -141,7 +141,7 @@ test('names', () => {
   assert.equal(hereText([c('a', dublin), c('b', kyiv)]), '2 clients near each other');
   assert.equal(hereText([c('a', { lat: 1, lon: 1 })]), 'Here');
   assert.match(whyText({ why: 'local' }), /local network/);
-  assert.deepEqual(counts({ clients: [c('a', dublin), c('b', kyiv, { online: false, expected: true })], unplaced: [c('d')] }), { online: 2, bad: 1, unplaced: 1 });
+  assert.deepEqual(counts({ clients: [c('a', dublin), c('b', kyiv, { online: false, expected: true })], unplaced: [c('d')] }), { online: 2, bad: 1, blocked: 0, unplaced: 1 });
 });
 
 test('coordinates as people paste them', () => {
@@ -182,4 +182,15 @@ test("one server's part of the map", () => {
   assert.deepEqual([own.nodes.map((n) => n.host), own.clients.map((x) => x.name), own.unplaced.length, own.geo.ready], [[''], ['a'], 0, true]);
   const vps = forServer(page, 'vps.wg0', 'vps');
   assert.deepEqual([vps.nodes.map((n) => n.host), vps.clients.map((x) => x.name), vps.unplaced.length], [['vps'], ['b'], 1]);
+});
+
+test('a blocked device that tries to connect stands out', () => {
+  const tried = { ip: '203.0.113.5', count: 2, last: '2026-12-28T10:00:00Z' };
+  const thief = c('phone', kyiv, { online: false, tried });
+  assert.equal(toneOf(thief), 'blocked');
+  const marks = nodeMarks([{ host: '', name: 'main', spot: dublin }], 1);
+  const dots = clusters([c('a', kyiv), thief], marks, 1);
+  assert.deepEqual([dots.length, dots[0].tone, dots[0].n], [1, 'blocked', 1]);
+  assert.deepEqual(links(clusters([thief], marks, 1), marks).map((l) => [l.on, l.past, l.blocked]), [[false, false, true]]);
+  assert.equal(counts({ clients: [thief], unplaced: [] }).blocked, 1);
 });

@@ -1,10 +1,12 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,7 +32,7 @@ const (
 type attemptWatch struct {
 	mu      sync.Mutex
 	servers map[string]*seenAttempts
-	loops   map[string]time.Time // "server/client" → when it was reported
+	told    map[string]time.Time // "loop|blocked server/client" → when it was reported
 
 	emergency map[string]api.Emergency // server → what was on at the last check
 }
@@ -117,6 +119,7 @@ func (s *Server) checkAttempts(ctx context.Context) {
 			continue
 		}
 		s.reportLoops(ctx, srv)
+		s.reportBlocked(ctx, srv)
 	}
 	s.followEmergency(ctx, info.Servers)
 }
@@ -203,6 +206,72 @@ func refused(e api.ConnEvent, seen ...map[string]time.Time) bool {
 	return false
 }
 
+// tell reports whether to report k: not within a day after the last time.
+func (w *attemptWatch) tell(k string, now time.Time) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if at, ok := w.told[k]; ok && now.Sub(at) < loopWindow {
+		return false
+	}
+	if w.told == nil {
+		w.told = map[string]time.Time{}
+	}
+	w.told[k] = now
+	return true
+}
+
+// blockedTries are the names refused in the last day because they are
+// revoked. A replaced certificate counts too: ask whether the client is.
+func (s *Server) blockedTries(ctx context.Context, server string) (map[string]store.AttemptRow, error) {
+	rows, err := s.Stats.DB.RefusedNames(ctx, server, s.Now().Add(-refusedWindow), []string{api.ConnRevoked})
+	out := map[string]store.AttemptRow{}
+	for _, a := range rows {
+		out[a.Name] = a
+	}
+	return out, err
+}
+
+// reportBlocked tells the admins that a blocked client tries to connect, once
+// a day per client: somebody is using a lost device.
+func (s *Server) reportBlocked(ctx context.Context, srv api.ServerInfo) {
+	now := s.Now()
+	tries, err := s.blockedTries(ctx, srv.ID)
+	if err != nil {
+		return
+	}
+	for name, a := range tries {
+		if now.Sub(a.Last) > 10*time.Minute {
+			delete(tries, name)
+		}
+	}
+	if len(tries) == 0 {
+		return
+	}
+	certs, err := s.Agent.Server(srv.ID).ListCerts(ctx)
+	if err != nil {
+		return
+	}
+	for _, c := range certs {
+		a, ok := tries[c.Name]
+		if !ok || !c.Current || c.Kind == "server" || c.Status != "revoked" || !s.attempts.tell("blocked "+srv.ID+"/"+c.Name, now) {
+			continue
+		}
+		who, from := c.Name, a.IP
+		if c.Notes != "" {
+			who = c.Notes + " (" + c.Name + ")"
+		}
+		if ip, err := netip.ParseAddr(a.IP); err == nil {
+			if spot, _ := s.ipSpot(ip); spot != nil && spot.Place != "" {
+				from += ", about " + spot.Place
+			}
+		}
+		s.Log.Warn("blocked client tries to connect", "server", srv.ID, "name", c.Name, "from", a.IP)
+		s.notify(ctx, func(n Notify) bool { return n.Blocked }, "Blocked "+who+" tries to connect",
+			fmt.Sprintf("%s is blocked on %s and was refused at %s, from %s.\n\nThe device is switched on and still has its old profile. It cannot get in.",
+				who, cmp.Or(srv.Name, srv.ID), a.Last.In(s.Location).Format("2006-01-02 15:04"), from))
+	}
+}
+
 // reportLoops tells the admins about clients that keep reconnecting now, once
 // a day per client.
 func (s *Server) reportLoops(ctx context.Context, srv api.ServerInfo) {
@@ -217,28 +286,15 @@ func (s *Server) reportLoops(ctx context.Context, srv api.ServerInfo) {
 			continue
 		}
 		k := srv.ID + "/" + l.Name
-		s.attempts.mu.Lock()
-		if s.attempts.loops == nil {
-			s.attempts.loops = map[string]time.Time{}
-		}
-		at, told := s.attempts.loops[k]
-		told = told && now.Sub(at) < loopWindow
-		if !told {
-			s.attempts.loops[k] = now
-		}
-		s.attempts.mu.Unlock()
-		if told {
+		if !s.attempts.tell("loop "+k, now) {
 			continue
 		}
 		if names == nil {
 			names = s.displayNames(ctx, srv.ID, srv.Type)
 		}
-		who, server := l.Name, srv.Name
+		who, server := l.Name, cmp.Or(srv.Name, srv.ID)
 		if n := names[l.Name]; n != "" {
 			who = n + " (" + l.Name + ")"
-		}
-		if server == "" {
-			server = srv.ID
 		}
 		s.Log.Warn("client keeps reconnecting", "server", srv.ID, "name", l.Name, "count", l.Count, "from", l.IPs)
 		s.notify(ctx, func(n Notify) bool { return n.Reconnects }, who+" keeps reconnecting",

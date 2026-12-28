@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { refusedWhy, timeLeft, emergencyText, activeOn, stuck } from './emergency.js';
+import { refusedWhy, timeLeft, emergencyText, activeOn, stuck, triedText } from './emergency.js';
 import { attention } from './home.js';
 
 const now = new Date('2026-12-25T12:00:00Z');
@@ -35,15 +35,26 @@ test('active: only while its time runs', () => {
   assert.deepEqual(activeOn(list, now).map((x) => x.server.id), ['b']);
 });
 
-test('Home: stuck devices and emergency access need attention, revoked ones do not', () => {
-  const refused = [{ name: 'cabin', label: 'Cabin router', kind: 'login', last: at(-3) }, { name: 'gone', kind: 'revoked', revoked: true, last: at(-3) }];
+test('Home: a blocked device that tries to connect', () => {
+  const r = { name: 'phone', label: 'Phone', kind: 'revoked', revoked: true, count: 3, ip: '203.0.113.5', last: at(-5) };
+  assert.match(triedText(r, now), /^3 times, last .+ from 203\.0\.113\.5$/);
+  assert.match(triedText({ ...r, count: 1 }, now), /^5 minutes ago from/);
+  const s = { id: 'o', name: 'VPN', type: 'openvpn', pki_ready: true, openvpn_version: '2.7', refused: [r] };
+  const list = attention([s], { now });
+  assert.equal(list.length, 1);
+  assert.equal(list[0].tone, 'bad');
+  assert.match(list[0].text, /VPN: Phone is blocked and tried to connect 3 times/);
+});
+
+test('Home: stuck devices and emergency access need attention', () => {
+  const refused = [{ name: 'cabin', label: 'Cabin router', kind: 'login', last: at(-3) }, { name: 'gone', kind: 'revoked', revoked: true, count: 1, ip: '203.0.113.5', last: at(-3) }];
   assert.deepEqual(stuck(refused).map((r) => r.name), ['cabin']);
   const s = { id: 'o', name: 'VPN', type: 'openvpn', pki_ready: true, openvpn_version: '2.7', refused, emergency: { client: 'cabin', label: 'Cabin router', until: at(5), state: 'waiting' } };
   const on = attention([s], { now });
-  assert.equal(on.length, 1); // one line about the client, not two
-  assert.match(on[0].text, /emergency access is on for Cabin router/i);
+  assert.deepEqual(on.filter((x) => !/gone/.test(x.text)).length, 1); // one line about the client, not two
+  assert.match(on.find((x) => !/gone/.test(x.text)).text, /emergency access is on for Cabin router/i);
   const off = attention([{ ...s, emergency: undefined }], { now });
-  assert.equal(off.length, 1);
-  assert.match(off[0].text, /Cabin router is back but cannot connect/);
-  assert.equal(off[0].path, '/client?name=cabin');
+  assert.equal(off.length, 2);
+  assert.match(off[1].text, /Cabin router is back but cannot connect/);
+  assert.equal(off[1].path, '/client?name=cabin');
 });

@@ -54,6 +54,7 @@ test('a device is blocked when all its connections are', () => {
   assert.equal(st(c('a')).label, 'Offline');
   assert.deepEqual([st(off('a'), off('b')).label, st(off('a')).tone], ['Blocked', 'bad']);
   assert.match(st(off('a')).detail, /Never online/);
+  assert.match(st(off('a', { tried: { last: new Date(now - 60000).toISOString() } }), off('b')).detail, /^Tried to connect/);
   // Ended and deleted ones cannot connect anyway.
   assert.equal(st(off('a'), c('b', { state: 'ended' }), c('d', { state: 'missing' })).label, 'Blocked');
   assert.equal(st(c('a', { state: 'ended' })).label, 'Offline');

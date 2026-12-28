@@ -61,7 +61,8 @@ const (
 	unplacedOff     = "off"     // there is no database
 )
 
-// MapClient is a client on the map, or (Why) one that is online elsewhere.
+// MapClient is a client on the map, or (Why) one that is online or tries to
+// connect from elsewhere.
 type MapClient struct {
 	store.ClientKey
 	Label    string     `json:"label,omitempty"`
@@ -74,6 +75,8 @@ type MapClient struct {
 	LastSeen *time.Time `json:"last_seen,omitempty"`
 	Spot     *MapSpot   `json:"spot,omitempty"`
 	Why      string     `json:"why,omitempty"`
+	// Tried: blocked, and Spot is where it tried to connect from.
+	Tried *Tried `json:"tried,omitempty"`
 }
 
 // MapPage is GET /api/v1/map.
@@ -138,6 +141,19 @@ func (s *Server) mapPage(ctx context.Context) (MapPage, error) {
 			m.Owner = &MapRef{ID: o.ID, Kind: o.Kind, Name: o.Name}
 			m.Expected = m.Expected || o.Kind == store.OwnerPlace
 			at = append(at, locationKey{store.LocationOwner, strconv.FormatInt(o.ID, 10)})
+		}
+		if c.Tried != nil {
+			// Where it is now, not where it belongs.
+			m.Tried, m.Expected, m.Why = c.Tried, false, unplacedUnknown
+			if ip, err := netip.ParseAddr(c.Tried.IP); err == nil {
+				m.Spot, m.Why = s.ipSpot(ip)
+			}
+			if m.Spot != nil {
+				page.Clients = append(page.Clients, m)
+			} else {
+				page.Unplaced = append(page.Unplaced, m)
+			}
+			return
 		}
 		if !c.Online && c.State != clientOK {
 			return // revoked, ended, or its server does not answer

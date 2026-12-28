@@ -1,6 +1,7 @@
 // Emergency access: one old device that the server refuses is let in for a
 // limited time, to install a new profile on it. And the devices that need it:
 // back online, but turned away. Plain functions, so they can be tested.
+import { relative } from './format.js';
 
 /** Why a device is refused, in a few words for a list (the kinds of attempts.js). */
 const WHY = {
@@ -63,3 +64,8 @@ export const activeOn = (servers, now = new Date()) =>
 
 /** Refused clients that need somebody: not the ones revoked on purpose. */
 export const stuck = (refused) => (refused ?? []).filter((r) => !r.revoked);
+
+/** Blocked clients whose device tries to connect: somebody has it switched on. */
+export const blockedTries = (refused) => (refused ?? []).filter((r) => r.revoked);
+/** "12 times, last 5 minutes ago from 203.0.113.5"; r: { count, last, ip }. */
+export const triedText = (r, now = Date.now()) => `${r.count > 1 ? `${r.count} times, last ` : ''}${relative(r.last, now)} from ${r.ip}`;

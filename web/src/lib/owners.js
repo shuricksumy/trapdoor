@@ -72,6 +72,8 @@ export function deviceStatus({ kind, clients }, nameOf = (id) => id, now = Date.
   if (!b.blocked) return ownerStatus({ kind, clients }, nameOf, now);
   if (!b.open.length) {
     const last = latest(clients);
+    const tried = clients.map((c) => c.tried?.last).filter(Boolean).sort().at(-1);
+    if (tried) return { tone: 'bad', label: 'Blocked', detail: `Tried to connect ${relative(tried, now)}` };
     return { tone: 'bad', label: 'Blocked', detail: last ? `Last online ${relative(last, now)}` : 'Never online' };
   }
   const why = (c) => (c.online ? ', online' : c.state === 'unknown' ? ', does not answer' : '');
