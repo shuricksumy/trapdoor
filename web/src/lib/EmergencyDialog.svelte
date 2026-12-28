@@ -7,6 +7,7 @@
   import { DURATIONS } from './emergency.js';
 
   let { open = $bindable(false), client = null } = $props();
+  const formId = $props.id(); // its own: a page can hold this dialog twice
   let minutes = $state(240);
   let address = $state('');
   let allowRevoked = $state(false);
@@ -49,7 +50,7 @@
 </script>
 
 <Dialog bind:open title="Emergency access for {client?.label || client?.name}">
-  <form id="emergency" onsubmit={start}>
+  <form id={formId} onsubmit={start}>
     <p>For an old device that is back online but refused. It is let in with the profile it has, so that you can reach it at its VPN address and install a new one.</p>
     <ul class="small muted">
       <li>Only this client, and only from its own internet address. Its password and ciphers are not checked, and an expired certificate is accepted.</li>
@@ -79,7 +80,7 @@
   </form>
   {#snippet actions()}
     <button class="btn" onclick={() => (open = false)}>Cancel</button>
-    <button class="btn primary" form="emergency" disabled={busy || !info?.available || !!other || (client?.revoked && !allowRevoked)}>{busy ? 'Turning on…' : extend ? 'Set the time' : 'Turn on'}</button>
+    <button class="btn primary" form={formId} disabled={busy || !info?.available || !!other || (client?.revoked && !allowRevoked)}>{busy ? 'Turning on…' : extend ? 'Set the time' : 'Turn on'}</button>
   {/snippet}
 </Dialog>
 

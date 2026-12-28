@@ -6,6 +6,7 @@
 
   // clients: names of the clients that can use a network.
   let { open = $bindable(false), clients = [], onsaved } = $props();
+  const formId = $props.id(); // its own: a page can hold this dialog twice
 
   let nets = $state(null);
   let error = $state('');
@@ -90,7 +91,7 @@
   {/if}
 
   {#if edit}
-    <form id="namedform" class="form" onsubmit={save}>
+    <form id={formId} class="form" onsubmit={save}>
       <div class="grid">
         <label class="field">
           <span>Name</span>
@@ -158,7 +159,7 @@
   {#snippet actions()}
     {#if edit}
       <button class="btn" onclick={() => (edit = null)}>Back</button>
-      <button class="btn primary" type="submit" form="namedform" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+      <button class="btn primary" type="submit" form={formId} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
     {:else}
       <button class="btn" onclick={() => (open = false)}>Close</button>
       <button class="btn primary" onclick={() => start(null)} disabled={!nets}>Add a network</button>

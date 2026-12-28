@@ -6,6 +6,7 @@
   import Dialog from './Dialog.svelte';
 
   let { onsaved = () => {} } = $props();
+  const formId = $props.id(); // its own: a page can hold this dialog twice
   let open = $state(false);
   let owner = $state(null); // null: a new one
   let clients = $state([]);
@@ -48,7 +49,7 @@
 </script>
 
 <Dialog bind:open title={owner ? `Edit ${owner.name}` : 'Add a person or place'}>
-  <form id="owner" class="form" onsubmit={save}>
+  <form id={formId} class="form" onsubmit={save}>
     {#if error}<div class="banner bad" role="alert">{error}</div>{/if}
     <div class="kinds" role="radiogroup" aria-label="Person or place">
       <label class:on={!place}><input type="radio" bind:group={form.kind} value="person" /><span><strong>Person</strong><small>Moves around with a phone or laptop. Being offline is normal.</small></span></label>
@@ -72,7 +73,7 @@
   </form>
   {#snippet actions()}
     <button class="btn" onclick={() => (open = false)}>Cancel</button>
-    <button class="btn primary" form="owner" type="submit" disabled={busy || !form.name.trim()}>{busy ? 'Saving…' : owner ? 'Save' : 'Add'}</button>
+    <button class="btn primary" form={formId} type="submit" disabled={busy || !form.name.trim()}>{busy ? 'Saving…' : owner ? 'Save' : 'Add'}</button>
   {/snippet}
 </Dialog>
 
