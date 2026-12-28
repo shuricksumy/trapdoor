@@ -188,6 +188,8 @@ each. When a node does not answer, its connection is **not** blocked: the device
 the ones still open, and *Try again* (or *Block* again later) does the rest. If another device uses the same profile, it is
 cut off too.
 
+<img src="screenshots/devices.png" width="720">
+
 A device is *Blocked* while all its connections are, wherever they were blocked. *Unblock* is on each client's own
 page, one by one. Do that only when nobody else could have copied the profiles; otherwise delete the clients and add new
 ones, which have new keys. *Block* on a client's page blocks just that one.
