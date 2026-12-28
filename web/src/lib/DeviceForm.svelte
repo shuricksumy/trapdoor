@@ -7,6 +7,7 @@
   import TargetPicker from './TargetPicker.svelte';
 
   let { owners = [], onsaved = () => {} } = $props();
+  const formId = $props.id(); // its own: a page can hold this dialog twice
   let open = $state(false);
   let device = $state(null); // null: a new one
   let give = $state([]);
@@ -53,7 +54,7 @@
 </script>
 
 <Dialog bind:open title={device ? `Edit ${device.name}` : 'Add a device'}>
-  <form id="device" class="form" onsubmit={save}>
+  <form id={formId} class="form" onsubmit={save}>
     {#if error}<div class="banner bad" role="alert">{error}</div>{/if}
     <label class="field">
       <span>Device name</span>
@@ -69,7 +70,7 @@
   </form>
   {#snippet actions()}
     <button class="btn" onclick={() => (open = false)}>Cancel</button>
-    <button class="btn primary" form="device" type="submit" disabled={busy || !form.name.trim()}>{busy ? 'Saving…' : device ? 'Save' : 'Add'}</button>
+    <button class="btn primary" form={formId} type="submit" disabled={busy || !form.name.trim()}>{busy ? 'Saving…' : device ? 'Save' : 'Add'}</button>
   {/snippet}
 </Dialog>
 

@@ -8,6 +8,7 @@
   import Dialog from './Dialog.svelte';
 
   let { open = $bindable(false), row = null, data = null, onsaved = () => {} } = $props();
+  const formId = $props.id(); // its own: a page can hold this dialog twice
   let form = $state(null);
   let own = $state({});
   let error = $state('');
@@ -54,7 +55,7 @@
 
 <Dialog bind:open title={row ? `Limits of ${clientName(row.name)}` : 'Defaults for every client'}>
   {#if form}
-    <form class="dlg" onsubmit={save} id="limits-form">
+    <form class="dlg" onsubmit={save} id={formId}>
       <!-- In the legend: a disabled fieldset keeps its legend's controls usable. -->
       {#snippet group(key, title)}
         <legend>
@@ -112,7 +113,7 @@
   {/if}
   {#snippet actions()}
     <button class="btn" onclick={() => (open = false)}>Cancel</button>
-    <button class="btn primary" type="submit" form="limits-form" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+    <button class="btn primary" type="submit" form={formId} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
   {/snippet}
 </Dialog>
 

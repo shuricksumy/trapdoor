@@ -6,6 +6,7 @@
   import Dialog from './Dialog.svelte';
 
   let { peers = [], onsaved = async () => {}, onadded = () => {} } = $props();
+  const formId = $props.id(); // its own: a page can hold this dialog twice
 
   // Add (one or several) and edit: one form. Empty settings use the
   // server's client defaults (shown as placeholders).
@@ -126,7 +127,7 @@
 </script>
 
 <Dialog bind:open={formOpen} title={mode === 'edit' ? `Edit ${editing}` : 'Add clients'}>
-  <form id="peerform" class="form" onsubmit={submit}>
+  <form id={formId} class="form" onsubmit={submit}>
     {#if formError}<div class="banner bad" role="alert">{formError}</div>{/if}
     {#if mode !== 'edit'}
       <div class="seg" role="radiogroup" aria-label="How many">
@@ -232,7 +233,7 @@
   </form>
   {#snippet actions()}
     <button class="btn" onclick={() => (formOpen = false)}>Cancel</button>
-    <button class="btn primary" form="peerform" type="submit" disabled={busy || (mode !== 'edit' && !nameOk) || (mode === 'add' && form.ownKey && !form.publicKey.trim())}>
+    <button class="btn primary" form={formId} type="submit" disabled={busy || (mode !== 'edit' && !nameOk) || (mode === 'add' && form.ownKey && !form.publicKey.trim())}>
       {busy ? 'Saving…' : mode === 'edit' ? 'Save' : mode === 'bulk' ? `Add ${form.count || ''} clients` : 'Add client'}
     </button>
   {/snippet}

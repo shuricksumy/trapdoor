@@ -10,6 +10,7 @@
 
   // peer: from GET /peers; defaults: GET /settings; subnet: the VPN network
   let { open = $bindable(false), peer = null, defaults = null, subnet = '', onsaved } = $props();
+  const formId = $props.id(); // its own: a page can hold this dialog twice
 
   const ALL = ['0.0.0.0/0', '::/0'];
   let f = $state(null);
@@ -96,7 +97,7 @@
 
 <Dialog bind:open title="Network for {peer?.name ?? ''}">
   {#if f}
-    <form id="wgnetform" class="form" onsubmit={save}>
+    <form id={formId} class="form" onsubmit={save}>
       {#if error}<div class="banner bad" role="alert">{error}</div>{/if}
       <label class="field">
         <span>VPN address</span>
@@ -155,7 +156,7 @@
   {/if}
   {#snippet actions()}
     <button class="btn" type="button" onclick={() => (open = false)}>Cancel</button>
-    <button class="btn primary" type="submit" form="wgnetform" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+    <button class="btn primary" type="submit" form={formId} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
   {/snippet}
 </Dialog>
 

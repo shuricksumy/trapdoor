@@ -5,6 +5,7 @@
   import Dialog from './Dialog.svelte';
 
   let { onsaved = () => {} } = $props();
+  const formId = $props.id(); // its own: a page can hold this dialog twice
   let open = $state(false);
   let of = $state({ name: '', node: null, server: null });
   let value = $state('');
@@ -38,7 +39,7 @@
 </script>
 
 <Dialog bind:open title="What is {of.name} for?">
-  <form id="purpose" onsubmit={save}>
+  <form id={formId} onsubmit={save}>
     <label class="field">
       <span>Description</span>
       <input bind:value maxlength="80" autocomplete="off" placeholder="e.g. Reach home, or Private internet abroad" />
@@ -47,6 +48,6 @@
   </form>
   {#snippet actions()}
     <button class="btn" onclick={() => (open = false)}>Cancel</button>
-    <button class="btn primary" form="purpose" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+    <button class="btn primary" form={formId} type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
   {/snippet}
 </Dialog>

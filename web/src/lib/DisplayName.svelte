@@ -6,6 +6,7 @@
   import Dialog from './Dialog.svelte';
 
   let { open = $bindable(false), name = '', notes = '', onsaved = () => {} } = $props();
+  const formId = $props.id(); // its own: a page can hold this dialog twice
   let value = $state('');
   let busy = $state(false);
   let error = $state('');
@@ -36,7 +37,7 @@
 </script>
 
 <Dialog bind:open title="Display name">
-  <form id="naming" class="form" onsubmit={save}>
+  <form id={formId} class="form" onsubmit={save}>
     {#if error}<div class="banner bad" role="alert">{error}</div>{/if}
     <label class="field">
       <span>Display name of <span class="mono">{name}</span></span>
@@ -46,7 +47,7 @@
   </form>
   {#snippet actions()}
     <button class="btn" onclick={() => (open = false)}>Cancel</button>
-    <button class="btn primary" form="naming" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+    <button class="btn primary" form={formId} type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
   {/snippet}
 </Dialog>
 

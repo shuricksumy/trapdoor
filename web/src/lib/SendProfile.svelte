@@ -6,6 +6,7 @@
   // Send a client its profile (OpenVPN) or config (WireGuard, AmneziaWG) by
   // email, with how to set it up. qr: base64 GIF of the config's QR code.
   let { open = $bindable(false), name = '', email = '', qr = '', onsent = () => {} } = $props();
+  const formId = $props.id(); // its own: a page can hold this dialog twice
 
   let to = $state('');
   let note = $state('');
@@ -44,7 +45,7 @@
   {#if ready === false}
     <p>Email is not set up or turned off: see <a href="/account">Account → Email</a>.</p>
   {:else}
-    <form id="sendform" class="form" onsubmit={send}>
+    <form id={formId} class="form" onsubmit={send}>
       {#if error}<div class="banner bad" role="alert">{error}</div>{/if}
       <label class="field">
         <span>Email address</span>
@@ -64,7 +65,7 @@
   {#snippet actions()}
     <button class="btn" onclick={() => (open = false)}>Cancel</button>
     {#if ready !== false}
-      <button class="btn primary" type="submit" form="sendform" disabled={busy || !to.trim()}>{busy ? 'Sending…' : 'Send'}</button>
+      <button class="btn primary" type="submit" form={formId} disabled={busy || !to.trim()}>{busy ? 'Sending…' : 'Send'}</button>
     {/if}
   {/snippet}
 </Dialog>

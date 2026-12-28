@@ -5,6 +5,7 @@
   import Dialog from './Dialog.svelte';
 
   let { open = $bindable(false), name = '', label = '', note = '', onsaved = () => {} } = $props();
+  const formId = $props.id(); // its own: a page can hold this dialog twice
   let value = $state('');
   let busy = $state(false);
   let was = false;
@@ -25,7 +26,7 @@
 </script>
 
 <Dialog bind:open title="Note about {label || name}">
-  <form id="note" class="form" onsubmit={save}>
+  <form id={formId} class="form" onsubmit={save}>
     <label class="field">
       <span>Note</span>
       <textarea bind:value rows="7" maxlength="2000" placeholder={'e.g. Raspberry Pi in the attic.\nSSH on port 22, web page on port 80.'}></textarea>
@@ -34,7 +35,7 @@
   </form>
   {#snippet actions()}
     <button class="btn" onclick={() => (open = false)}>Cancel</button>
-    <button class="btn primary" form="note" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+    <button class="btn primary" form={formId} type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
   {/snippet}
 </Dialog>
 

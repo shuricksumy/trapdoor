@@ -5,6 +5,7 @@
   import Dialog from './Dialog.svelte';
 
   let { open = $bindable(false), name, online = false, onsaved } = $props();
+  const formId = $props.id(); // its own: a page can hold this dialog twice
 
   let server = $state(null);
   let form = $state(null);
@@ -126,7 +127,7 @@
   {#if !form && !error}
     <p class="muted">Loading…</p>
   {:else if form}
-    <form id="netform" class="form" onsubmit={save}>
+    <form id={formId} class="form" onsubmit={save}>
       <label class="field">
         <span>VPN address</span>
         <input bind:value={form.static_ip} placeholder={server?.subnet ? `Automatic (from ${server.subnet})` : 'Automatic'} inputmode="decimal" autocomplete="off" />
@@ -208,7 +209,7 @@
       <button class="btn" onclick={reconnect}>Reconnect now</button>
     {/if}
     <button class="btn" onclick={() => (open = false)}>{saved ? 'Done' : 'Cancel'}</button>
-    <button class="btn primary" type="submit" form="netform" disabled={busy || !form}>{busy ? 'Saving…' : 'Save'}</button>
+    <button class="btn primary" type="submit" form={formId} disabled={busy || !form}>{busy ? 'Saving…' : 'Save'}</button>
   {/snippet}
 </Dialog>
 

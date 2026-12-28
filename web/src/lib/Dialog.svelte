@@ -1,6 +1,7 @@
 <script>
   // Native <dialog>: focus trap, Esc and backdrop handling come for free.
   let { open = $bindable(false), title, wide = false, children, actions } = $props();
+  const titleId = $props.id();
   let el;
 
   $effect(() => {
@@ -10,9 +11,9 @@
   });
 </script>
 
-<dialog class:wide bind:this={el} onclose={() => (open = false)} onclick={(e) => e.target === el && (open = false)} aria-labelledby="dlg-title">
+<dialog class:wide bind:this={el} onclose={() => (open = false)} onclick={(e) => e.target === el && (open = false)} aria-labelledby={titleId}>
   <div class="inner">
-    <h2 id="dlg-title">{title}</h2>
+    <h2 id={titleId}>{title}</h2>
     {@render children?.()}
     {#if actions}<div class="actions">{@render actions()}</div>{/if}
   </div>

@@ -8,6 +8,7 @@
   import WorldMap from './WorldMap.svelte';
 
   let { onsaved = () => {} } = $props();
+  const formId = $props.id(); // its own: a page can hold this dialog twice
   let open = $state(false);
   let of = $state({ kind: 'device', item: '', name: '' });
   let form = $state({ mode: 'ip', coords: '', name: '' });
@@ -50,7 +51,7 @@
 </script>
 
 <Dialog bind:open wide title="Where is {of.name}?">
-  <form id="location" class="form" onsubmit={save}>
+  <form id={formId} class="form" onsubmit={save}>
     {#if error}<div class="banner bad" role="alert">{error}</div>{/if}
     <div class="modes" role="radiogroup" aria-label="Location">
       <label class:on={form.mode === 'ip'}><input type="radio" bind:group={form.mode} value="ip" /><span><strong>By IP address</strong><small>{byIP}</small></span></label>
@@ -74,7 +75,7 @@
   </form>
   {#snippet actions()}
     <button class="btn" onclick={() => (open = false)}>Cancel</button>
-    <button class="btn primary" form="location" type="submit" disabled={busy || (form.mode === 'set' && !spot)}>{busy ? 'Saving…' : 'Save'}</button>
+    <button class="btn primary" form={formId} type="submit" disabled={busy || (form.mode === 'set' && !spot)}>{busy ? 'Saving…' : 'Save'}</button>
   {/snippet}
 </Dialog>
 
