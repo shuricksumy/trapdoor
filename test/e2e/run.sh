@@ -464,7 +464,7 @@ fast_down=$(speed down) || fail "no download through the tunnel"
 limits() { curl -fsS -b "$JAR" -H "Origin: $WEB" -H "Content-Type: application/json" -X "$1" ${3:+-d "$3"} "$WEB/api/v1/servers/openvpn/limits$2"; }
 limits PUT /clients/alice '{"down":2000,"up":2000}' >"$WORK/lim1.json" || fail "save alice's speed"
 grep -q '"applied":true' "$WORK/lim1.json" || fail "speed rules not applied: $(cat "$WORK/lim1.json")"
-TUN=$(ip -o link show | awk -F': ' '$2 ~ /^tun[0-9]+$/ { print $2; exit }')
+TUN=$(ip -o link show | awk -F': ' '$2 ~ /^tun[0-9]+$/ && !n++ { print $2 }') # reads to the end: leaving early can end ip, and this script, with SIGPIPE
 tc class show dev "$TUN" | grep -q "rate 2Mbit" || fail "no HTB class on $TUN: $(tc class show dev "$TUN")"
 slow_down=$(speed down) || fail "download with a limit"
 slow_up=$(speed up) || fail "upload with a limit"
