@@ -774,6 +774,29 @@ PY
 	api -X PUT -d '{"disabled":false}' "$API/v1/servers/tdwg0/peers/wgalice" >/dev/null
 	wait_for 30 wgping || fail "enabled client cannot get through" # its next handshake, up to ~15s
 	[[ $(wg show tdwg0 listen-port) == "$port_before" ]] || fail "interface was restarted"
+	log "a lost device: one call blocks its OpenVPN and WireGuard connections while both are up"
+	api -d '{"name":"lost"}' "$API/v1/servers/openvpn/certs" >/dev/null || fail "add the lost phone"
+	api "$API/v1/servers/openvpn/certs/lost/ovpn" >"$WORK/lost.ovpn"
+	openvpn --config "$WORK/lost.ovpn" >"$WORK/lost.log" 2>&1 &
+	LOST=$!
+	PIDS+=($LOST)
+	wait_for 15 online lost || fail "the lost phone is not online: $(tail -5 "$WORK/lost.log")"
+	dev=$(webj -d '{"name":"Lost phone"}' "$WEB/api/v1/devices" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])') || fail "add a device"
+	webj -d '{"add":[{"server":"openvpn","name":"lost"},{"server":"tdwg0","name":"wgalice"}]}' "$WEB/api/v1/devices/$dev/clients" >/dev/null || fail "put the connections on the device"
+	webj -X POST "$WEB/api/v1/devices/$dev/block" >"$WORK/block.json" || fail "block the device"
+	python3 - "$WORK/block.json" <<'PY' || fail "block: $(cat "$WORK/block.json")"
+import json, sys
+r = json.load(open(sys.argv[1]))["results"]
+assert len(r) == 2 and all(x["blocked"] and not x.get("error") for x in r), r
+PY
+	wait_for 5 offline lost || fail "the blocked phone is still online with OpenVPN"
+	! wgping || fail "the blocked phone still gets through WireGuard"
+	kill "$LOST" 2>/dev/null || true
+	connect "$WORK/lost.ovpn" "$WORK/lost2.log" && fail "the blocked phone connected again"
+	webj -X POST "$WEB/api/v1/servers/openvpn/certs/lost/unrevoke" >/dev/null || fail "unblock the phone's OpenVPN client"
+	connect "$WORK/lost.ovpn" "$WORK/lost3.log" || fail "the unblocked phone cannot connect: $(tail -5 "$WORK/lost3.log")"
+	! wgping || fail "unblocking OpenVPN also unblocked WireGuard"
+	log "the phone was cut off on both servers; unblocked on OpenVPN alone it connects there again"
 	ip netns exec twc wg-quick down /etc/wireguard/tdwc.conf >/dev/null 2>&1 || true
 	api -X DELETE "$API/v1/servers/tdwg0" || fail "remove WireGuard server"
 	! ip link show tdwg0 >/dev/null 2>&1 || fail "tdwg0 still there after remove"

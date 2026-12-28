@@ -3,8 +3,9 @@
   import { api } from './api.js';
   import { bytes } from './format.js';
   import { navigate, readOnly, toast } from './state.svelte.js';
-  import { keyOf, labelOf, lastOnline, ownerPage, ownerStatus, ownerTotals, sendable, shares } from './owners.js';
+  import { blockState, deviceStatus, keyOf, labelOf, lastOnline, ownerPage, ownerTotals, sendable, shares } from './owners.js';
   import AssignDialog from './AssignDialog.svelte';
+  import BlockDevice from './BlockDevice.svelte';
   import DeviceForm from './DeviceForm.svelte';
   import DeviceConnections from './DeviceConnections.svelte';
   import Dialog from './Dialog.svelte';
@@ -18,7 +19,7 @@
 
   let { device, page, nameOf, reload } = $props();
   const owner = $derived(page.owners.find((o) => o.id === device.owner_id) ?? null);
-  const st = $derived(ownerStatus({ kind: owner?.kind ?? 'person', clients: device.clients }, nameOf));
+  const st = $derived(deviceStatus({ kind: owner?.kind ?? 'person', clients: device.clients }, nameOf));
   const t = $derived(ownerTotals(device.clients));
   const canSend = $derived(owner && device.clients.some(sendable));
 
@@ -34,7 +35,9 @@
   let locate = $state();
   let adding = $state(false);
   let sending = $state(false);
+  let blocking = $state(false);
   let removing = $state(false);
+  const canBlock = $derived(blockState(device.clients).open.length > 0);
   let busy = $state(false);
   async function remove() {
     busy = true;
@@ -64,6 +67,7 @@
     <button class="btn" onclick={() => (adding = true)}>Use existing connections</button>
     <button class="btn" onclick={() => locate.edit('device', device.id, device.name)}>Location</button>
     <button class="btn" onclick={() => form.edit(device)}>Edit</button>
+    {#if canBlock}<button class="btn danger" onclick={() => (blocking = true)}>Block</button>{/if}
     <button class="btn danger" onclick={() => (removing = true)}>Delete</button>
   </div>
 </header>
@@ -92,6 +96,7 @@
 <DeviceForm bind:this={form} owners={page.owners} onsaved={reload} />
 <AssignDialog bind:open={adding} target={{ type: 'device', id: device.id, name: device.name, kind: owner?.kind }} {page} onsaved={reload} />
 {#if owner}<SendOwner bind:open={sending} owner={{ ...owner, clients: device.clients }} title="Email the profiles of {device.name}" servers={page.servers} onsent={reload} />{/if}
+<BlockDevice bind:open={blocking} {device} {nameOf} {reload} />
 <Dialog bind:open={removing} title="Delete {device.name}?">
   <p>Only the device and its comment are deleted. {device.clients.length ? (owner ? `Its connections keep working and stay with ${owner.name}, without a device.` : 'Its connections keep working and belong to nobody.') : ''}</p>
   {#snippet actions()}

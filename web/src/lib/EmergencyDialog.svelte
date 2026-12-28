@@ -75,7 +75,7 @@
       <span class="hint">{client?.ip ? 'From its last attempt. If it changes, trapdoor follows it.' : 'Leave empty if you do not know it: trapdoor finds it when the device tries to connect.'}</span>
     </label>
     {#if client?.revoked}
-      <label class="check revoked"><input type="checkbox" bind:checked={allowRevoked} /><span><strong>Let it in although it is revoked.</strong> Somebody revoked this client. If the device was lost or stolen, whoever has it now gets in too.</span></label>
+      <label class="check revoked"><input type="checkbox" bind:checked={allowRevoked} /><span><strong>Let it in although it is blocked.</strong> Somebody blocked this client. If the device was lost or stolen, whoever has it now gets in too.</span></label>
     {/if}
   </form>
   {#snippet actions()}

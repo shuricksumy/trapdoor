@@ -3,7 +3,7 @@
 
 export const KINDS = {
   login: { label: 'Wrong password or code', tone: 'bad', hint: 'The certificate is right, the password or authenticator code is not. Check the client’s two-factor login on the Clients page.' },
-  revoked: { label: 'Certificate revoked', tone: 'bad', hint: 'This client was revoked. Restore it, or issue a new certificate and send the new profile.' },
+  revoked: { label: 'Certificate revoked', tone: 'bad', hint: 'This client is blocked. Unblock it, or issue a new certificate and send the new profile.' },
   expired: { label: 'Certificate expired', tone: 'bad', hint: 'Renew the certificate on the Clients page and send the new profile.' },
   cert: { label: 'Certificate not accepted', tone: 'bad', hint: 'The profile belongs to another server or an earlier certificate authority. Send a new profile.' },
   key: { label: 'Wrong TLS key', tone: 'warn', hint: 'An old profile, a profile of another server, or a scanner.' },

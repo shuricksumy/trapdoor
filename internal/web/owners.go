@@ -112,6 +112,7 @@ func (s *Server) registerOwnerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/devices/{id}", s.handleUpdateDevice)
 	mux.HandleFunc("DELETE /api/v1/devices/{id}", s.handleRemoveDevice)
 	mux.HandleFunc("POST /api/v1/devices/{id}/clients", s.handleAssignDevice)
+	mux.HandleFunc("POST /api/v1/devices/{id}/block", s.handleBlockDevice)
 	mux.HandleFunc("GET /api/v1/node-descriptions", s.handleNodeInfos)
 	mux.HandleFunc("PUT /api/v1/node-descriptions", s.handleSetNodeInfo)
 	mux.HandleFunc("GET /api/v1/servers/{server}/owners", s.handleServerOwners)

@@ -8,7 +8,7 @@ export const clientPage = (name) => `/client?name=${encodeURIComponent(name)}`;
 /** The pills next to a client's name: is it online, and is something wrong with it. */
 export function clientPills({ cert, peer, online, alwaysOn = false, warnDays = 30 }) {
   const out = [online ? { tone: 'ok', label: 'Online' } : { tone: alwaysOn ? 'bad' : 'off', label: 'Offline' }];
-  if (peer?.disabled) out.push({ tone: 'warn', label: 'Disabled' });
+  if (peer?.disabled) out.push({ tone: 'bad', label: 'Blocked' });
   else if (peer?.expired) out.push({ tone: 'bad', label: 'Ended' });
   if (cert) {
     const st = certState(cert, warnDays);
@@ -81,7 +81,7 @@ const DAY = 86400e3;
  * live (GET /sessions' list), uptime (its clients, for when they were last
  * seen), month (this month's users from /stats), staticIPs, emails, notify, info (GET /client-info), owners (name → { id, kind, name, device }),
  * refused, emergency (a name → truthy function), warnDays.
- * state: 'ok', 'expiring', 'expired' or 'off' (revoked / disabled).
+ * state: 'ok', 'expiring', 'expired' or 'off' (blocked: revoked / disabled).
  */
 export function clientRows(list, ctx = {}, now = Date.now()) {
   const by = (rows) => new Map((rows ?? []).map((x) => [x.name, x]));
@@ -125,13 +125,13 @@ export function clientRows(list, ctx = {}, now = Date.now()) {
 }
 
 /** The tabs over the list; which: whether a row belongs. */
-export const listFilters = (offLabel = 'Revoked') => [
+export const listFilters = () => [
   { key: 'all', label: 'All', which: () => true },
   { key: 'online', label: 'Online', which: (r) => r.online },
   { key: 'offline', label: 'Offline', which: (r) => !r.online && r.state !== 'off' },
   { key: 'expiring', label: 'End soon', which: (r) => r.state === 'expiring' },
   { key: 'expired', label: 'Ended', which: (r) => r.state === 'expired' },
-  { key: 'off', label: offLabel, which: (r) => r.state === 'off' },
+  { key: 'off', label: 'Blocked', which: (r) => r.state === 'off' },
 ];
 
 // The columns the list sorts by. value: what is compared, null when a client

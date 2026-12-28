@@ -42,7 +42,7 @@
   async function kick(s) {
     try {
       await api(`/sessions/${s.client_id}`, { method: 'DELETE' });
-      toast(`Disconnected ${clientName(s.name)}. Their client reconnects on its own unless you revoke it.`);
+      toast(`Disconnected ${clientName(s.name)}. Their client reconnects on its own unless you block it.`);
       await load();
     } catch (e) {
       toast(e.message, 'bad');

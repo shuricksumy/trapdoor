@@ -95,7 +95,11 @@ func (s *Server) handleUpdatePeer(w http.ResponseWriter, r *http.Request) {
 		s.agentError(w, err)
 		return
 	}
-	s.audit(r, "peer.update", name)
+	action := "peer.update"
+	if req.Disabled != nil {
+		action = map[bool]string{true: "peer.disable", false: "peer.enable"}[*req.Disabled]
+	}
+	s.audit(r, action, name)
 	httpx.WriteJSON(w, http.StatusOK, p)
 }
 

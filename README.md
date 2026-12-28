@@ -121,13 +121,13 @@ each device may reach, and back it all up.
   valid, and organization names, in the setup and on the Server page; kept in easyrsa's
   `vars` file, so easyrsa on the same folder makes the same certificates
   ([how](docs/guide.md#certificate-settings-easyrsa-vars))
-- **Clients**: create, download the `.ovpn` profile, revoke, restore, renew (also in bulk),
+- **Clients**: create, download the `.ovpn` profile, block, unblock, renew (also in bulk),
   optional key passphrase; a display name ("Anna's phone") shown on every page; warnings
   before certificates expire; the CRL renewed before it ends (an expired CRL locks out every
   client)
 - **People & places**: people, places (a home with its routers) and their devices, with each
   device's connections by node, who is online, the traffic of all their connections, and all
-  their profiles in one email ([how](docs/guide.md#people--places))
+  their profiles in one email; a lost device is blocked on every node with one button ([how](docs/guide.md#people--places))
 - **World map** on Home: nodes, clients and the lines between them, by IP address (looked up on your
   own server) or at a fixed location, and where each client, device or person connected from over
   time ([how](docs/guide.md#the-map))

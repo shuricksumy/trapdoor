@@ -54,10 +54,34 @@ export function ownerStatus({ kind, clients }, nameOf = (id) => id, now = Date.n
   return { tone: 'off', label: 'Offline', detail: seen };
 }
 
+/**
+ * How much of a device is blocked: { blocked, open, all }. open: connections
+ * that still work, or whose server cannot be asked. Deleted and ended ones
+ * cannot connect anyway.
+ */
+export function blockState(clients) {
+  const isBlocked = (c) => c.state === 'off' && !c.online;
+  const blocked = clients.filter(isBlocked).length;
+  const open = clients.filter((c) => !isBlocked(c) && (c.online || (c.state !== 'ended' && c.state !== 'missing')));
+  return { blocked, open, all: blocked + open.length };
+}
+
+/** ownerStatus of a device: also is it blocked, which it is when all its connections are. */
+export function deviceStatus({ kind, clients }, nameOf = (id) => id, now = Date.now()) {
+  const b = blockState(clients);
+  if (!b.blocked) return ownerStatus({ kind, clients }, nameOf, now);
+  if (!b.open.length) {
+    const last = latest(clients);
+    return { tone: 'bad', label: 'Blocked', detail: last ? `Last online ${relative(last, now)}` : 'Never online' };
+  }
+  const why = (c) => (c.online ? ', online' : c.state === 'unknown' ? ', does not answer' : '');
+  return { tone: 'warn', label: `Partly blocked, ${b.blocked} of ${b.all}`, detail: `Not blocked: ${b.open.map((c) => `${labelOf(c)} (${nameOf(c.server)}${why(c)})`).join('; ')}` };
+}
+
 /** The pill of one connection. */
 export function connectionPill(c, kind = 'person') {
   if (c.online) return { tone: 'ok', label: 'Online' };
-  if (c.state === 'off') return { tone: 'warn', label: 'Turned off', title: 'Revoked or disabled' };
+  if (c.state === 'off') return { tone: 'bad', label: 'Blocked', title: 'Unblock it on its own page' };
   if (c.state === 'ended') return { tone: 'bad', label: 'Ended', title: 'Past its end date' };
   if (c.state === 'missing') return { tone: 'bad', label: 'Deleted', title: 'Its server does not have this client any more' };
   if (c.state === 'unknown') return { tone: 'warn', label: 'Not known', title: 'Its server or node does not answer' };

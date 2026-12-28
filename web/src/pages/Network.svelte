@@ -239,7 +239,7 @@
                 <tr class:off={p.disabled || p.expired}>
                   <td data-label="Client">
                     <span class="who"><i class="dot" class:on={p.connected} title={p.connected ? 'Connected' : 'Not connected'}></i><strong>{p.name}</strong>{#if p.lan?.length}<span class="router">router</span>{/if}</span>
-                    {#if p.disabled}<span class="faint small block">disabled</span>{:else if p.expired}<span class="faint small block">expired</span>{:else if p.notes}<span class="faint small block">{p.notes}</span>{/if}
+                    {#if p.disabled}<span class="faint small block">blocked</span>{:else if p.expired}<span class="faint small block">expired</span>{:else if p.notes}<span class="faint small block">{p.notes}</span>{/if}
                   </td>
                   <td class="mono" data-label="Address">{p.address}</td>
                   <td data-label="Behind it" class="tagcell">{@render tags('l:' + p.name, (p.lan ?? []).map((r) => ({ t: r, cls: 'mono lan' })), '–')}</td>

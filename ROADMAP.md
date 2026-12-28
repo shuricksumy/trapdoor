@@ -143,6 +143,7 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
       profiles in one email, and what each server is for
 - [x] Devices of people and places, with their connections by node and a button to add a missing one;
       what each node is for; search and pages for long lists
+- [x] Block a lost device: all its connections on every node at once, with how it went for each
 - [x] World map on Home: nodes and clients, by IP address (DB-IP's free file, looked up locally) or at a
       fixed location
 - [x] The map on every server's Overview, with its own clients

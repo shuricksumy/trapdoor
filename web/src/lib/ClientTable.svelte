@@ -11,9 +11,9 @@
   import Pager from './Pager.svelte';
   import { paginate, savedSize } from './pager.js';
 
-  let { rows, loaded = false, offLabel = 'Revoked', empty = '', selecting = false, selected = $bindable(new Set()), actions } = $props();
+  let { rows, loaded = false, empty = '', selecting = false, selected = $bindable(new Set()), actions } = $props();
 
-  const filters = $derived(listFilters(offLabel));
+  const filters = $derived(listFilters());
   const wanted = route.query.get('show') ?? 'all';
   // 'revoked' and 'valid': addresses from before 0.20
   let filter = $state({ revoked: 'off', valid: 'all' }[wanted] ?? wanted);
@@ -107,7 +107,7 @@
               </td>
               <td class="c-status">
                 <div class="state">
-                {#if r.state === 'off'}<span class="pill {offLabel === 'Revoked' ? 'bad' : 'warn'}">{offLabel}</span>
+                {#if r.state === 'off'}<span class="pill bad">Blocked</span>
                 {:else if r.online}<span class="pill ok">Online</span><span class="faint small when" title="Since {dateTime(r.since)}">{duration((now - new Date(r.since)) / 1000)}</span>
                 {:else}<span class="pill {r.alwaysOn ? 'bad' : 'off'}" title={r.alwaysOn ? 'It should always be online' : undefined}>Offline</span><span class="faint small when" title={dateTime(r.lastSeen)}>{r.lastSeen ? relative(r.lastSeen, now) : 'never online'}</span>{/if}
                 </div>

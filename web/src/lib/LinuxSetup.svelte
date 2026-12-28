@@ -92,7 +92,7 @@
         {@render cmd(s.status)}
         {@render cmd(s.log)}
         {#if !vpn}
-          <p><strong>No “latest handshake”</strong> in the first one: the server does not answer. Check that the client is not disabled, and that the machine can reach the server's address and UDP port.</p>
+          <p><strong>No “latest handshake”</strong> in the first one: the server does not answer. Check that the client is not blocked, and that the machine can reach the server's address and UDP port.</p>
           {#if dns}<p><strong><code>resolvconf: command not found</code> in the log:</strong> the DNS tool from step 3 is missing.</p>{/if}
         {/if}
         {#if asks}

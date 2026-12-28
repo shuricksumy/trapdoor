@@ -111,10 +111,10 @@ copy the edited directory there.
 - whether it is online and for how long, or when it was last online,
 - its VPN address (OpenVPN: the current or the fixed one), this month's traffic, and until when
   it is valid,
-- what is wrong with it, if anything: ends soon, ended, revoked or disabled, refused, or under
+- what is wrong with it, if anything: ends soon, ended, blocked, refused, or under
   [emergency access](#emergency-access-for-an-old-device).
 
-The tabs filter (online, offline, end soon, ended, revoked or disabled), the search finds names,
+The tabs filter (online, offline, end soon, ended, blocked), the search finds names,
 addresses, email addresses and notes, and a click on a column's title sorts by it (again: the other way round). *Profile* or
 *Config* gives the device what it needs to connect; *Details* opens its page, where every action is, so nothing is
 changed by a wrong click in the list. OpenVPN's
@@ -180,6 +180,22 @@ work as before. *Unassign* never disconnects or deletes a client. When a person 
 and belong to nobody; when a device is deleted, its connections stay with its person or place. A deleted client, or a
 removed server, is forgotten here too.
 
+### Block a lost device
+
+*Block* on a device's page cuts off every connection on it at once, on every node: OpenVPN certificates are revoked,
+WireGuard and AmneziaWG clients are taken off their server, and live sessions are dropped. Afterwards it lists how it went for
+each. When a node does not answer, its connection is **not** blocked: the device then shows *Partly blocked, 2 of 3* with
+the ones still open, and *Try again* (or *Block* again later) does the rest. If another device uses the same profile, it is
+cut off too.
+
+A device is *Blocked* while all its connections are, wherever they were blocked. *Unblock* is on each client's own
+page, one by one. Do that only when nobody else could have copied the profiles; otherwise delete the clients and add new
+ones, which have new keys. *Block* on a client's page blocks just that one.
+
+It blocks the VPN only: passwords and accounts on the device need their own care.
+
+### Their pages
+
 The page of a person, a place or a device has [the map](#the-map) of where they connected from on top, the connections
 below it, and beside them what the nodes are for and which of them are used. It also has:
 
@@ -188,7 +204,7 @@ below it, and beside them what the nodes are for and which of them are used. It 
 - *Email the profiles*: the ticked profiles and configs in **one email**, with what each is for and how to set it up.
   It goes to the person's email, or to the place's contact: whoever looks after it. Nothing else is sent to these
   addresses. A device's page can send just its own. The files are private keys, so untick what is not needed. A client
-  with its own key, or one that is revoked, disabled or ended, cannot be sent. Needs [email](#email).
+  with its own key, or one that is blocked or ended, cannot be sent. Needs [email](#email).
 
 Connections of a place can be marked [*Always on*](#clients-and-a-clients-page) when they are assigned, so Home says
 when one is offline. A click on a connection opens its client page with every action, such as *Check*, *Set up on
@@ -813,7 +829,7 @@ expire soon for OpenVPN, clients whose end date is near for WireGuard and Amnezi
 scripts, backup and removal. Picking another server in the server bar opens its Overview.
 
 Next to OpenVPN, the agent can run WireGuard servers (so far through the
-[agent API](api.md#wireguard)). In the web UI, use "Add a server" to create one; its Clients page adds devices, shows the config with a QR code and disables or deletes them. Each server is a network
+[agent API](api.md#wireguard)). In the web UI, use "Add a server" to create one; its Clients page adds devices, shows the config with a QR code and blocks or deletes them. Each server is a network
 interface with its own port and subnet, e.g. `wg0` on UDP 51820 with `10.9.0.0/24`:
 
 - The agent keeps each server in `TD_WIREGUARD_DIR` (default `/etc/wireguard`):
@@ -1124,7 +1140,7 @@ out). The web process needs to reach `api.telegram.org`.
 (every server type), answers "why can't this device
 connect?" or "why can't it reach that address?" in one sentence, followed by every step checked:
 
-- **Client**: the certificate is valid, revoked or expiring, and how it logs in (WireGuard: on,
+- **Client**: the certificate is valid, blocked (revoked) or expiring, and how it logs in (WireGuard: on,
   off or past its end date). A name with sessions or attempts but no certificate in trapdoor
   (certificates from another CA, names from `x509-username-field`) skips this step; the rest is
   checked as usual.
@@ -1162,7 +1178,7 @@ reading the container's log:
 | Shown | Meaning |
 | --- | --- |
 | Wrong password or code | the certificate is right, the password or authenticator code is not, or the profile sends none (it is from before the server asked for one) |
-| Certificate revoked / expired | restore or renew the client and send the new profile |
+| Certificate revoked / expired | unblock or renew the client and send the new profile |
 | Certificate not accepted | a profile of another server or an earlier CA. With `x509-username-field`, refused certificates are listed under their CN, not the username |
 | Revocation list expired | the CRL ended, so OpenVPN rejects everybody |
 | Wrong TLS key | an old profile, one of another server, or a scanner |
@@ -1201,7 +1217,7 @@ OpenVPN servers only, in trapdoor's Docker setup.
 
 **See it.** A client whose attempts in the last 24 hours were all refused (at least two) is shown as
 *Back, but cannot connect*, with the reason, on the Clients page, the server's Overview and Home. A
-revoked client is listed on the Clients page only, since it is probably refused on purpose.
+blocked client is listed on the Clients page only, since it is probably refused on purpose.
 
 **Use it:**
 
@@ -1226,11 +1242,11 @@ revoked client is listed on the Clients page only, since it is probably refused 
 - It has its fixed VPN address, or a free one from the top of the subnet if it has none. The
   [access rules](#access-rules) for that address apply to those who want to reach it. Networks
   behind the device are not reachable, only the device.
-- A **revoked** client needs one more confirmation: if the device was lost or stolen, whoever has it
+- A **blocked** client needs one more confirmation: if the device was lost or stolen, whoever has it
   gets in as well. Certificates replaced by a renewal are let in without it.
 - One device at a time per server. Only admins can turn it on or end it; the audit log has who, when,
   for how long, and when the device got in. It survives a restart of the containers, is never part of
-  a backup, and ends when the client is revoked or deleted.
+  a backup, and ends when the client is blocked or deleted.
 
 The server itself is not changed or restarted: a second OpenVPN runs next to it in the `vpn`
 container, and connections from the device's address to the server's port are passed on to it. For an
