@@ -159,7 +159,8 @@ Notes and marks are kept in the web part's database, so they are in its backups.
 - A **place** stays where it is: a home, an office, with its routers and media servers.
   *1 of 2 connected* names the one that is missing. *Offline places first* sorts the ones with nothing connected to the top.
 
-*Offline* is grey here; red is for what is *Blocked*, ended or deleted.
+*Offline* is grey here, and *Never online* only an outline; red is for what is *Blocked* (with a no-entry sign), ended or
+deleted.
 
 A device belongs to one person, one place, or nobody. A connection is on one device, or belongs to a person or place
 directly (*Without a device* on their page), or to nobody.

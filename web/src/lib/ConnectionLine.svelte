@@ -16,7 +16,7 @@
   </div>
   <div class="state">
     <span class="pill {p.tone}" title={p.title}>{p.label}</span>
-    <span class="faint small" title={c.online ? dateTime(c.since) : c.last_seen ? dateTime(c.last_seen) : undefined}>{#if c.online}since {relative(c.since)}{:else if c.last_seen}{relative(c.last_seen)}{:else}never online{/if}</span>
+    <span class="faint small" title={c.online ? dateTime(c.since) : c.last_seen ? dateTime(c.last_seen) : undefined}>{#if c.online}since {relative(c.since)}{:else if c.last_seen}{relative(c.last_seen)}{/if}</span>
   </div>
   <span class="use small muted" title="Traffic this month">{bytes(c.upload + c.download)}</span>
   <div class="do admin-only">{@render children?.()}</div>

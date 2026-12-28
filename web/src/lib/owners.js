@@ -32,6 +32,9 @@ export function ownerTotals(clients) {
 
 const latest = (clients) => clients.reduce((a, c) => (c.last_seen && (!a || new Date(c.last_seen) > new Date(a)) ? c.last_seen : a), null);
 
+const neverOnline = { tone: 'off never', label: 'Never online' };
+const away = (last, now) => (last ? { tone: 'off', label: 'Offline', detail: `Last online ${relative(last, now)}` } : { ...neverOnline, detail: '' });
+
 /**
  * How a person or place is doing: { tone, label, detail }. Offline is
  * always grey: red is for what is blocked or gone. For a place it says how many
@@ -47,11 +50,11 @@ export function ownerStatus({ kind, clients }, nameOf = (id) => id, now = Date.n
   if (kind === 'place') {
     if (!on.length && clients.some((c) => c.state === 'unknown')) return { tone: 'warn', label: 'Not known', detail: 'Its server does not answer' };
     if (!t.usable) return { tone: 'off', label: 'No working connection', detail: seen };
-    if (!on.length) return { tone: 'off', label: 'Offline', detail: seen };
+    if (!on.length) return away(last, now);
     return { tone: on.length < t.usable ? 'warn' : 'ok', label: `${on.length} of ${t.usable} connected`, detail: off.length ? `Offline: ${off.map(labelOf).join(', ')}` : '' };
   }
   if (on.length) return { tone: 'ok', label: 'Online', detail: `With ${on.map((c) => `${labelOf(c)}, ${nameOf(c.server)}`).join('; ')}` };
-  return { tone: 'off', label: 'Offline', detail: seen };
+  return away(last, now);
 }
 
 /**
@@ -73,8 +76,8 @@ export function deviceStatus({ kind, clients }, nameOf = (id) => id, now = Date.
   if (!b.open.length) {
     const last = latest(clients);
     const tried = clients.map((c) => c.tried?.last).filter(Boolean).sort().at(-1);
-    if (tried) return { tone: 'bad', label: 'Blocked', detail: `Tried to connect ${relative(tried, now)}` };
-    return { tone: 'bad', label: 'Blocked', detail: last ? `Last online ${relative(last, now)}` : 'Never online' };
+    if (tried) return { tone: 'bad blocked', label: 'Blocked', detail: `Tried to connect ${relative(tried, now)}` };
+    return { tone: 'bad blocked', label: 'Blocked', detail: last ? `Last online ${relative(last, now)}` : 'Never online' };
   }
   const why = (c) => (c.online ? ', online' : c.state === 'unknown' ? ', does not answer' : '');
   return { tone: 'warn', label: `Partly blocked, ${b.blocked} of ${b.all}`, detail: `Not blocked: ${b.open.map((c) => `${labelOf(c)} (${nameOf(c.server)}${why(c)})`).join('; ')}` };
@@ -83,11 +86,11 @@ export function deviceStatus({ kind, clients }, nameOf = (id) => id, now = Date.
 /** The pill of one connection. */
 export function connectionPill(c) {
   if (c.online) return { tone: 'ok', label: 'Online' };
-  if (c.state === 'off') return { tone: 'bad', label: 'Blocked', title: 'Unblock it on its own page' };
+  if (c.state === 'off') return { tone: 'bad blocked', label: 'Blocked', title: 'Unblock it on its own page' };
   if (c.state === 'ended') return { tone: 'bad', label: 'Ended', title: 'Past its end date' };
   if (c.state === 'missing') return { tone: 'bad', label: 'Deleted', title: 'Its server does not have this client any more' };
   if (c.state === 'unknown') return { tone: 'warn', label: 'Not known', title: 'Its server or node does not answer' };
-  return { tone: 'off', label: 'Offline' };
+  return c.last_seen ? { tone: 'off', label: 'Offline' } : neverOnline;
 }
 
 /** Connections that match a search (name, email, server and what it is for). */
@@ -149,7 +152,8 @@ export function sortOwners(list, sort) {
   const rank = { warn: 1, ok: 2, off: 3 };
   const attention = (o) => {
     const st = ownerStatus(o);
-    return o.kind === 'place' && st.label === 'Offline' ? 0 : rank[st.tone];
+    const t = ownerTotals(o.clients);
+    return o.kind === 'place' && t.usable && !t.online && st.tone !== 'warn' ? 0 : rank[st.tone.split(' ')[0]];
   };
   const value = {
     attention,
