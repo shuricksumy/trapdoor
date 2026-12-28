@@ -33,9 +33,9 @@ export function ownerTotals(clients) {
 const latest = (clients) => clients.reduce((a, c) => (c.last_seen && (!a || new Date(c.last_seen) > new Date(a)) ? c.last_seen : a), null);
 
 /**
- * How a person or place is doing: { tone, label, detail }. People come and go,
- * so offline is normal for them; a place should be connected. nameOf: server
- * id → its name.
+ * How a person or place is doing: { tone, label, detail }. Offline is
+ * always grey: red is for what is blocked or gone. For a place it says how many
+ * are connected. nameOf: server id → its name.
  */
 export function ownerStatus({ kind, clients }, nameOf = (id) => id, now = Date.now()) {
   const on = clients.filter((c) => c.online);
@@ -47,7 +47,7 @@ export function ownerStatus({ kind, clients }, nameOf = (id) => id, now = Date.n
   if (kind === 'place') {
     if (!on.length && clients.some((c) => c.state === 'unknown')) return { tone: 'warn', label: 'Not known', detail: 'Its server does not answer' };
     if (!t.usable) return { tone: 'off', label: 'No working connection', detail: seen };
-    if (!on.length) return { tone: 'bad', label: 'Offline', detail: seen };
+    if (!on.length) return { tone: 'off', label: 'Offline', detail: seen };
     return { tone: on.length < t.usable ? 'warn' : 'ok', label: `${on.length} of ${t.usable} connected`, detail: off.length ? `Offline: ${off.map(labelOf).join(', ')}` : '' };
   }
   if (on.length) return { tone: 'ok', label: 'Online', detail: `With ${on.map((c) => `${labelOf(c)}, ${nameOf(c.server)}`).join('; ')}` };
@@ -81,13 +81,13 @@ export function deviceStatus({ kind, clients }, nameOf = (id) => id, now = Date.
 }
 
 /** The pill of one connection. */
-export function connectionPill(c, kind = 'person') {
+export function connectionPill(c) {
   if (c.online) return { tone: 'ok', label: 'Online' };
   if (c.state === 'off') return { tone: 'bad', label: 'Blocked', title: 'Unblock it on its own page' };
   if (c.state === 'ended') return { tone: 'bad', label: 'Ended', title: 'Past its end date' };
   if (c.state === 'missing') return { tone: 'bad', label: 'Deleted', title: 'Its server does not have this client any more' };
   if (c.state === 'unknown') return { tone: 'warn', label: 'Not known', title: 'Its server or node does not answer' };
-  return { tone: kind === 'place' || c.always_on ? 'bad' : 'off', label: 'Offline' };
+  return { tone: 'off', label: 'Offline' };
 }
 
 /** Connections that match a search (name, email, server and what it is for). */
@@ -146,9 +146,13 @@ export const ownerSorts = [
 
 /** In order; list: rows with name, clients and kind. */
 export function sortOwners(list, sort) {
-  const rank = { bad: 0, warn: 1, ok: 2, off: 3 };
+  const rank = { warn: 1, ok: 2, off: 3 };
+  const attention = (o) => {
+    const st = ownerStatus(o);
+    return o.kind === 'place' && st.label === 'Offline' ? 0 : rank[st.tone];
+  };
   const value = {
-    attention: (o) => rank[ownerStatus(o).tone],
+    attention,
     online: (o) => (o.clients.some((c) => c.online) ? 0 : 1),
     traffic: (o) => { const t = ownerTotals(o.clients); return -(t.upload + t.download); },
   }[sort] ?? (() => 0);

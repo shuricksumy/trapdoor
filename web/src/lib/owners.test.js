@@ -6,10 +6,10 @@ const now = Date.parse('2026-12-20T12:00:00Z');
 const c = (name, more = {}) => ({ server: 'wg0', name, state: 'ok', online: false, ...more });
 const status = (kind, clients) => ownerStatus({ kind, clients }, () => 'Home', now);
 
-test('offline is normal for a person and a problem for a place', () => {
+test('offline is grey, for a person and for a place', () => {
   const away = [c('phone', { last_seen: '2026-12-20T09:00:00Z' }), c('laptop', { last_seen: '2026-12-01T09:00:00Z' })];
   assert.deepEqual(status('person', away), { tone: 'off', label: 'Offline', detail: 'Last online 3 hours ago' });
-  assert.equal(status('place', away).tone, 'bad');
+  assert.deepEqual(status('place', away), status('person', away));
   assert.equal(status('person', [c('phone')]).detail, 'Never online');
 });
 
@@ -41,10 +41,9 @@ test('totals', () => {
 
 test('the pill of a connection', () => {
   assert.equal(connectionPill(c('a')).tone, 'off');
-  assert.equal(connectionPill(c('a'), 'place').tone, 'bad');
-  assert.equal(connectionPill(c('a', { always_on: true })).tone, 'bad');
+  assert.equal(connectionPill(c('a', { always_on: true })).tone, 'off');
   assert.equal(connectionPill(c('a', { state: 'missing' })).label, 'Deleted');
-  assert.equal(connectionPill(c('a', { state: 'off' }), 'place').label, 'Blocked');
+  assert.equal(connectionPill(c('a', { state: 'off' })).tone, 'bad');
 });
 
 test('a device is blocked when all its connections are', () => {

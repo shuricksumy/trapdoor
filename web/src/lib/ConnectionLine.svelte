@@ -5,8 +5,8 @@
   import { clientPage } from './client.js';
   import { connectionPill, labelOf } from './owners.js';
 
-  let { c, kind = 'person', sub = '', children } = $props();
-  const p = $derived(connectionPill(c, kind));
+  let { c, sub = '', children } = $props();
+  const p = $derived(connectionPill(c));
 </script>
 
 <div class="line">

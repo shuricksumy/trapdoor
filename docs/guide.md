@@ -155,9 +155,11 @@ Notes and marks are kept in the web part's database, so they are in its backups.
 - A **connection** is a client of any type: an OpenVPN profile, a WireGuard or an AmneziaWG config.
 - A **device** is what the connections are on: a phone, a laptop, a router. It has a name and a comment, and usually
   one connection per node it uses.
-- A **person** has devices and moves around. Offline is normal and grey.
-- A **place** stays where it is: a home, an office, with its routers and media servers. Offline is a problem and red;
-  *1 of 2 connected* names the one that is missing.
+- A **person** has devices and moves around.
+- A **place** stays where it is: a home, an office, with its routers and media servers.
+  *1 of 2 connected* names the one that is missing. *Offline places first* sorts the ones with nothing connected to the top.
+
+*Offline* is grey here; red is for what is *Blocked*, ended or deleted.
 
 A device belongs to one person, one place, or nobody. A connection is on one device, or belongs to a person or place
 directly (*Without a device* on their page), or to nobody.
