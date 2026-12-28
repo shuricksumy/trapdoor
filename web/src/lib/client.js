@@ -8,7 +8,7 @@ export const clientPage = (name) => `/client?name=${encodeURIComponent(name)}`;
 /** The pills next to a client's name: is it online, and is something wrong with it. */
 export function clientPills({ cert, peer, online, alwaysOn = false, warnDays = 30 }) {
   const out = [online ? { tone: 'ok', label: 'Online' } : { tone: alwaysOn ? 'bad' : 'off', label: 'Offline' }];
-  if (peer?.disabled) out.push({ tone: 'bad', label: 'Blocked' });
+  if (peer?.disabled) out.push({ tone: 'bad blocked', label: 'Blocked' });
   else if (peer?.expired) out.push({ tone: 'bad', label: 'Ended' });
   if (cert) {
     const st = certState(cert, warnDays);

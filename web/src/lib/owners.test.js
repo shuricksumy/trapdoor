@@ -6,11 +6,11 @@ const now = Date.parse('2026-12-20T12:00:00Z');
 const c = (name, more = {}) => ({ server: 'wg0', name, state: 'ok', online: false, ...more });
 const status = (kind, clients) => ownerStatus({ kind, clients }, () => 'Home', now);
 
-test('offline is normal for a person and a problem for a place', () => {
+test('offline is grey, for a person and for a place', () => {
   const away = [c('phone', { last_seen: '2026-12-20T09:00:00Z' }), c('laptop', { last_seen: '2026-12-01T09:00:00Z' })];
   assert.deepEqual(status('person', away), { tone: 'off', label: 'Offline', detail: 'Last online 3 hours ago' });
-  assert.equal(status('place', away).tone, 'bad');
-  assert.equal(status('person', [c('phone')]).detail, 'Never online');
+  assert.deepEqual(status('place', away), status('person', away));
+  assert.deepEqual(status('person', [c('phone')]), { tone: 'off never', label: 'Never online', detail: '' });
 });
 
 test('online: with what, or how many', () => {
@@ -40,24 +40,23 @@ test('totals', () => {
 });
 
 test('the pill of a connection', () => {
-  assert.equal(connectionPill(c('a')).tone, 'off');
-  assert.equal(connectionPill(c('a'), 'place').tone, 'bad');
-  assert.equal(connectionPill(c('a', { always_on: true })).tone, 'bad');
+  assert.equal(connectionPill(c('a')).label, 'Never online');
+  assert.equal(connectionPill(c('a', { always_on: true, last_seen: '2026-12-20T09:00:00Z' })).tone, 'off');
   assert.equal(connectionPill(c('a', { state: 'missing' })).label, 'Deleted');
-  assert.equal(connectionPill(c('a', { state: 'off' }), 'place').label, 'Blocked');
+  assert.equal(connectionPill(c('a', { state: 'off' })).tone, 'bad blocked');
 });
 
 test('a device is blocked when all its connections are', () => {
   const st = (...clients) => deviceStatus({ kind: 'person', clients }, () => 'Home', now);
   const off = (n, more) => c(n, { state: 'off', ...more });
   assert.equal(st().label, 'No connections yet');
-  assert.equal(st(c('a')).label, 'Offline');
-  assert.deepEqual([st(off('a'), off('b')).label, st(off('a')).tone], ['Blocked', 'bad']);
+  assert.equal(st(c('a')).label, 'Never online');
+  assert.deepEqual([st(off('a'), off('b')).label, st(off('a')).tone], ['Blocked', 'bad blocked']);
   assert.match(st(off('a')).detail, /Never online/);
   assert.match(st(off('a', { tried: { last: new Date(now - 60000).toISOString() } }), off('b')).detail, /^Tried to connect/);
   // Ended and deleted ones cannot connect anyway.
   assert.equal(st(off('a'), c('b', { state: 'ended' }), c('d', { state: 'missing' })).label, 'Blocked');
-  assert.equal(st(c('a', { state: 'ended' })).label, 'Offline');
+  assert.equal(st(c('a', { state: 'ended' })).label, 'Never online');
   const part = st(off('a'), c('b', { online: true }), c('d', { state: 'unknown' }));
   assert.deepEqual(part, { tone: 'warn', label: 'Partly blocked, 1 of 3', detail: 'Not blocked: b (Home, online); d (Home, does not answer)' });
   // Blocked, but its session is still there, e.g. through emergency access.

@@ -44,7 +44,7 @@ export function relative(s, now = Date.now()) {
 
 /** Effective state for display: valid / expiring / expired / revoked. */
 export function certState(c, warnDays = 30) {
-  if (c.status === 'revoked') return { key: 'revoked', label: 'Blocked', tone: 'bad' };
+  if (c.status === 'revoked') return { key: 'revoked', label: 'Blocked', tone: 'bad blocked' };
   if (c.status === 'expired') return { key: 'expired', label: 'Expired', tone: 'bad' };
   const days = (new Date(c.not_after) - Date.now()) / 86400000;
   if (days < warnDays) return { key: 'expiring', label: 'Expires soon', tone: 'warn' };

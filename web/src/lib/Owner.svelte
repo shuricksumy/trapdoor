@@ -111,7 +111,7 @@
         <ul class="conns">
           {#each loose as c (keyOf(c))}
             {@const s = by.get(c.server)}
-            <li><ConnectionLine {c} kind={owner.kind} sub={serverText(s?.name ?? c.server, typeNames[s?.type])}>
+            <li><ConnectionLine {c} sub={serverText(s?.name ?? c.server, typeNames[s?.type])}>
               <button class="btn small" onclick={() => giving.give([c], page, { type: 'owner', id: owner.id })}>Move to a device</button>
               <button class="btn small ghost" disabled={busy} onclick={() => takeAway(c)} title="It keeps working, but no longer belongs to {owner.name}">Unassign</button>
             </ConnectionLine></li>

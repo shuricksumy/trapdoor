@@ -19,7 +19,7 @@
 {#if list.rows.length}
   <ul>
     {#each list.rows as r (keyOf(r.c))}
-      <li><ConnectionLine c={r.c} kind={owner?.kind ?? 'person'} sub={r.text}><button class="btn small ghost" disabled={busy} onclick={() => takeOff(r.c)} title="It keeps working, but no longer belongs to this device">Unassign</button></ConnectionLine></li>
+      <li><ConnectionLine c={r.c} sub={r.text}><button class="btn small ghost" disabled={busy} onclick={() => takeOff(r.c)} title="It keeps working, but no longer belongs to this device">Unassign</button></ConnectionLine></li>
     {/each}
   </ul>
 {/if}

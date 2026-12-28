@@ -212,6 +212,11 @@ input:focus-visible, select:focus-visible { outline-offset: 0; }
 .pill.warn { color: var(--warn); background: var(--warn-soft); }
 .pill.bad { color: var(--bad); background: var(--bad-soft); }
 .pill.off { color: var(--ink-3); background: var(--sunken); }
+/* Blocked: a no-entry sign, so it differs from other red ones by more than words */
+.pill.blocked::before { width: 10px; height: 10px; border: 1.5px solid currentColor; background: linear-gradient(45deg, transparent 42%, currentColor 42% 58%, transparent 58%); }
+/* Never connected yet: only an outline */
+.pill.never { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.pill.never::before { border: 1.5px solid currentColor; background: none; }
 
 /* A wide column and one with details beside it */
 .columns { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
