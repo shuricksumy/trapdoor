@@ -29,8 +29,8 @@ test('pills: online or not, then what is wrong', () => {
   assert.deepEqual(labels({ cert: { status: 'valid', not_after: later }, online: true }), ['Online']);
   assert.deepEqual(labels({ cert: { status: 'valid', not_after: soon }, online: true }), ['Online', 'Certificate ends soon']);
   assert.deepEqual(labels({ cert: { status: 'expired', not_after: '2020-01-01' } }), ['Offline', 'Certificate expired']);
-  assert.deepEqual(labels({ cert: { status: 'revoked', not_after: later } }), ['Offline', 'Revoked']);
-  assert.deepEqual(labels({ peer: { disabled: true, expired: true } }), ['Offline', 'Disabled']);
+  assert.deepEqual(labels({ cert: { status: 'revoked', not_after: later } }), ['Offline', 'Blocked']);
+  assert.deepEqual(labels({ peer: { disabled: true, expired: true } }), ['Offline', 'Blocked']);
   assert.deepEqual(labels({ peer: { expired: true } }), ['Offline', 'Ended']);
 });
 

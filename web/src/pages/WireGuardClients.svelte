@@ -80,7 +80,7 @@
 {#if loadError}<div class="banner bad" role="alert">Could not load clients: {loadError}</div>{/if}
 
 <ForDevice target={forDevice} />
-<ClientTable {rows} {loaded} offLabel="Disabled" empty="No clients yet. Add the first one to get a config for a phone or laptop.">
+<ClientTable {rows} {loaded} empty="No clients yet. Add the first one to get a config for a phone or laptop.">
   {#snippet actions(r)}
     {@const p = r.item}
     {#if !p.disabled}<button class="btn small" onclick={() => peerConfig.show(p.name, p.own_key)} title="QR code and config of {r.label}">Config</button>{/if}

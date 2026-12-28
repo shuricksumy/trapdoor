@@ -58,7 +58,7 @@ type ClientCheck struct {
 // refusedWords says what a refused attempt means, as on the Connected page.
 var refusedWords = map[string]string{
 	api.ConnLogin:    "wrong password or authenticator code. The certificate is right; check the client's two-factor login",
-	api.ConnRevoked:  "the certificate is revoked. Restore the client, or issue a new one and send the new profile",
+	api.ConnRevoked:  "the client is blocked (its certificate is revoked). Unblock it, or issue a new one and send the new profile",
 	api.ConnExpired:  "the certificate has expired. Renew it and send the new profile",
 	api.ConnCert:     "the certificate was not accepted, so the profile belongs to another server or an earlier certificate authority. Send a new profile",
 	api.ConnTimeout:  "the connection did not finish: the answers did not get through to the device",
@@ -241,7 +241,7 @@ func (c *checker) openvpn() error {
 	case unknown:
 		c.add("Client", stepInfo, "Its certificate was not issued by trapdoor (another certificate authority, or the name comes from x509-username-field), so it is not checked here. The rest is.")
 	case cert.Status == "revoked":
-		c.add("Client", stepBad, "The certificate was revoked "+c.ago(cert.RevokedAt)+", so it cannot connect. Restore it, or issue a new client and send its profile.", clientsPage(c.name))
+		c.add("Client", stepBad, "It is blocked: its certificate was revoked "+c.ago(cert.RevokedAt)+". Unblock it, or issue a new client and send its profile.", clientsPage(c.name))
 	case cert.Status == "expired" || cert.NotAfter.Before(c.now):
 		c.add("Client", stepBad, "The certificate expired "+c.ago(cert.NotAfter)+", so it cannot connect. Renew it and send the new profile.", clientsPage(c.name))
 	case cert.NotAfter.Before(c.now.Add(warn)):

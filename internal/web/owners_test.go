@@ -35,6 +35,8 @@ type ownersAgent struct {
 	*agent.Client
 	down   string // this server does not answer
 	online map[string][]api.Session
+	kill   func(server, name string) error // nil: disconnects
+	em     *api.Emergency
 }
 
 func (a *ownersAgent) Server(id string) AgentClient {
@@ -56,6 +58,29 @@ func (s ownersServer) Peers(ctx context.Context) ([]api.Peer, error) {
 		return nil, &agent.APIError{Status: http.StatusBadGateway, Message: "no answer"}
 	}
 	return s.Client.Peers(ctx)
+}
+
+func (s ownersServer) UpdatePeer(ctx context.Context, name string, u api.PeerUpdate) (api.Peer, error) {
+	if s.a.down == s.id {
+		return api.Peer{}, &agent.APIError{Status: http.StatusBadGateway, Message: "no answer"}
+	}
+	return s.Client.UpdatePeer(ctx, name, u)
+}
+
+func (s ownersServer) KillName(_ context.Context, name string) (int, error) {
+	if s.a.kill != nil {
+		return 0, s.a.kill(s.id, name)
+	}
+	return 1, nil
+}
+
+func (s ownersServer) Emergency(context.Context) (api.EmergencyState, error) {
+	return api.EmergencyState{Active: s.a.em}, nil
+}
+
+func (s ownersServer) EndEmergency(context.Context) error {
+	s.a.em = nil
+	return nil
 }
 
 func newOwnersEnv(t *testing.T) *ownersEnv {

@@ -6,8 +6,8 @@ const labels = {
   'login.failed': 'sign-in failed',
   logout: 'signed out',
   'cert.issue': 'added a client',
-  'cert.revoke': 'revoked a client',
-  'cert.unrevoke': 'restored a client',
+  'cert.revoke': 'blocked a client',
+  'cert.unrevoke': 'unblocked a client',
   'cert.renew': 'renewed a certificate',
   'cert.remove': 'deleted a client',
   'cert.download': 'downloaded a profile',
@@ -25,6 +25,8 @@ const labels = {
   'emergency.over': 'emergency access ended by itself',
   'peer.add': 'added a client',
   'peer.update': 'changed a client',
+  'peer.disable': 'blocked a client',
+  'peer.enable': 'unblocked a client',
   'peer.remove': 'deleted a client',
   'peer.download': 'downloaded a config',
   'owner.add': 'added a person or place',
@@ -34,6 +36,7 @@ const labels = {
   'device.add': 'added a device',
   'device.update': 'changed a device',
   'device.remove': 'deleted a device',
+  'device.block': 'blocked a device',
   'device.clients': "changed a device's connections",
   'owner.send': 'emailed a person their profiles',
   'network.save': 'saved a named network',
@@ -93,7 +96,7 @@ export function actionText(action) {
 /** A sign-in that failed, or a removal: shown in red. */
 export function actionTone(action) {
   if (action === 'login.failed') return 'bad';
-  if (/\.(remove|delete|revoke|disable)$/.test(action ?? '') || action === 'session.kill' || action === 'emergency.start') return 'warn';
+  if (/\.(remove|delete|revoke|disable|block)$/.test(action ?? '') || action === 'session.kill' || action === 'emergency.start') return 'warn';
   return '';
 }
 

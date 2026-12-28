@@ -4,7 +4,7 @@
   import { bytes } from './format.js';
   import { navigate, readOnly, toast } from './state.svelte.js';
   import { unassign } from './ownerActions.js';
-  import { devicePage, keyOf, lastOnline, ownerStatus, ownerTotals, sendable, serverText, shares } from './owners.js';
+  import { devicePage, keyOf, deviceStatus, lastOnline, ownerStatus, ownerTotals, sendable, serverText, shares } from './owners.js';
   import { typeNames } from './location.js';
   import AssignDialog from './AssignDialog.svelte';
   import ConnectionLine from './ConnectionLine.svelte';
@@ -92,7 +92,7 @@
     {#if owner.clients.length}<PlacesPanel query="owner={owner.id}" clients={owner.clients} few={3} tall />{/if}
 
     {#each devices as d (d.id)}
-      {@const ds = ownerStatus({ kind: owner.kind, clients: d.clients }, nameOf)}
+      {@const ds = deviceStatus({ kind: owner.kind, clients: d.clients }, nameOf)}
       <section class="panel device" aria-label={d.name}>
         <div class="dhead">
           <OwnerIcon kind="device" />

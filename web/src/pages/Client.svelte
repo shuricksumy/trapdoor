@@ -8,7 +8,7 @@
   import { currentServer, emergencyFor, navigate, readOnly, route, servers, settings } from '../lib/state.svelte.js';
   import { clientName, setClientNames } from '../lib/names.svelte.js';
   import { clientDays, clientPage, clientPills, historyClock, ipOf, loginText, networkOf } from '../lib/client.js';
-  import { certAction, loadOwners, peerAction, setInfo, setNotify } from '../lib/clientActions.js';
+  import { certAction, loadOwners, setInfo, setNotify } from '../lib/clientActions.js';
   import { money, overText, quotaText, resetsIn, speedPair, usagePct } from '../lib/limits.js';
   import { kind as attemptKind, times } from '../lib/attempts.js';
   import { refusedWhy, timeLeft } from '../lib/emergency.js';
@@ -198,9 +198,6 @@
     if (r) info = r;
     saving = false;
   }
-  async function setDisabled(disabled) {
-    if (await peerAction(name, disabled ? 'disable' : 'enable')) reload();
-  }
 </script>
 
 {#snippet item(k, v, mono = false)}
@@ -282,7 +279,7 @@
                 <button onclick={pick(() => ask('renew'))}>Renew</button>
               {/if}
               {#if !online || em}<button onclick={pick(openEmergency)}>{em ? 'Emergency access: change the time' : 'Emergency access'}</button>{/if}
-              {#if cert.status === 'revoked'}<button onclick={pick(() => act('unrevoke'))}>Restore</button>{:else}<button class="danger" onclick={pick(() => ask('revoke'))}>Revoke</button>{/if}
+              {#if cert.status === 'revoked'}<button onclick={pick(() => ask('unrevoke'))}>Unblock</button>{:else}<button class="danger" onclick={pick(() => ask('revoke'))}>Block</button>{/if}
               <button class="danger" onclick={pick(() => ask('delete'))}>Delete</button>
             {:else}
               {#if usable}
@@ -291,7 +288,7 @@
                 <button onclick={pick(() => (linux = true))}>Set up on Linux</button>
               {/if}
               <button onclick={pick(() => peerForm.openEdit(peer))}>Edit</button>
-              <button onclick={pick(() => setDisabled(!peer.disabled))}>{peer.disabled ? 'Enable' : 'Disable'}</button>
+              {#if peer.disabled}<button onclick={pick(() => ask('enable'))}>Unblock</button>{:else}<button class="danger" onclick={pick(() => ask('disable'))}>Block</button>{/if}
               <button class="danger" onclick={pick(() => (removing = true))}>Delete</button>
             {/if}
           </div>
@@ -444,7 +441,7 @@
           <dl class="panel-body">
             {@render item('Config name', name, true)}
             {#if cert.status === 'revoked'}
-              {@render item('Revoked', dateTime(cert.revoked_at))}
+              {@render item('Blocked', dateTime(cert.revoked_at))}
             {:else}
               {@render item(cert.status === 'expired' ? 'Ended' : 'Valid until', `${date(cert.not_after)} (${relative(cert.not_after, now)})`)}
             {/if}
@@ -546,8 +543,8 @@
 {#if row}<LimitsDialog bind:open={limiting} {row} data={limits} onsaved={(d) => (limits = d)} />{/if}
 <CheckClient bind:open={checking} {name} {label} />
 <LinuxSetup bind:open={linux} {type} {name} {auth} onlogin={() => (twoFactor = true)} ownKey={!!peer?.own_key} dns={!!(peer?.dns ?? defaults?.dns)?.length} internet={!!nets?.internet} />
+<CertConfirm bind:open={confirm.open} kind={confirm.kind} {name} ondone={(kind) => (kind === 'delete' ? navigate('/clients') : reload())} />
 {#if vpn}
-  <CertConfirm bind:open={confirm.open} kind={confirm.kind} {name} ondone={(kind) => (kind === 'delete' ? navigate('/clients') : reload())} />
   <DisplayName bind:open={naming} {name} notes={cert?.notes ?? ''} onsaved={reload} />
   <NetworkDialog bind:open={netOpen} {name} {online} onsaved={reload} />
   <TwoFactor bind:open={() => twoFactor, (v) => { twoFactor = v; if (!v) details(); }} {name} />

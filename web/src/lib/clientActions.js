@@ -7,8 +7,8 @@ import { servers, toast } from './state.svelte.js';
 export async function certAction(kind, name) {
   const at = `/certs/${encodeURIComponent(name)}`;
   const calls = {
-    revoke: ['POST', `${at}/revoke`, `Revoked ${name} and disconnected it.`],
-    unrevoke: ['POST', `${at}/unrevoke`, `Restored ${name}.`],
+    revoke: ['POST', `${at}/revoke`, `Blocked ${name} and disconnected it.`],
+    unrevoke: ['POST', `${at}/unrevoke`, `Unblocked ${name}.`],
     renew: ['POST', `${at}/renew`, `Renewed ${name}. Send the new profile to the device.`],
     delete: ['DELETE', at, `Deleted ${name}.`],
     disconnect: ['DELETE', `${at}/sessions`, `Disconnected ${name}.`],
@@ -36,13 +36,13 @@ export async function setNotify(name, on) {
   }
 }
 
-/** Disable, enable or delete a WireGuard / AmneziaWG client; true when it worked. */
+/** Block (disable), unblock (enable) or delete a WireGuard / AmneziaWG client; true when it worked. */
 export async function peerAction(name, kind) {
   const at = `/peers/${encodeURIComponent(name)}`;
   try {
     if (kind === 'delete') await api(at, { method: 'DELETE' });
     else await api(at, { method: 'PUT', body: { disabled: kind === 'disable' } });
-    toast({ delete: `Deleted ${name}.`, disable: `Disabled ${name}. It is disconnected and cannot connect.`, enable: `Enabled ${name}.` }[kind]);
+    toast({ delete: `Deleted ${name}.`, disable: `Blocked ${name} and disconnected it.`, enable: `Unblocked ${name}.` }[kind]);
     return true;
   } catch (e) {
     toast(e.message, 'bad');

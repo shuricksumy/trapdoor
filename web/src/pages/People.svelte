@@ -6,7 +6,7 @@
   import { bytes } from '../lib/format.js';
   import { readOnly, route, setQuery } from '../lib/state.svelte.js';
   import { assign } from '../lib/ownerActions.js';
-  import { devicePage, findConnections, findDevices, findOwners, keyOf, nameFromEmail, ownerPage, ownerSorts, ownerStatus, ownerTotals, sortOwners, suggestions } from '../lib/owners.js';
+  import { devicePage, deviceStatus, findConnections, findDevices, findOwners, keyOf, nameFromEmail, ownerPage, ownerSorts, ownerStatus, ownerTotals, sortOwners, suggestions } from '../lib/owners.js';
   import { paginate, savedSize } from '../lib/pager.js';
   import ConnectionPicker from '../lib/ConnectionPicker.svelte';
   import Device from '../lib/Device.svelte';
@@ -152,18 +152,22 @@
   {:else}
     <section class="panel">
       {#if shown.total}
+        <div class="cols titles" aria-hidden="true">
+          <span>{{ people: 'Person', places: 'Place', devices: 'Device' }[tab]}</span><span>Status</span><span>{tab === 'devices' ? 'Belongs to' : 'Devices'}</span><span class="n">Connections</span><span class="n">This month</span>
+        </div>
         <ul class="rows">
           {#each shown.rows as o (o.id)}
-            {@const st = ownerStatus(o, nameOf)}
+            {@const st = (tab === 'devices' ? deviceStatus : ownerStatus)(o, nameOf)}
             {@const t = ownerTotals(o.clients)}
             {@const mine = tab === 'devices' ? [] : devicesOf(o)}
             {@const who = tab === 'devices' ? owners.get(o.owner_id) : null}
             <li>
-              <a href={tab === 'devices' ? devicePage(o.id) : ownerPage(o.id)}>
-                <span class="name"><span class={{ icon: true, on: t.online }}><OwnerIcon kind={tab === 'devices' ? 'device' : o.kind} /></span><span class="txt"><strong>{o.name}</strong><small>{tab === 'devices' ? o.comment : o.email}</small></span></span>
-                <span class="state"><span class="pill {st.tone}">{st.label}</span><small>{st.detail}</small></span>
+              <a class="cols" href={tab === 'devices' ? devicePage(o.id) : ownerPage(o.id)}>
+                <span class="name"><span class={{ icon: true, on: t.online }}><OwnerIcon kind={tab === 'devices' ? 'device' : o.kind} /></span><span class="txt"><strong>{o.name}</strong>{#if tab === 'devices' ? o.comment : o.email}<small title={tab === 'devices' ? o.comment : o.email}>{tab === 'devices' ? o.comment : o.email}</small>{/if}</span></span>
+                <span class="state"><span class="pill {st.tone}">{st.label}</span>{#if st.detail}<small title={st.detail}>{st.detail}</small>{/if}</span>
                 <span class="mid">{#if tab === 'devices'}{#if who}<OwnerIcon kind={who.kind} size={14} />{' '}{who.name}{:else}<span class="faint">Nobody's</span>{/if}{:else if mine.length}{mine.slice(0, 3).map((d) => d.name).join(', ')}{#if mine.length > 3}{' '}<span class="faint">and {mine.length - 3} more</span>{/if}{:else}<span class="faint">No devices</span>{/if}</span>
-                <span class="use"><span>{bytes(t.upload + t.download)}<small class="in">{' '}this month</small></span><small>{t.all} {t.all === 1 ? 'connection' : 'connections'}</small></span>
+                <span class={{ n: true, total: true, faint: !t.all }}>{t.all}</span>
+                <span class={{ n: true, faint: !(t.upload + t.download) }}>{bytes(t.upload + t.download)}</span>
               </a>
             </li>
           {/each}
@@ -193,13 +197,15 @@
 
   .rows { list-style: none; margin: 0; padding: 0; }
   .rows li + li { border-top: 1px solid var(--line); }
-  .rows a { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.5fr) minmax(0, 1.2fr) auto; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-5); color: inherit; text-decoration: none; }
+  /* Every row is its own grid: only fixed and fr widths keep the columns in line. */
+  .cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.6fr) minmax(0, 1.2fr) 92px 92px; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-5); }
+  .titles { padding-block: var(--space-2); border-bottom: 1px solid var(--line); color: var(--ink-3); font-size: 12px; font-weight: 500; }
+  .rows a { min-height: 64px; color: inherit; text-decoration: none; }
+  .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .rows a:hover { background: color-mix(in srgb, var(--sunken) 55%, transparent); }
   .name { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
-  .txt, .state, .use { display: grid; min-width: 0; }
+  .txt, .state { display: grid; min-width: 0; }
   .state { justify-items: start; gap: 2px; }
-  .use { min-width: 110px; text-align: right; }
-  .use .in { display: inline; }
   .mid { font-size: var(--step--1); overflow-wrap: anywhere; }
   .mid :global(svg) { vertical-align: -2px; color: var(--ink-2); }
   strong { font-weight: 600; overflow-wrap: anywhere; }
@@ -218,11 +224,10 @@
   @media (max-width: 760px) {
     .find { width: 100%; }
     .search { flex: 1; width: auto; }
+    .titles, .total { display: none; }
     .rows a { grid-template-columns: minmax(0, 1fr) auto; padding: var(--space-3) var(--space-4); }
     .mid { grid-row: 2; }
     .state { justify-items: end; }
     .state small { display: none; }
-    .use small { display: none; }
-    .use .in { display: inline; }
   }
 </style>
