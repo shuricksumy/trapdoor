@@ -40,6 +40,7 @@ const (
 	clientOff     = "off"     // revoked or disabled
 	clientMissing = "missing" // its server does not have it (any more)
 	clientUnknown = "unknown" // its server could not be asked
+	clientForeign = "foreign" // connected, but its certificate is not from here
 )
 
 // OwnedClient is a client of any server, as People & places shows it.
@@ -109,6 +110,10 @@ type OwnersPage struct {
 	Owners  []OwnerView   `json:"owners"`
 	Devices []DeviceView  `json:"devices"`
 	Free    []OwnedClient `json:"free"` // clients on no device that belong to nobody
+
+	// foreign: connected with a certificate of another CA, only for the map.
+	// They cannot be told from deleted ones once they disconnect.
+	foreign []OwnedClient
 }
 
 func (s *Server) registerOwnerRoutes(mux *http.ServeMux) {
@@ -221,7 +226,14 @@ func (s *Server) ownersPage(ctx context.Context) (OwnersPage, error) {
 		if onDevice {
 			page.Devices[di].Clients = append(page.Devices[di].Clients, c)
 		}
-		if !owned && !onDevice && c.State != clientUnknown && c.State != clientMissing {
+		if owned || onDevice {
+			return
+		}
+		switch c.State {
+		case clientUnknown, clientMissing:
+		case clientForeign:
+			page.foreign = append(page.foreign, c)
+		default:
 			page.Free = append(page.Free, c)
 		}
 	}
@@ -281,6 +293,7 @@ func (s *Server) ownersPage(ctx context.Context) (OwnersPage, error) {
 		return cmp.Or(cmp.Compare(strings.ToLower(cmp.Or(a.Label, a.Name)), strings.ToLower(cmp.Or(b.Label, b.Name))), cmp.Compare(a.Server, b.Server))
 	}
 	slices.SortFunc(page.Free, order)
+	slices.SortFunc(page.foreign, order)
 	for i := range page.Owners {
 		slices.SortFunc(page.Owners[i].Clients, order)
 	}
@@ -290,7 +303,8 @@ func (s *Server) ownersPage(ctx context.Context) (OwnersPage, error) {
 	return page, nil
 }
 
-// ownedClients lists a server's clients: is each usable and online.
+// ownedClients lists a server's clients: is each usable and online. With
+// OpenVPN also those connected with a certificate that is not from here.
 func (s *Server) ownedClients(ctx context.Context, si api.ServerInfo) ([]OwnedClient, error) {
 	a := s.Agent.Server(si.ID)
 	var out []OwnedClient
@@ -298,12 +312,12 @@ func (s *Server) ownedClients(ctx context.Context, si api.ServerInfo) ([]OwnedCl
 		return OwnedClient{ClientKey: store.ClientKey{Server: si.ID, Name: name}, Label: label, State: state}
 	}
 	if si.Type == api.TypeOpenVPN {
-		if !si.PKIReady {
-			return nil, nil
-		}
-		certs, err := a.ListCerts(ctx)
-		if err != nil {
-			return nil, err
+		var certs []api.Cert
+		if si.PKIReady {
+			var err error
+			if certs, err = a.ListCerts(ctx); err != nil {
+				return nil, err
+			}
 		}
 		for _, c := range certs {
 			if !c.Current || c.Kind == "server" {
@@ -353,6 +367,15 @@ func (s *Server) ownedClients(ctx context.Context, si api.ServerInfo) ([]OwnedCl
 	for i := range out {
 		if t, ok := since[out[i].Name]; ok {
 			out[i].Online, out[i].Since, out[i].addr = true, &t, from[out[i].Name]
+			delete(since, out[i].Name)
+		}
+	}
+	if si.Type == api.TypeOpenVPN {
+		// Another CA, or the name comes from x509-username-field.
+		for name, t := range since {
+			c := client(name, "", clientForeign)
+			c.Online, c.Since, c.addr = true, &t, from[name]
+			out = append(out, c)
 		}
 	}
 	return out, nil

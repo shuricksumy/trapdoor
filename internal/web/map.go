@@ -200,7 +200,7 @@ func (s *Server) mapPage(ctx context.Context) (MapPage, error) {
 			}
 		}
 	}
-	for _, c := range owned.Free {
+	for _, c := range slices.Concat(owned.Free, owned.foreign) {
 		add(c, nil, nil)
 	}
 	return page, nil

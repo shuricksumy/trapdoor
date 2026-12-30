@@ -758,6 +758,9 @@ The country is mostly right, the city often not: a phone is where its operator's
 VPN where that ends. *Not on the map* lists the clients that are online but cannot be placed, e.g. because they connect
 from a local network. Set a fixed location for those.
 
+A client whose certificate was issued by another CA (or whose name comes from `x509-username-field`) is on the map while it
+is connected. Trapdoor does not manage such clients, so *People & places* does not list them.
+
 **Where it connected from over time** is *Connected from* on the page of a client, a device and a person or place: a map
 and a list for the last 30 days, 3 months, year or everything recorded.
 

@@ -282,3 +282,42 @@ func TestResolveNames(t *testing.T) {
 		}
 	}
 }
+
+// A certificate of another CA (smartcards): trapdoor has no client of that
+// name, but it is connected.
+func TestMapForeignClient(t *testing.T) {
+	e := newMapEnv(t)
+	ctx := context.Background()
+	if _, err := e.agent.Client.Server("openvpn").IssueCert(ctx, api.IssueCertRequest{Name: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	e.geo.files["2026-12"] = testPlaces
+	e.call(http.MethodPut, "/geo", `{"enabled":true}`, http.StatusOK)
+	if err := e.srv.updateGeo(ctx); err != nil {
+		t.Fatal(err)
+	}
+	at := e.now.Add(-time.Hour)
+	e.agent.online["openvpn"] = []api.Session{{Name: "alice", RealAddress: "203.0.113.7:4000", ConnectedSince: at},
+		{Name: "Doe Jane", RealAddress: "198.51.100.7:4000", ConnectedSince: at}, {Name: "Doe John", RealAddress: "192.168.1.5:4000", ConnectedSince: at}}
+	p := e.page()
+	if got := mapKeys(p.Clients); got != "alice*@Dublin, Ireland(ip) Doe Jane*@Kyiv, Ukraine(ip)" {
+		t.Error("on the map:", got)
+	}
+	if got := mapKeys(p.Unplaced); got != "Doe John*?local" {
+		t.Error("not on the map:", got)
+	}
+	// Their history can be read.
+	for _, path := range []string{"/history/client/Doe%20Jane", "/stats?name=Doe%20Jane", "/history/sessions?name=Doe%20Jane"} {
+		e.call(http.MethodGet, "/servers/openvpn"+path, "", http.StatusOK)
+	}
+	e.call(http.MethodGet, "/servers/openvpn/stats?name=a%0Ab", "", http.StatusBadRequest)
+	// They cannot be assigned: offline they would look deleted.
+	owners := decode[OwnersPage](t, e.call(http.MethodGet, "/owners", "", http.StatusOK))
+	if len(owners.Free) != 1 || owners.Free[0].Name != "alice" {
+		t.Errorf("free %+v", owners.Free)
+	}
+	e.agent.online["openvpn"] = nil
+	if p = e.page(); mapKeys(p.Clients)+mapKeys(p.Unplaced) != "" {
+		t.Errorf("offline: %s, unplaced %s", mapKeys(p.Clients), mapKeys(p.Unplaced))
+	}
+}
