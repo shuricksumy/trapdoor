@@ -6,7 +6,6 @@ import (
 	"github.com/shuricksumy/trapdoor/internal/api"
 	"github.com/shuricksumy/trapdoor/internal/history"
 	"github.com/shuricksumy/trapdoor/internal/httpx"
-	"github.com/shuricksumy/trapdoor/internal/pki"
 	"github.com/shuricksumy/trapdoor/internal/store"
 )
 
@@ -25,7 +24,7 @@ type ClientHistory struct {
 
 func (s *Server) handleClientHistory(w http.ResponseWriter, r *http.Request) {
 	ctx, server, name := r.Context(), r.PathValue("server"), r.PathValue("name")
-	if !pki.ValidName(name) {
+	if !recordedName(name) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid name")
 		return
 	}

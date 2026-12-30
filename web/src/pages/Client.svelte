@@ -240,7 +240,7 @@
 
 {#if error && !exists}
   <div class="banner bad" role="alert">Could not load the client: {error}</div>
-{:else if loaded && !exists && record && !record.first_seen}
+{:else if loaded && !exists && !online && record && !record.first_seen}
   <section class="panel"><p class="empty">There is no client <span class="mono">{name}</span> on {currentServer()?.name ?? 'this server'}. <a href="/clients">See its clients</a>.</p></section>
 {:else}
   <header class="head">
@@ -298,7 +298,9 @@
   </header>
 
   {#if loaded && !exists}
-    <div class="banner warn">This client was deleted. Its history is still here.</div>
+    {#if vpn && online}<div class="banner foreign">Trapdoor did not issue this client's certificate: it is from another certificate authority, or the name comes from <span class="mono">x509-username-field</span>. You can see its connections here, but not change the client.</div>
+    {:else if vpn}<div class="banner warn">Trapdoor has no client with this name: it was deleted, or its certificate is from another certificate authority. Its history is still here.</div>
+    {:else}<div class="banner warn">This client was deleted. Its history is still here.</div>{/if}
   {:else if refused?.revoked && !em && !online}
     <div class="banner bad trouble"><span><strong>Blocked, and its device is switched on:</strong> it tried to connect {triedText(refused)}. It cannot get in.</span></div>
   {:else if refused && !em && !online}
@@ -562,6 +564,7 @@
   .back { display: inline-block; margin-bottom: var(--space-3); text-decoration: none; }
   .back:hover { text-decoration: underline; }
   .banner { margin-bottom: var(--space-4); }
+  .foreign { background: var(--sunken); }
   .trouble { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2) var(--space-3); }
 
   .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-4); margin-bottom: var(--space-5); }

@@ -6,19 +6,29 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/shuricksumy/trapdoor/internal/history"
 	"github.com/shuricksumy/trapdoor/internal/httpx"
-	"github.com/shuricksumy/trapdoor/internal/pki"
 )
+
+// recordedName is a name that can be in the history. It is only compared, and
+// a certificate of another CA may have one that trapdoor would not issue,
+// e.g. with a space. Still nothing that looks like a path.
+func recordedName(name string) bool {
+	return name != "" && len(name) <= 256 && utf8.ValidString(name) &&
+		!strings.ContainsAny(name, `/\`) && !strings.ContainsFunc(name, unicode.IsControl)
+}
 
 // parseQuery reads ?preset= or ?from=&to= (YYYY-MM-DD, inclusive, in the
 // configured time zone), ?group=day|month|year and ?name=. Default: this month.
 func (s *Server) parseQuery(r *http.Request) (history.Query, error) {
 	v := r.URL.Query()
 	q := history.Query{Group: history.Group(v.Get("group")), Name: v.Get("name"), Loc: s.Location}
-	if q.Name != "" && !pki.ValidName(q.Name) {
+	if q.Name != "" && !recordedName(q.Name) {
 		return q, fmt.Errorf("%w: invalid name", history.ErrBadQuery)
 	}
 	var err error
