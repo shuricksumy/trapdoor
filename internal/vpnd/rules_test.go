@@ -34,10 +34,17 @@ func (f *fakeIptables) Run(_ context.Context, name string, args ...string) (stri
 		if err != nil || strings.Contains(string(b), "bogus") {
 			return "iptables-restore v1.8:\nline 3 failed", errors.New("exit status 1")
 		}
-		_, chain, _ := strings.Cut(string(b), "\n:")
-		chain, _, _ = strings.Cut(chain, " ")
-		f.chains[chain] = string(b)
+		for line := range strings.Lines(string(b)) {
+			if chain, ok := strings.CutPrefix(line, ":"); ok {
+				chain, _, _ = strings.Cut(chain, " ")
+				f.chains[chain] = string(b)
+			}
+		}
 		return "", nil
+	}
+	table := ""
+	if args[0] == "-t" {
+		table, args = args[1]+" ", args[2:]
 	}
 	chain := args[len(args)-1]
 	switch args[0] {
@@ -45,10 +52,10 @@ func (f *fakeIptables) Run(_ context.Context, name string, args ...string) (stri
 		if _, ok := f.chains[chain]; !ok {
 			return "No chain/target/match by that name.", errors.New("exit status 2")
 		}
-		f.jumps = slices.Insert(f.jumps, 0, args[1]+" "+strings.Join(args[3:], " "))
+		f.jumps = slices.Insert(f.jumps, 0, table+args[1]+" "+strings.Join(args[3:], " "))
 		return "", nil
 	case "-C", "-D":
-		i := slices.Index(f.jumps, strings.Join(args[1:], " "))
+		i := slices.Index(f.jumps, table+strings.Join(args[1:], " "))
 		if i < 0 {
 			return "Bad rule", errors.New("exit status 1")
 		}
@@ -244,7 +251,7 @@ func TestRunKeepsRules(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
-		Run(ctx, e.Rules, NewScripts(e.dirs, slow, say, e.root+"/scripts", ""), NewShaping(e.dirs, slow, say))
+		Run(ctx, []Part{e.Rules}, []Part{NewScripts(e.dirs, slow, say, e.root+"/scripts", ""), NewShaping(e.dirs, slow, say)})
 		close(done)
 	}()
 	wait := func(sum string) {

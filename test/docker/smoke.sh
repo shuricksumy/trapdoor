@@ -378,6 +378,13 @@ bob_ip=$(api "$EM" | python3 -c 'import json,sys; print(json.load(sys.stdin)["ac
 api "${J[@]}" -d "{\"target\":\"$bob_ip\",\"count\":2}" "$WEB/api/v1/servers/ovpn-tcp/tools/ping" | has '"ok":true' || fail "bob is not reachable at $bob_ip"
 ! ping -c 1 -W 2 10.80.0.1 >/dev/null || fail "bob can open connections himself"
 api "$WEB/api/v1/status" | has '"client":"bob"' || fail "emergency access not in the status"
+# He stays connected when the part that runs it ends and is started again.
+emstarts() { dc logs vpn 2>&1 | grep -c "ovpn-tcp: emergency access on" || true; }
+starts=$(emstarts)
+dc exec -T vpn pkill -KILL -f "^trapdoor vpn"
+sleep 5
+api "${J[@]}" -d "{\"target\":\"$bob_ip\",\"count\":2}" "$WEB/api/v1/servers/ovpn-tcp/tools/ping" | has '"ok":true' || fail "bob is gone with 'trapdoor vpn'"
+[[ $(emstarts) == "$starts" ]] || fail "emergency access was started again"
 [[ $(dc exec -T vpn sh -c 'TZ=UTC LD_PRELOAD=/usr/lib/faketime/libfaketime.so.1 FAKETIME="@2019-12-30 23:00:00" date +%Y' | tr -d '\r') == 2019 ]] || fail "no libfaketime for expired certificates"
 dc exec -T vpn conntrack -L >/dev/null 2>&1 || fail "conntrack does not work in the vpn container"
 api -X DELETE "$EM" || fail "end emergency access"

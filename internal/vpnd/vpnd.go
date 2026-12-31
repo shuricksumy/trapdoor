@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -127,6 +128,28 @@ func run(ctx context.Context, c *exec.Cmd) (string, error) {
 	return out, err
 }
 
+// Start implements Daemons.
+func (Linux) Start(dir string, env []string, name string, args ...string) (int, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Dir, cmd.Env = dir, append(os.Environ(), env...)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr // files, not pipes: it can go on without this process
+	if err := cmd.Start(); err != nil {
+		return 0, err
+	}
+	go func() { _ = cmd.Wait() }() // no zombie
+	return cmd.Process.Pid, nil
+}
+
+// Running implements Daemons. A process that has ended but was not waited for
+// has no command line.
+func (Linux) Running(pid int, arg string) bool {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+	return err == nil && slices.Contains(strings.Split(string(b), "\x00"), arg)
+}
+
+// Signal implements Daemons.
+func (Linux) Signal(pid int, sig syscall.Signal) { _ = syscall.Kill(pid, sig) }
+
 // Has implements System.
 func (Linux) Has(name string) bool {
 	_, err := exec.LookPath(name)
@@ -173,24 +196,37 @@ func lastLines(out string, n int) string {
 	return strings.Join(lines[max(0, len(lines)-n):], " ")
 }
 
-// Run applies what the agent asks for every second until ctx ends, then takes
-// out the scripts' effects and the speed limits, which would outlive the
-// container on the host's network. The access rules stay (see Rules).
-func Run(ctx context.Context, rules *Rules, scripts *Scripts, shaping *Shaping) {
+// Part is one kind of work: Sync brings it up to date with what the agent
+// asks for, Stop takes out what would outlive the container on the host's
+// network.
+type Part interface {
+	Sync(ctx context.Context)
+	Stop(ctx context.Context)
+}
+
+// Run syncs the parts every second until ctx ends, then stops them in order.
+// The parts of one group take turns; the groups do not wait for each other (a
+// script may take its time).
+func Run(ctx context.Context, groups ...[]Part) {
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() { // on their own: a script may take its time
-		defer wg.Done()
-		everySecond(ctx, func() { rules.Sync(ctx) })
-	}()
-	everySecond(ctx, func() {
-		scripts.Sync(ctx)
-		shaping.Sync(ctx)
-	})
+	for _, g := range groups {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			everySecond(ctx, func() {
+				for _, p := range g {
+					p.Sync(ctx)
+				}
+			})
+		}()
+	}
 	wg.Wait()
 	end := context.WithoutCancel(ctx)
-	scripts.Stop(end)
-	shaping.Stop(end)
+	for _, g := range groups {
+		for _, p := range g {
+			p.Stop(end)
+		}
+	}
 }
 
 // everySecond calls f until ctx ends.

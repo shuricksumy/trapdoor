@@ -156,10 +156,7 @@ func (r *Rules) apply(ctx context.Context, s ruleSet, rules []byte) (string, err
 		return out, err
 	}
 	for _, c := range []string{"INPUT", "FORWARD"} {
-		if _, err := r.sys.Run(ctx, "iptables", "-C", c, "-i", s.iface, "-j", s.chain); err == nil {
-			continue
-		}
-		if out, err := r.sys.Run(ctx, "iptables", "-I", c, "1", "-i", s.iface, "-j", s.chain); err != nil {
+		if out, err := addJump(ctx, r.sys, jump{"", c, s.iface, s.chain}); err != nil {
 			return out, err
 		}
 	}
@@ -169,19 +166,15 @@ func (r *Rules) apply(ctx context.Context, s ruleSet, rules []byte) (string, err
 // remove takes a chain out. Best effort: parts of it may not be there.
 func (r *Rules) remove(ctx context.Context, chain string) {
 	iface := r.read(chain, ruIface)
-	for _, c := range []string{"INPUT", "FORWARD"} {
-		for range 8 { // a jump can be there twice
-			if _, err := r.sys.Run(ctx, "iptables", "-D", c, "-i", iface, "-j", chain); err != nil {
-				break
-			}
-		}
-	}
-	_, _ = r.sys.Run(ctx, "iptables", "-F", chain)
-	_, _ = r.sys.Run(ctx, "iptables", "-X", chain)
+	dropJump(ctx, r.sys, jump{"", "INPUT", iface, chain})
+	dropChain(ctx, r.sys, jump{"", "FORWARD", iface, chain})
 	if ctx.Err() == nil {
 		_ = os.RemoveAll(filepath.Join(r.state, chain))
 	}
 }
+
+// Stop leaves the rules: servers may still be up.
+func (r *Rules) Stop(context.Context) {}
 
 // RemoveAll takes every chain out: on the host's network they would outlive
 // the container. For when its servers have stopped.

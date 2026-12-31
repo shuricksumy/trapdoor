@@ -165,7 +165,7 @@ func TestScriptsContainerStops(t *testing.T) {
 	e.write("up.sh", "sleep 20\n") // still running when the container stops
 	time.AfterFunc(300*time.Millisecond, cancel)
 	begin := time.Now()
-	Run(ctx, NewRules(e.dirs, e.sys, e.say, t.TempDir()), e.Scripts, NewShaping(e.dirs, e.sys, e.say))
+	Run(ctx, []Part{NewRules(e.dirs, e.sys, e.say, t.TempDir()), e.Scripts, NewShaping(e.dirs, e.sys, e.say)})
 	if got := e.ran(); !slices.Equal(got, append([]string{"scripts-up.sh"}, stop...)) {
 		t.Errorf("ran %q", got)
 	}
