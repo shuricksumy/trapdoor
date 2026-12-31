@@ -641,8 +641,8 @@ restores them when it starts.
 Each server's Server page has *Scripts
 and extra rules*. They run in the server's `vpn` container, as root, while its interface is
 up, and are undone when it goes down, the server is stopped or removed, or the container
-stops. A change runs the old stop scripts, then the new start scripts, without restarting
-the server. NAT for the VPN network is on unless turned off (see [NAT off](#nat-off-a-routed-network)); who may reach what is the Access page.
+stops. A change, also of the server's own address, runs the old stop scripts, then the new
+start scripts, without restarting the server. NAT for the VPN network is on unless turned off (see [NAT off](#nat-off-a-routed-network)); who may reach what is the Access page.
 
 **Presets** (rules trapdoor writes, in their own chain `TDH-<id>`):
 

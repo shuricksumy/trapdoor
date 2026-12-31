@@ -20,7 +20,10 @@ type fakeSystem struct {
 	noTC    bool
 }
 
-func (f *fakeSystem) Devices() []Device    { return f.devices }
+func (f *fakeSystem) Devices() []Device { return f.devices }
+func (f *fakeSystem) Script(ctx context.Context, path string, env []string) (string, error) {
+	return f.Run(ctx, "sh", append(env, path)...)
+}
 func (f *fakeSystem) Has(name string) bool { return name != "tc" || !f.noTC }
 func (f *fakeSystem) Run(_ context.Context, name string, args ...string) (string, error) {
 	f.ran = append(f.ran, name+" "+strings.Join(args, " "))
@@ -88,9 +91,9 @@ func TestShapingFollowsFileAndDevice(t *testing.T) {
 	file := filepath.Join(e.dirs.OpenVPN, "trapdoor-shaping.sh")
 	sum := e.script(file, "tun+", "openvpn", 1000)
 
-	e.sys.devices = []Device{{"lo", 1}, {"tunnel", 2}, {"eth0", 3}}
+	e.sys.devices = []Device{{"lo", 1, true}, {"tunnel", 2, true}, {"eth0", 3, true}}
 	e.expect("no device yet", file, "waiting "+sum)
-	e.sys.devices = append(e.sys.devices, Device{"tun0", 4}, Device{"tun1", 5})
+	e.sys.devices = append(e.sys.devices, Device{"tun0", 4, true}, Device{"tun1", 5, true})
 	e.expect("device up", file, "ok "+sum, "sh "+file+" tun0")
 	e.expect("nothing new", file, "ok "+sum)
 
@@ -100,7 +103,7 @@ func TestShapingFollowsFileAndDevice(t *testing.T) {
 	e.expect("device recreated", file, "ok "+sum, "sh "+file+" tun0")
 	e.sys.devices = e.sys.devices[:3]
 	e.expect("server stopped", file, "waiting "+sum)
-	e.sys.devices = append(e.sys.devices, Device{"tun0", 9})
+	e.sys.devices = append(e.sys.devices, Device{"tun0", 9, true})
 	e.expect("server back", file, "ok "+sum, "sh "+file+" tun0")
 
 	if err := os.Remove(file); err != nil {
@@ -123,7 +126,7 @@ func TestShapingEveryKindOfServer(t *testing.T) {
 	want := []string{}
 	for i, id := range []string{"work", "wg0", "awg0"} {
 		e.script(files[id], id, id, 1000)
-		e.sys.devices = append(e.sys.devices, Device{id + "0", 10 + i}, Device{id, 20 + i}) // "wg00" is another device
+		e.sys.devices = append(e.sys.devices, Device{id + "0", 10 + i, true}, Device{id, 20 + i, true}) // "wg00" is another device
 		want = append(want, "sh "+files[id]+" "+id)
 	}
 	e.Sync(context.Background())
@@ -146,7 +149,7 @@ func TestShapingErrors(t *testing.T) {
 	e := newShapingEnv(t)
 	file := filepath.Join(e.dirs.WireGuard, "wg0.shaping.sh")
 	sum := e.script(file, "wg0", "wg0", 1000)
-	e.sys.devices = []Device{{"wg0", 3}}
+	e.sys.devices = []Device{{"wg0", 3, true}}
 
 	e.sys.noTC = true
 	e.expect("no tc", file, "error "+sum+" tc is not installed in the VPN container (iproute2-tc)")
@@ -161,10 +164,11 @@ func TestShapingErrors(t *testing.T) {
 // The real thing around it: a script that is run, and the loop's end.
 func TestRunAppliesAndCleansUp(t *testing.T) {
 	e := newShapingEnv(t)
-	e.sys.devices = []Device{{"wg0", 3}}
+	e.sys.devices = []Device{{"wg0", 3, true}}
 	e.script(filepath.Join(e.dirs.WireGuard, "wg0.shaping.sh"), "wg0", "wg0", 1000)
 	ctx, cancel := context.WithCancel(context.Background())
-	Run(ctx, e.dirs, e.sys, func(string, ...any) { cancel() }) // stop once it is applied
+	stop := func(string, ...any) { cancel() } // once it is applied
+	Run(ctx, NewScripts(e.dirs, e.sys, stop, t.TempDir(), ""), NewShaping(e.dirs, e.sys, stop))
 	if got := e.sys.take(); len(got) != 4 || !strings.HasPrefix(got[0], "sh ") || got[3] != "ip link del tq-wg0" {
 		t.Errorf("ran %q", got)
 	}
