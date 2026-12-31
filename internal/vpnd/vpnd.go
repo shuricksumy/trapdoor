@@ -1,14 +1,17 @@
-// Package vpnd is the part of the VPN container's work that is written in Go:
-// `trapdoor vpn`, started by docker/vpn-entrypoint.sh next to the servers. The
-// agent describes what it wants in files next to each server; this process
-// (the one with NET_ADMIN) applies them once a second and answers in files.
+// Package vpnd is the VPN container: `trapdoor vpn` runs the VPN servers and
+// everything around them. The agent describes what it wants in files next to
+// each server; this process (the one with NET_ADMIN) applies them once a second
+// and answers in files.
 //
-// The rest is still in the shell script and moves here part by part.
+// docker/vpn-entrypoint.sh starts it, and starts it again when it ends. The
+// servers go on meanwhile: every part keeps in /run what is in effect, and a new
+// process takes that over.
 package vpnd
 
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -129,15 +132,23 @@ func run(ctx context.Context, c *exec.Cmd) (string, error) {
 }
 
 // Start implements Daemons.
-func (Linux) Start(dir string, env []string, name string, args ...string) (int, error) {
+func (Linux) Start(dir string, env []string, name string, args ...string) (int, <-chan int, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Dir, cmd.Env = dir, append(os.Environ(), env...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr // files, not pipes: it can go on without this process
 	if err := cmd.Start(); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
-	go func() { _ = cmd.Wait() }() // no zombie
-	return cmd.Process.Pid, nil
+	exited := make(chan int, 1)
+	go func() {
+		_ = cmd.Wait() // the state has it
+		code := cmd.ProcessState.ExitCode()
+		if ws, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			code = 128 + int(ws.Signal()) // as a shell says it
+		}
+		exited <- code
+	}()
+	return cmd.Process.Pid, exited, nil
 }
 
 // Running implements Daemons. A process that has ended but was not waited for
@@ -184,8 +195,28 @@ func answer(path, line string) {
 	if old, err := os.ReadFile(path); err == nil && strings.TrimSpace(string(old)) == line {
 		return
 	}
+	writeFile(path, line+"\n")
+}
+
+// saveState writes what a part keeps in /run, never half.
+func saveState(path string, st any) error {
+	b, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(path+".tmp", b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
+}
+
+// writeFile writes a file for the agent, never half.
+func writeFile(path, content string) {
 	// The agent may have removed the server meanwhile: nobody to answer then.
-	if os.WriteFile(path+".tmp", []byte(line+"\n"), 0o644) == nil { //nolint:gosec // no secret in it; the agent may run as another user
+	if os.WriteFile(path+".tmp", []byte(content), 0o644) == nil { //nolint:gosec // no secret in it; the agent may run as another user
 		_ = os.Rename(path+".tmp", path)
 	}
 }

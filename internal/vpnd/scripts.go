@@ -196,15 +196,7 @@ func (s *Scripts) run(ctx context.Context, env []byte, path string) (string, err
 	}
 	nat := s.natIface
 	if nat == "" {
-		out, _ := s.sys.Run(ctx, "ip", "route", "show", "default")
-		if f := strings.Fields(out); len(f) > 0 {
-			for i := range f[:len(f)-1] {
-				if f[i] == "dev" {
-					nat = f[i+1]
-					break
-				}
-			}
-		}
+		nat = defaultIface(ctx, s.sys)
 	}
 	out, err := s.sys.Script(ctx, path, []string{
 		"SERVER_ID=" + setting(env, "SERVER_ID"), "TYPE=" + setting(env, "TYPE"), "IFACE=" + iface,

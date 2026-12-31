@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/shuricksumy/trapdoor/internal/firewall"
 )
@@ -16,9 +17,9 @@ import (
 // to from INPUT and FORWARD for the server's device. Answered in the status
 // file: "ok <sum>" or "error <sum> <message>".
 //
-// They do not wait for the device: docker/vpn-entrypoint.sh starts a server
-// when its rules are in place (it reads "sum" in the state directory). They
-// stay when this process ends, and while the device of a removed server is
+// They do not wait for the device: a server is started
+// when its rules are in place (wait). They stay when this process ends
+// unexpectedly, and while the device of a removed server is
 // still there: a client must never get past them.
 type Rules struct {
 	dirs  Dirs
@@ -173,12 +174,27 @@ func (r *Rules) remove(ctx context.Context, chain string) {
 	}
 }
 
-// Stop leaves the rules: servers may still be up.
-func (r *Rules) Stop(context.Context) {}
+// rulesWait is how long a server's start waits for its rules.
+var rulesWait = 10 * time.Second
 
-// RemoveAll takes every chain out: on the host's network they would outlive
-// the container. For when its servers have stopped.
-func (r *Rules) RemoveAll(ctx context.Context) {
+// wait returns when the rules in file are in effect (or could not be applied),
+// so that nobody gets into a server before them. Without a file there are none.
+func (r *Rules) wait(ctx context.Context, file, chain string) {
+	for end := time.Now().Add(rulesWait); ctx.Err() == nil; time.Sleep(50 * time.Millisecond) {
+		b, err := os.ReadFile(file)
+		if err != nil || r.read(chain, ruSum) == firewall.Hash(string(b)) {
+			return
+		}
+		if time.Now().After(end) {
+			r.say("vpn: the access rules in %s were not applied within %s", file, rulesWait)
+			return
+		}
+	}
+}
+
+// Stop takes every chain out: on the host's network they would outlive the
+// container. It has to be the last part to stop, when no server is up any more.
+func (r *Rules) Stop(ctx context.Context) {
 	for _, chain := range r.known() {
 		r.remove(ctx, chain)
 	}

@@ -1,6 +1,9 @@
 package vpnd
 
-import "context"
+import (
+	"context"
+	"strings"
+)
 
 // jump sends packets from a built-in chain to one of trapdoor's.
 type jump struct {
@@ -48,4 +51,16 @@ func dropChain(ctx context.Context, sys System, j jump) {
 	}
 	_, _ = sys.Run(ctx, "iptables", append(table, "-F", j.to)...)
 	_, _ = sys.Run(ctx, "iptables", append(table, "-X", j.to)...)
+}
+
+// defaultIface is the device of the default route, "" without one.
+func defaultIface(ctx context.Context, sys System) string {
+	out, _ := sys.Run(ctx, "ip", "route", "show", "default")
+	f := strings.Fields(out)
+	for i := 1; i < len(f); i++ {
+		if f[i-1] == "dev" {
+			return f[i]
+		}
+	}
+	return ""
 }

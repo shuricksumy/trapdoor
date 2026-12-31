@@ -8,8 +8,7 @@ import (
 
 // In Docker the VPN container applies what the agent writes (access rules,
 // WireGuard servers, scripts, speed limits). While its loop runs it renews
-// the time of a file next to server.conf every 10 s (docker/vpn-entrypoint.sh,
-// alive), so a container that is down or stuck is noticed even when nobody
+// the time of a file next to server.conf every 10 s (internal/vpnd, Alive), so a container that is down or stuck is noticed even when nobody
 // changes anything.
 
 const (
