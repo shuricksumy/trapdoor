@@ -156,7 +156,8 @@ PY
 wj -X PUT -d @"$WORK/sc-new.json" "$WEB/api/v1/servers/openvpn/server/config" >/dev/null || fail "save server config"
 wj -X POST -d '{"rollback":true}' "$WEB/api/v1/servers/openvpn/server/restart" >"$WORK/restart.json"
 grep -q '"ok":true' "$WORK/restart.json" || fail "restart: $(cat "$WORK/restart.json")"
-vpnlog "starting again (restart requested)" || fail "supervisor did not restart OpenVPN"
+# Not "(restart requested)": 'trapdoor vpn' was killed above, and the new one does not see the exit code of the OpenVPN it took over.
+vpnlog "openvpn: exited, starting again" || fail "supervisor did not restart OpenVPN"
 api "$WEB/api/v1/status" | has '"openvpn_version":"OpenVPN' || fail "agent lost OpenVPN after restart (network namespace)"
 
 log "UDP and TCP on one port (OpenVPN 2.7): a client falls back to TCP when UDP does not answer"
