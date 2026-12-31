@@ -111,9 +111,13 @@ func runVPN(ctx context.Context, args []string) {
 		rules.RemoveAll(ctx)
 		return
 	}
-	vpnd.Run(ctx, rules,
-		vpnd.NewScripts(dirs, vpnd.Linux{}, say, "/run/trapdoor-scripts", os.Getenv("VPN_NAT_IFACE")),
-		vpnd.NewShaping(dirs, vpnd.Linux{}, say))
+	vpnd.Run(ctx,
+		[]vpnd.Part{
+			vpnd.NewScripts(dirs, vpnd.Linux{}, say, "/run/trapdoor-scripts", os.Getenv("VPN_NAT_IFACE")),
+			vpnd.NewShaping(dirs, vpnd.Linux{}, say),
+		},
+		[]vpnd.Part{rules},
+		[]vpnd.Part{vpnd.NewEmergency(dirs, vpnd.Linux{}, say, "/run/trapdoor-emergency", "/usr/lib/faketime/libfaketime.so.1")})
 }
 
 func runAgent(ctx context.Context, log *slog.Logger) error {

@@ -48,8 +48,8 @@ import (
 //   - for an expired certificate its clock is set back (libfaketime).
 //
 // The agent decides everything and writes it to <dir>/trapdoor-emergency/;
-// the VPN container (docker/vpn-entrypoint.sh, emergency_sync) runs it, and
-// ends it at the time in env even when the agent is gone.
+// the VPN container (internal/vpnd/emergency.go) runs it, and ends it at the
+// time in env even when the agent is gone.
 
 const (
 	emDir = "trapdoor-emergency"
