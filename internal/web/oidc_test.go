@@ -148,7 +148,12 @@ func TestOIDCLogin(t *testing.T) {
 		{http.MethodGet, "/api/v1/servers/openvpn/certs/anna/ovpn", false},     // no keys
 		{http.MethodGet, "/api/v1/servers/wg0/peers/anna/conf", false},         // no keys
 		{http.MethodGet, "/api/v1/backups/files/trapdoor-all-1.tar.gz", false}, // no backups
-		{http.MethodPost, "/api/v1/auth/logout", true},                         // can leave
+		{http.MethodGet, "/api/v1/servers/openvpn/server/backups", false},      // nor texts that may have a secret
+		{http.MethodGet, "/api/v1/servers/openvpn/server/backups/x", false},
+		{http.MethodGet, "/api/v1/servers/openvpn/client-template", false},
+		{http.MethodGet, "/api/v1/servers/openvpn/client-template/backups", false},
+		{http.MethodGet, "/api/v1/servers/openvpn/client-template/backups/x", false},
+		{http.MethodPost, "/api/v1/auth/logout", true}, // can leave
 	} {
 		code := call(c.method, c.path, viewer)
 		if (code == http.StatusForbidden) == c.ok {

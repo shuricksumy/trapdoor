@@ -271,6 +271,11 @@ var migrations = []string{
 		address    TEXT    NOT NULL,
 		PRIMARY KEY (session_id, until)
 	) WITHOUT ROWID;`,
+
+	// 19: for "when was each client last here" and reconnect loops, which
+	// read the whole history without them
+	`CREATE INDEX IF NOT EXISTS sessions_client_seen ON sessions (agent, name, last_seen);
+	CREATE INDEX IF NOT EXISTS attempts_name ON attempts (server, kind, name, last_at);`,
 }
 
 // addColumns are added before a migration's SQL runs (only the missing
@@ -521,12 +526,6 @@ func (db *DB) SetClientInfo(ctx context.Context, agent, client string, note *str
 		return err
 	}
 	_, err := db.ExecContext(ctx, `DELETE FROM client_info WHERE agent = ? AND client = ? AND note = '' AND always_on = 0`, agent, client)
-	return err
-}
-
-// DeleteClientInfo forgets a deleted client's note and mark.
-func (db *DB) DeleteClientInfo(ctx context.Context, agent, client string) error {
-	_, err := db.ExecContext(ctx, `DELETE FROM client_info WHERE agent = ? AND client = ?`, agent, client)
 	return err
 }
 

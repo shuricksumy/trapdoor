@@ -14,8 +14,8 @@ func (s *Server) registerServerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/servers/{server}/server/config/check", s.handleCheckServerConfig)
 	mux.HandleFunc("PUT /api/v1/servers/{server}/server/config", s.handleSaveServerConfig)
 	mux.HandleFunc("POST /api/v1/servers/{server}/server/restart", s.handleRestartServer)
-	mux.HandleFunc("GET /api/v1/servers/{server}/server/backups", s.handleConfigBackups)
-	mux.HandleFunc("GET /api/v1/servers/{server}/server/backups/{name}", s.handleConfigBackup)
+	mux.HandleFunc("GET /api/v1/servers/{server}/server/backups", s.adminOnly(s.handleConfigBackups))
+	mux.HandleFunc("GET /api/v1/servers/{server}/server/backups/{name}", s.adminOnly(s.handleConfigBackup))
 	mux.HandleFunc("GET /api/v1/servers/{server}/setup", s.handleSetupStatus)
 	mux.HandleFunc("POST /api/v1/servers/{server}/setup", s.handleSetup)
 	mux.HandleFunc("GET /api/v1/servers/{server}/firewall", s.handleGetFirewall)
@@ -23,11 +23,11 @@ func (s *Server) registerServerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/servers/{server}/scripts", s.handleScripts)
 	mux.HandleFunc("PUT /api/v1/servers/{server}/scripts", s.handleSetScripts)
 	mux.HandleFunc("POST /api/v1/servers/{server}/firewall/addresses", s.handleAssignAddresses)
-	mux.HandleFunc("GET /api/v1/servers/{server}/client-template", s.handleGetClientTemplate)
+	mux.HandleFunc("GET /api/v1/servers/{server}/client-template", s.adminOnly(s.handleGetClientTemplate))
 	mux.HandleFunc("POST /api/v1/servers/{server}/client-template/check", s.handleCheckClientTemplate)
 	mux.HandleFunc("PUT /api/v1/servers/{server}/client-template", s.handleSaveClientTemplate)
-	mux.HandleFunc("GET /api/v1/servers/{server}/client-template/backups", s.handleClientTemplateBackups)
-	mux.HandleFunc("GET /api/v1/servers/{server}/client-template/backups/{name}", s.handleClientTemplateBackup)
+	mux.HandleFunc("GET /api/v1/servers/{server}/client-template/backups", s.adminOnly(s.handleClientTemplateBackups))
+	mux.HandleFunc("GET /api/v1/servers/{server}/client-template/backups/{name}", s.adminOnly(s.handleClientTemplateBackup))
 }
 
 func (s *Server) handleGetServerConfig(w http.ResponseWriter, r *http.Request) {
@@ -35,6 +35,9 @@ func (s *Server) handleGetServerConfig(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.agentError(w, err)
 		return
+	}
+	if !isAdmin(r) {
+		c.Raw = "" // may have a key or password in it; the settings do not
 	}
 	httpx.WriteJSON(w, http.StatusOK, c)
 }
@@ -183,6 +186,9 @@ func (s *Server) handleScripts(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.agentError(w, err)
 		return
+	}
+	if !isAdmin(r) {
+		st.Up, st.Down = "", "" // may have a password in them
 	}
 	httpx.WriteJSON(w, http.StatusOK, st)
 }

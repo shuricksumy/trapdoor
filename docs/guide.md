@@ -181,7 +181,8 @@ none on: it opens that server's *New client* form with the name filled in, and t
 It only groups connections. Certificates, keys, addresses and rules do not change, and clients that belong to nobody
 work as before. *Unassign* never disconnects or deletes a client. When a person or place is deleted, their devices stay
 and belong to nobody; when a device is deleted, its connections stay with its person or place. A deleted client, or a
-removed server, is forgotten here too.
+removed server, is forgotten here too, with its email address, note, messages and limits: a new client with the same
+name starts clean. The history of traffic and connections stays.
 
 ### Block a lost device
 
@@ -1499,8 +1500,10 @@ password comes from stdin or `TD_ADMIN_PASSWORD`.
   password only when it gets to trapdoor directly (e.g. the VPN's DNS points the name at the
   proxy's internal address)
 - Accounts are **admins** or **viewers**. A viewer sees every page but changes nothing (the API
-  refuses it), runs no tools and downloads no keys (client profiles and configs, backups); it
-  can log out and change its own password. People signing in with Authelia get their own
+  refuses it), runs no tools and downloads no keys (client profiles and configs, backups). The
+  texts a key or password may be in (server.conf, the client template, own scripts, their earlier
+  versions) are for admins only; the settings read from them are shown. A viewer can log out and
+  change its own password. People signing in with Authelia get their own
   account, its role from their groups (`TD_OIDC_GROUPS`, `TD_OIDC_VIEWER_GROUPS`). There is always
   at least one enabled admin: the last one cannot be demoted, disabled or deleted.
 - `trapdoor user list` shows every account with its role and where it comes from (`local` or

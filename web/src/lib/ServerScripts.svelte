@@ -93,7 +93,7 @@
         {#if isOVPN}<span class="hint">With <code>client-to-client</code> on, OpenVPN passes that traffic itself: turn it off under Network → Routing for this to work.</span>{/if}
       </fieldset>
 
-      <fieldset>
+      <fieldset class="admin-only">
         <legend>Own scripts</legend>
         {#if !s.editable}
           <p class="small muted">
