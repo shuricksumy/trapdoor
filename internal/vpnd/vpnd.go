@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -173,18 +174,33 @@ func lastLines(out string, n int) string {
 }
 
 // Run applies what the agent asks for every second until ctx ends, then takes
-// out what would outlive the container on the host's network.
-func Run(ctx context.Context, scripts *Scripts, shaping *Shaping) {
+// out the scripts' effects and the speed limits, which would outlive the
+// container on the host's network. The access rules stay (see Rules).
+func Run(ctx context.Context, rules *Rules, scripts *Scripts, shaping *Shaping) {
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { // on their own: a script may take its time
+		defer wg.Done()
+		everySecond(ctx, func() { rules.Sync(ctx) })
+	}()
+	everySecond(ctx, func() {
+		scripts.Sync(ctx)
+		shaping.Sync(ctx)
+	})
+	wg.Wait()
+	end := context.WithoutCancel(ctx)
+	scripts.Stop(end)
+	shaping.Stop(end)
+}
+
+// everySecond calls f until ctx ends.
+func everySecond(ctx context.Context, f func()) {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	for {
-		scripts.Sync(ctx)
-		shaping.Sync(ctx)
+		f()
 		select {
 		case <-ctx.Done():
-			end := context.WithoutCancel(ctx)
-			scripts.Stop(end)
-			shaping.Stop(end)
 			return
 		case <-t.C:
 		}

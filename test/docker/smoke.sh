@@ -214,6 +214,14 @@ grep -q '"applied":true' "$WORK/fw.json" || fail "rules not applied: $(cat "$WOR
 dc exec -T vpn iptables -S TD-FWD | has -- "-d 10.77.0.1/32 -p icmp -j ACCEPT" || fail "rule not in the container"
 dc exec -T vpn iptables -C FORWARD -i tun+ -j TD-FWD || fail "no FORWARD jump"
 vpnlog "access rules applied" || fail "no apply log"
+# They hold while the part that applies them is gone, and it takes changes again when it is back.
+dc exec -T vpn pkill -KILL -f "^trapdoor vpn"
+dc exec -T vpn iptables -C FORWARD -i tun+ -j TD-FWD || fail "access rules gone with 'trapdoor vpn'"
+api -X PUT -H "Content-Type: application/json" -m 30 \
+	-d '{"enabled":true,"default":"deny","rules":[{"to":"10.77.0.1","proto":"icmp","action":"allow"},{"to":"10.77.0.9","proto":"icmp","action":"allow"}]}' \
+	"$WEB/api/v1/servers/openvpn/firewall" | has '"applied":true' || fail "access rules not applied after 'trapdoor vpn' was killed"
+dc exec -T vpn iptables -S TD-FWD | has -- "-d 10.77.0.9/32 -p icmp -j ACCEPT" || fail "changed rule not in the container"
+[[ $(dc exec -T vpn iptables -S FORWARD | grep -c -- "-j TD-FWD") == 1 ]] || fail "more than one jump to TD-FWD"
 ! dc exec -T agent iptables -N TD-PROBE >/dev/null 2>&1 || fail "agent container can change the firewall"
 
 log "WireGuard: created through the web API, run by the vpn container (TD_WIREGUARD=file)"
@@ -289,6 +297,7 @@ sudo wg-quick down /etc/wireguard/tdsmoke.conf >/dev/null 2>&1 || true
 api -X DELETE "$WEB/api/v1/servers/wg0" || fail "remove WireGuard server"
 for _ in $(seq 10); do dc exec -T vpn ip link show wg0 >/dev/null 2>&1 || break; sleep 1; done
 ! dc exec -T vpn ip link show wg0 >/dev/null 2>&1 || fail "wg0 still up after remove"
+for _ in $(seq 10); do dc exec -T vpn iptables -S TD-wg0 >/dev/null 2>&1 || break; sleep 1; done
 ! dc exec -T vpn iptables -S TD-wg0 >/dev/null 2>&1 || fail "TD-wg0 left after remove"
 log "WireGuard client connected through the container; disable and remove work"
 
