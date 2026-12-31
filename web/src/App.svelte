@@ -6,112 +6,54 @@
   import { vpnSilentText } from './lib/home.js';
   import ServerChips from './lib/ServerChips.svelte';
   import EmergencyBanner from './lib/EmergencyBanner.svelte';
-  import Home from './pages/Home.svelte';
-
-  // Pages that do not belong to the selected server.
-  const serverFree = ['/servers', '/servers/new', '/nodes', '/hosts', '/account', '/admins', '/backups', '/notifications', '/audit', '/people'];
   import ThemeSwitch from './lib/ThemeSwitch.svelte';
   import TabBar from './lib/TabBar.svelte';
+  import { pages, moved, pageAt, serverMenu, topMenu, isMarked } from './lib/pages.js';
   import Login from './pages/Login.svelte';
-  import Dashboard from './pages/Dashboard.svelte';
-  import Certificates from './pages/Certificates.svelte';
-  import Client from './pages/Client.svelte';
-  import People from './pages/People.svelte';
-  import Sessions from './pages/Sessions.svelte';
-  import Statistics from './pages/Statistics.svelte';
-  import Uptime from './pages/Uptime.svelte';
-  import Tools from './pages/Tools.svelte';
-  import Limits from './pages/Limits.svelte';
-  import Account from './pages/Account.svelte';
-  import Admins from './pages/Admins.svelte';
-  import Backups from './pages/Backups.svelte';
-  import Notifications from './pages/Notifications.svelte';
-  import Audit from './pages/Audit.svelte';
-  import Server from './pages/Server.svelte';
-  import Setup from './pages/Setup.svelte';
-  import Access from './pages/Access.svelte';
-  import WireGuardOverview from './pages/WireGuardOverview.svelte';
-  import WireGuardClients from './pages/WireGuardClients.svelte';
-  import NewServer from './pages/NewServer.svelte';
-  import Nodes from './pages/Nodes.svelte';
-  import Servers from './pages/Servers.svelte';
-  import Network from './pages/Network.svelte';
-  import WireGuardServer from './pages/WireGuardServer.svelte';
-
-  const pages = [
-    { path: '/overview', label: 'Overview', icon: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z', component: Dashboard },
-    { path: '/clients', label: 'Clients', icon: 'M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z', component: Certificates },
-    { path: '/sessions', label: 'Connected', icon: 'M4 12h4l2-5 4 10 2-5h4', component: Sessions },
-    { path: '/uptime', label: 'Uptime', icon: 'M3 12h3l2-4 3 8 2-4h3M17 6h4v4M21 6l-4 4M3 19h18', component: Uptime },
-    { path: '/statistics', label: 'Traffic', icon: 'M5 20V11M10 20V5M15 20v-7M20 20V8', component: Statistics },
-    { path: '/limits', label: 'Limits', icon: 'M4.5 17a8.5 8.5 0 1 1 15 0M12 13l4-4M12 13h.01', component: Limits },
-    { path: '/network', label: 'Network', icon: 'M12 3v6M5 21v-4h14v4M12 9a2 2 0 1 0 0 .01M12 11v6M5 17v-2h14v2', component: Network },
-    { path: '/access', label: 'Access', icon: 'M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v2', component: Access },
-    { path: '/tools', label: 'Tools', icon: 'M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z', component: Tools },
-    { path: '/server', label: 'Server', icon: 'M4 5h16v5H4zM4 14h16v5H4zM8 7.5h.01M8 16.5h.01', component: Server },
-  ];
-
-  const wgPages = [
-    { path: '/overview', label: 'Overview', icon: pages[0].icon, component: WireGuardOverview },
-    { path: '/clients', label: 'Clients', icon: pages[1].icon, component: WireGuardClients },
-    // Connected, Uptime, Traffic, Limits, Network, Access: the same pages
-    ...pages.filter((p) => ['/sessions', '/uptime', '/statistics', '/limits', '/network', '/access'].includes(p.path)),
-    pages.find((p) => p.path === '/tools'),
-    { path: '/server', label: 'Server', icon: pages.find((p) => p.path === '/server').icon, component: WireGuardServer },
-  ];
-
-  // With more than one server, Home (every server at a glance) is the start
-  // page; with one, "/" is that server's Overview.
-  const homePage = { path: '/', label: 'Home', icon: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z', component: Home };
-  // On every server at once, like Home.
-  const peoplePage = { path: '/people', label: 'People & places', icon: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.5 2.9-5.5 6.5-5.5s6.5 2 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.9c2.1.7 3.5 2.4 3.5 5.1', component: People };
-  const topPages = $derived(multi() ? [homePage, peoplePage] : [peoplePage]);
-  const onHome = $derived(route.path === '/' && multi());
-  const isActive = (p) => (p === homePage ? onHome : route.path === p.path) || (p.path === '/clients' && route.path === '/client') || (p.path === '/overview' && route.path === '/' && !multi());
-  // Every page that runs trapdoor itself except My account (which is under your name) and People & places.
-  const adminArea = () => !['/account', '/people'].includes(route.path) && serverFree.includes(route.path);
-  const free = $derived(serverFree.includes(route.path) || onHome);
 
   const gear = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z';
 
   // WireGuard and AmneziaWG servers share their pages.
   const isWG = $derived(['wireguard', 'amneziawg'].includes(currentServer()?.type));
-  // A read-only account runs no tools (they act on the server's network).
-  const navPages = $derived((isWG ? wgPages : pages).filter((p) => !(readOnly() && p.path === '/tools')));
+  const about = $derived({ wg: isWG, readOnly: readOnly(), multi: multi() });
+  const navPages = $derived(serverMenu(about));
+  const topPages = $derived(topMenu(multi()));
+  const current = $derived(pageAt(route.path, about));
+  const free = $derived(!!current.free);
+  const isActive = (p) => isMarked(p, current);
+  const adminArea = () => !!current.area;
 
-  const current = $derived(
-    route.path === '/login'
-      ? { component: Login }
-      : route.path === '/account'
-        ? { component: Account }
-        : route.path === '/people'
-          ? peoplePage
-        : route.path === '/admins'
-          ? { component: Admins }
-        : route.path === '/backups'
-          ? { component: Backups }
-        : route.path === '/notifications'
-          ? { component: Notifications }
-        : route.path === '/audit'
-          ? { component: Audit }
-        : route.path === '/servers/new'
-          ? { component: NewServer }
-          : route.path === '/nodes' || route.path === '/hosts'
-            ? { component: Nodes }
-            : route.path === '/servers'
-              ? { component: Servers }
-          : route.path === '/setup' && !isWG
-            ? { component: Setup }
-          : onHome
-            ? homePage
-            : route.path === '/client'
-              ? { component: Client }
-              : (navPages.find((p) => p.path === route.path) ?? navPages[0]),
-  );
+  // A page's code is loaded when it is first opened; the others follow once
+  // that one is there, so later pages open at once.
+  const loaded = $state.raw(new Map());
+  let Page = $state.raw(null);
+  let loadError = $state(false);
+  // Which page it is depends on the servers (their kind, how many): wait for
+  // the list, but not for long when a node does not answer.
+  let serversKnown = $state(false);
+  const load = async (p) => {
+    if (!loaded.has(p)) loaded.set(p, (await p.load()).default);
+    return loaded.get(p);
+  };
+  $effect.pre(() => {
+    if (!session.user || route.path === '/login') return;
+    const p = current;
+    loadError = false;
+    const wait = !serversKnown && (!p.free || p.path === '/');
+    Page = (!wait && loaded.get(p)) || null;
+    if (Page || wait) return;
+    load(p).then(
+      (c) => {
+        if (current === p) Page = c;
+        for (const x of pages) load(x).catch(() => {});
+      },
+      () => current === p && (loadError = true),
+    );
+  });
 
-  // Old address of the OpenVPN clients page.
+  // Addresses of earlier versions.
   $effect(() => {
-    if (route.path === '/certificates') navigate('/clients' + location.search, { replace: true });
+    if (moved[route.path]) navigate(moved[route.path] + location.search, { replace: true });
   });
 
   // Start the selected server from the "stopped" banner.
@@ -150,7 +92,10 @@
         settings.update = st.update ?? null;
         setServers(st.agent?.servers ?? [], st.agent?.hosts ?? [], st.agent?.containers ?? null, st.agent ?? {});
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => (serversKnown = true));
+    const t = setTimeout(() => (serversKnown = true), 1500);
+    return () => clearTimeout(t);
   });
 
   // Then every minute only how the nodes are doing: a new server list could
@@ -196,8 +141,7 @@
   });
 
   $effect(() => {
-    const titles = { '/login': 'Log in', '/account': 'My account', '/admins': 'Admins', '/backups': 'Backups', '/notifications': 'Notifications', '/audit': 'Audit log', '/setup': 'Setup', '/servers/new': 'Add a server', '/nodes': 'Nodes', '/hosts': 'Nodes', '/servers': 'Servers', '/people': 'People & places' };
-    const name = onHome ? 'Home' : route.path === '/client' ? clientName(route.query.get('name') ?? '') : (titles[route.path] ?? navPages.find((p) => p.path === route.path)?.label ?? 'Overview');
+    const name = route.path === '/login' ? 'Log in' : current.path === '/client' ? clientName(route.query.get('name') ?? '') : current.label;
     document.title = `${name} · Trapdoor`;
   });
 </script>
@@ -263,7 +207,7 @@
       </div>
     </nav>
 
-    <TabBar pages={multi() ? [homePage, peoplePage, ...navPages] : [...navPages, peoplePage]} {isActive} {gear} />
+    <TabBar pages={multi() ? [...topPages, ...navPages] : [...navPages, ...topPages]} {isActive} {gear} />
 
     <main class:readonly={readOnly()}>
       {#if readOnly()}<div class="banner readonly-note" role="status">Read-only account: you can look around; only admins can change things.</div>{/if}
@@ -298,7 +242,11 @@
         </div>
       {/if}
       {#key servers.current + (route.path === '/client' ? `/${route.query.get('name')}` : route.path === '/people' ? `/${route.query.get('id')}/${route.query.get('device')}` : '')}
-        <current.component />
+        {#if Page}
+          <Page />
+        {:else if loadError}
+          <div class="banner bad" role="alert">This page could not be loaded. After an update of trapdoor, reload it. <button class="btn small" onclick={() => location.reload()}>Reload</button></div>
+        {/if}
       {/key}
     </main>
   </div>

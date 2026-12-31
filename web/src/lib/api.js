@@ -1,3 +1,4 @@
+import { isHostPath } from './paths.js';
 import { navigate, servers, session, setServers, summaries } from './state.svelte.js';
 
 export class ApiError extends Error {
@@ -7,15 +8,12 @@ export class ApiError extends Error {
   }
 }
 
-// Paths that do not belong to one VPN server.
-const hostPaths = /^\/(auth\/|status$|servers($|\/)|(hosts|nodes)($|\/)|owners($|\/)|devices($|\/)|node-descriptions$|map$|places\?|geo$|locations$|backup$|backups($|\/)|email($|\/)|telegram($|\/)|presence$|updates$|traffic($|\?)|admins($|[/?])|audit($|[/?]|\.csv)|history\/retention($|\?))/;
-
 /**
- * URL of an API path. Per-server paths (everything but auth and status) go
- * to the selected server: '/certs' → '/api/v1/servers/openvpn/certs'.
+ * URL of an API path. Per-server paths (see paths.js) go to the
+ * selected server: '/certs' → '/api/v1/servers/openvpn/certs'.
  */
 export function apiURL(path) {
-  if (hostPaths.test(path)) return '/api/v1' + path;
+  if (isHostPath(path)) return '/api/v1' + path;
   return `/api/v1/servers/${encodeURIComponent(servers.current || 'openvpn')}${path}`;
 }
 

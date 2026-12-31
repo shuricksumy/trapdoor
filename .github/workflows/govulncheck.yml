@@ -1,0 +1,25 @@
+name: Known vulnerabilities
+
+# govulncheck: known vulnerabilities in Go and the modules that the code really
+# calls. Weekly, because they are found while nothing changes here; on pull
+# requests only when the dependencies or this file change.
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: [go.mod, go.sum, .github/workflows/govulncheck.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: stable # what the image is built with
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

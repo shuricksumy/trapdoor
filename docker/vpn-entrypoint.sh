@@ -526,7 +526,7 @@ mkdir -p "$OVPN_STATE"
 # SIGTERM through the management interface). Ends when the config is gone
 # (an added server was removed) or the container stops.
 ovpn_supervise() {
-	name=$1 conf=$2 pid= stopping=0 nat_rule=
+	name=$1 conf=$2 pid='' stopping=0 nat_rule=''
 	trap 'stopping=1; [ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null || true' TERM INT
 	# The NAT rule follows the VPN subnet; auto re-reads it before every start.
 	nat() {

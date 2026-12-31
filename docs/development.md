@@ -1,6 +1,6 @@
 # Development
 
-Requires Go 1.24+ and, for the UI, Node 22.
+Requires Go 1.24+ and, for the UI, Node 26 (the version CI and the image use).
 
 ```
 make ui      # web/ → internal/webui/dist (embedded by the next build); runs svelte-check and npm test
@@ -30,7 +30,7 @@ export TD_AGENT_TOKEN=dev TD_OPENVPN_DIR=/tmp/td TD_CRL_COPIES=- TD_FIREWALL=off
 | `internal/pki` | certificate authority in Go on an easyrsa 3 compatible directory |
 | `internal/serverconf`, `internal/setup`, `internal/ccdnet`, `internal/clientauth`, `internal/firewall` | server.conf editing, setup, client network, 2FA, access rules |
 | `internal/mgmt`, `internal/ovpn` | OpenVPN management interface, `.ovpn` profiles |
-| `web/` | Svelte 5 UI |
+| `web/` | Svelte 5 UI. Pages are listed in `src/lib/pages.js`, API paths that belong to no server in `src/lib/paths.js` |
 | `docker/`, `Dockerfile`, `docker-compose*.yml` | image and compose files |
 | `configurator/` | the compose configurator on GitHub Pages: `configure.js` (options → files, tested), `page.js`, `build.mjs` |
 
