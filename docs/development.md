@@ -65,7 +65,9 @@ node from its files (`configurator/render.mjs`).
 
 ### Making a release
 
-Actions → Release → Run workflow on `main` → version, e.g. `1.0.0`. Release notes come from
+Actions → Release → Run workflow on `main` → version, e.g. `1.0.0`. If the
+images of the latest release are missing (the registry refused the push twice), run it again with the
+same version: it builds them from the tag. Release notes come from
 `docs/releases/v1.0.0.md` if it exists, otherwise GitHub writes them from the merged PRs.
 
 ## Keeping the VPN software current
