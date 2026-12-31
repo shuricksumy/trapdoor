@@ -131,6 +131,10 @@ vpntc class | has "rate 3Mbit" || fail "no HTB class in the container: $(vpntc c
 dc exec -T vpn ip link show tq-openvpn >/dev/null || fail "no IFB device for uploads"
 vpnlog "speed limits applied" || fail "no apply log"
 ping -c 2 -W 2 10.77.0.1 >/dev/null || fail "no traffic with a speed limit"
+# The part that applies them ("trapdoor vpn") comes back by itself when it ends.
+dc exec -T vpn sh -c 'pkill -KILL -f "^trapdoor vpn" && tc qdisc del dev $(ls /sys/class/net | grep -E "^tun[0-9]+\$" | head -1) root'
+for _ in $(seq 15); do vpntc class | has "rate 3Mbit" && break; sleep 1; done
+vpntc class | has "rate 3Mbit" || fail "speed limits not back after 'trapdoor vpn' was killed"
 api -X PUT -H "Content-Type: application/json" -m 30 -d '{}' "$WEB/api/v1/servers/openvpn/limits/clients/alice" | has '"applied":true' || fail "clearing the speed not applied"
 ! vpntc qdisc | has htb || fail "HTB left without limits: $(vpntc qdisc)"
 

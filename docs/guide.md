@@ -1370,7 +1370,7 @@ How it works:
   dropped both ways. With a link speed, everything goes through one class at that speed and
   every client has its own under it (rate: its share, ceil: its limit or the link, prio: 0 / 1 /
   2), so spare bandwidth goes to high-priority clients first.
-- With `TD_FIREWALL=file` (Docker) the vpn container runs it while the interface is up, again
+- With `TD_FIREWALL=file` (Docker) the vpn container (`trapdoor vpn` in it) runs it while the interface is up, again
   when it changes or the interface was recreated (a restart), and reports back; *Rules* on the
   page shows it. `direct`: the agent runs it. `off`: speeds are not managed.
 - OpenVPN clients are matched by their fixed address, or the address they have while
