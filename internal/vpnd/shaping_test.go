@@ -168,7 +168,7 @@ func TestRunAppliesAndCleansUp(t *testing.T) {
 	e.script(filepath.Join(e.dirs.WireGuard, "wg0.shaping.sh"), "wg0", "wg0", 1000)
 	ctx, cancel := context.WithCancel(context.Background())
 	stop := func(string, ...any) { cancel() } // once it is applied
-	Run(ctx, NewScripts(e.dirs, e.sys, stop, t.TempDir(), ""), NewShaping(e.dirs, e.sys, stop))
+	Run(ctx, NewRules(e.dirs, e.sys, func(string, ...any) {}, t.TempDir()), NewScripts(e.dirs, e.sys, stop, t.TempDir(), ""), NewShaping(e.dirs, e.sys, stop))
 	if got := e.sys.take(); len(got) != 4 || !strings.HasPrefix(got[0], "sh ") || got[3] != "ip link del tq-wg0" {
 		t.Errorf("ran %q", got)
 	}

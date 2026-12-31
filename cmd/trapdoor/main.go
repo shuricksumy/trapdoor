@@ -76,7 +76,7 @@ func main() {
 	case "health":
 		err = runHealth(ctx, os.Args[2:])
 	case "vpn":
-		runVPN(ctx)
+		runVPN(ctx, os.Args[2:])
 	case "agent-cert":
 		err = runAgentCert()
 	case "restore":
@@ -97,7 +97,7 @@ func main() {
 
 // runVPN is the VPN container's part written in Go. Its settings are the
 // container's (docker/vpn-entrypoint.sh); its log is the container's too.
-func runVPN(ctx context.Context) {
+func runVPN(ctx context.Context, args []string) {
 	conf := env("OPENVPN_CONFIG", "/etc/openvpn/server.conf")
 	dirs := vpnd.Dirs{
 		OpenVPN:   filepath.Dir(conf),
@@ -106,7 +106,12 @@ func runVPN(ctx context.Context) {
 		AmneziaWG: env("AWG_DIR", "/etc/amnezia/amneziawg"),
 	}
 	say := func(format string, args ...any) { fmt.Printf(format+"\n", args...) }
-	vpnd.Run(ctx,
+	rules := vpnd.NewRules(dirs, vpnd.Linux{}, say, "/run/trapdoor-rules")
+	if slices.Equal(args, []string{"remove-rules"}) { // the container stops, its servers have
+		rules.RemoveAll(ctx)
+		return
+	}
+	vpnd.Run(ctx, rules,
 		vpnd.NewScripts(dirs, vpnd.Linux{}, say, "/run/trapdoor-scripts", os.Getenv("VPN_NAT_IFACE")),
 		vpnd.NewShaping(dirs, vpnd.Linux{}, say))
 }

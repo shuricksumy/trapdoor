@@ -630,7 +630,7 @@ are added or removed.
 | `TD_FIREWALL` | |
 |---|---|
 | `direct` (default) | the agent runs `iptables-restore` itself (host install as root) |
-| `file` | the agent writes `trapdoor-firewall.rules` (WireGuard: `<id>.rules` in `TD_WIREGUARD_DIR`); the VPN container (the one with `NET_ADMIN`) applies it and reports back — the compose default |
+| `file` | the agent writes `trapdoor-firewall.rules` (WireGuard: `<id>.rules` in `TD_WIREGUARD_DIR`); the VPN container (the one with `NET_ADMIN`) applies it and reports back — the compose default. A server starts when its rules are in place, and they stay until its interface is gone |
 | `off` | the agent never touches the firewall |
 
 Nothing is changed until rules are saved for the first time. In direct mode the agent

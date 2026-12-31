@@ -18,8 +18,8 @@
 #   this container, so the agent sharing this network namespace keeps working.
 #   docker stop still stops everything.
 # - emergency access: a second OpenVPN for one old device, for a limited time.
-# - scripts of each server and speed limits: `trapdoor vpn` (internal/vpnd),
-#   started here. The other parts move there one by one.
+# - access rules, scripts of each server and speed limits: `trapdoor vpn`
+#   (internal/vpnd), started here. The other parts move there one by one.
 set -eu
 
 CONF=${OPENVPN_CONFIG:-/etc/openvpn/server.conf}
@@ -40,29 +40,6 @@ alive() {
 	[ "$t" -ge "$alive_at" ] && [ $((t - alive_at)) -lt 10 ] && return 0
 	touch "$ALIVE" 2>/dev/null || true
 	alive_at=$t
-}
-
-# Access rules from trapdoor (TD_FIREWALL=file): the agent writes the
-# rules file, this container (the one with NET_ADMIN) applies it and reports
-# "ok <sha256>" or "error <sha256> <message>" in the status file.
-FW_RULES=$(dirname "$CONF")/trapdoor-firewall.rules
-FW_STATUS=$(dirname "$CONF")/trapdoor-firewall.status
-fw_sum=
-fw_apply() {
-	sum=$(sha256sum "$FW_RULES" | cut -d' ' -f1)
-	[ "$sum" = "$fw_sum" ] && return 0
-	if out=$(iptables-restore --noflush <"$FW_RULES" 2>&1) &&
-		out=$(for c in INPUT FORWARD; do
-			iptables -C "$c" -i tun+ -j TD-FWD 2>/dev/null || iptables -I "$c" 1 -i tun+ -j TD-FWD || exit 1
-		done 2>&1); then
-		echo "ok $sum" >"$FW_STATUS.tmp"
-		echo "openvpn: access rules applied"
-	else
-		echo "error $sum $(echo "$out" | tr '\n' ' ')" >"$FW_STATUS.tmp"
-		echo "openvpn: access rules failed: $out"
-	fi
-	mv "$FW_STATUS.tmp" "$FW_STATUS"
-	fw_sum=$sum
 }
 
 WG_DIR=${WG_DIR:-/etc/wireguard}
@@ -86,6 +63,35 @@ for f in "$WG_DIR"/*.noautostart "$AWG_DIR"/*.noautostart; do
 		echo "$(basename "${f%.noautostart}"): autostart off, stays stopped"
 	fi
 done
+
+# The parts written in Go (internal/vpnd): access rules, scripts, speed limits.
+# Started again when it ends; what it keeps in /run then says what is in effect.
+RULES_STATE=/run/trapdoor-rules
+rm -rf /run/trapdoor-scripts "$RULES_STATE" # a restarted container has no rules yet
+helper=
+helper_start() {
+	if [ -n "$helper" ]; then
+		kill -0 "$helper" 2>/dev/null && return 0
+		echo "vpn: 'trapdoor vpn' ended, starting it again"
+	fi
+	OPENVPN_CONFIG=$CONF OVPN_SERVERS_DIR=$OVPN_SERVERS_DIR WG_DIR=$WG_DIR AWG_DIR=$AWG_DIR trapdoor vpn &
+	helper=$!
+}
+helper_start
+# rules_wait <rules file> <chain>: a server starts when its access rules (if it
+# has any) are in place, so that nobody gets in before them.
+rules_wait() {
+	n=0
+	while [ -f "$1" ] && [ "$(sha256sum "$1" 2>/dev/null | cut -d' ' -f1)" != "$(cat "$RULES_STATE/$2/sum" 2>/dev/null)" ]; do
+		n=$((n + 1))
+		if [ "$n" -gt 50 ]; then
+			echo "vpn: the access rules in $1 were not applied within 10 s"
+			return 0
+		fi
+		sleep 0.2
+	done
+}
+
 wg_iface() { ip route | awk '/^default/ { print $5; exit }'; }
 wg_nat() { # add|del <address/bits>
 	[ -n "$2" ] || return 0
@@ -134,6 +140,7 @@ wg_sync() { # <dir> <wg tool> <wg-quick tool>: WireGuard or AmneziaWG
 		[ -f "$conf" ] || continue # removed in trapdoor just now: taken down below
 		old_addr=$(cat "$WG_STATE/$id.addr" 2>/dev/null || true)
 		if ! ip link show "$id" >/dev/null 2>&1; then
+			rules_wait "$dir/$id.rules" "TD-$id"
 			out=$("$quick" up "$conf" 2>&1) || { wg_fail "$dir" "$id" "$sum" "$(echo "$out" | tail -1)"; continue; }
 			echo "$label $id: up ($addr)"
 		elif [ "$sum" != "$(cat "$WG_STATE/$id.sum" 2>/dev/null)" ]; then
@@ -170,28 +177,6 @@ wg_sync() { # <dir> <wg tool> <wg-quick tool>: WireGuard or AmneziaWG
 		"$wgbin" show "$id" dump | awk -F'\t' -v OFS='\t' 'NR == 1 { $1 = "(hidden)" } NR > 1 { $2 = "(hidden)" } { print }' >"$dir/$id.dump.tmp" &&
 			mv "$dir/$id.dump.tmp" "$dir/$id.dump"
 	done
-	# Access rules per WireGuard server (TD_FIREWALL=file): chain TD-<id>,
-	# jumped to from INPUT and FORWARD for the interface; answered in
-	# <id>.fwstatus like trapdoor-firewall.status.
-	for rules in "$dir"/*.rules; do
-		[ -f "$rules" ] || continue
-		id=$(basename "$rules" .rules)
-		[ -f "$dir/$id.json" ] || continue
-		sum=$(sha256sum "$rules" | cut -d' ' -f1)
-		[ "$sum" = "$(cat "$WG_STATE/$id.fwsum" 2>/dev/null)" ] && continue
-		if out=$(iptables-restore --noflush <"$rules" 2>&1) &&
-			out=$(for c in INPUT FORWARD; do
-				iptables -C "$c" -i "$id" -j "TD-$id" 2>/dev/null || iptables -I "$c" 1 -i "$id" -j "TD-$id" || exit 1
-			done 2>&1); then
-			echo "ok $sum" >"$dir/$id.fwstatus.tmp"
-			echo "$label $id: access rules applied"
-		else
-			echo "error $sum $(echo "$out" | tr '\n' ' ')" >"$dir/$id.fwstatus.tmp"
-			echo "$label $id: access rules failed: $out"
-		fi
-		mv "$dir/$id.fwstatus.tmp" "$dir/$id.fwstatus"
-		echo "$sum" >"$WG_STATE/$id.fwsum"
-	done
 	# Servers removed in trapdoor: take their interfaces down.
 	for f in "$WG_STATE"/*.addr; do
 		[ -f "$f" ] || continue
@@ -199,19 +184,8 @@ wg_sync() { # <dir> <wg tool> <wg-quick tool>: WireGuard or AmneziaWG
 		[ -f "$dir/$id.conf" ] && continue
 		ip link del "$id" 2>/dev/null || true
 		wg_nat del "$(cat "$f")"
-		for c in INPUT FORWARD; do iptables -D "$c" -i "$id" -j "TD-$id" 2>/dev/null || true; done
-		iptables -F "TD-$id" 2>/dev/null && iptables -X "TD-$id" 2>/dev/null || true
 		rm -f "$WG_STATE/$id".* "$dir/$id.dump" "$dir/$id.error" "$dir/$id.fwstatus"
 		echo "$label $id: removed"
-	done
-	# Rules of a server whose interface never came up.
-	for f in "$WG_STATE"/*.fwsum; do
-		[ -f "$f" ] || continue
-		id=$(basename "$f" .fwsum)
-		[ -f "$dir/$id.json" ] && continue
-		for c in INPUT FORWARD; do iptables -D "$c" -i "$id" -j "TD-$id" 2>/dev/null || true; done
-		iptables -F "TD-$id" 2>/dev/null && iptables -X "TD-$id" 2>/dev/null || true
-		rm -f "$f" "$dir/$id.fwstatus"
 	done
 }
 
@@ -357,7 +331,6 @@ done
 # later, sees the new state.
 (while :; do
 	alive || true
-	if [ -f "$FW_RULES" ]; then fw_apply || true; fi
 	wg_sync "$WG_DIR" wg wg-quick || true
 	wg_sync "$AWG_DIR" awg awg-quick || true
 	emergency_sync || true
@@ -434,40 +407,6 @@ ovpn_supervise() {
 	fi
 }
 
-# Access rules of an added server: chain TD-<id> for its device <id>,
-# from <dir>/trapdoor-firewall.rules like the first server's.
-ovpn_fw() { # <id> <dir>
-	rules=$2/trapdoor-firewall.rules status=$2/trapdoor-firewall.status
-	[ -f "$rules" ] || return 0
-	sum=$(sha256sum "$rules" | cut -d' ' -f1)
-	[ "$sum" = "$(cat "$OVPN_STATE/$1.fwsum" 2>/dev/null)" ] && return 0
-	if out=$(iptables-restore --noflush <"$rules" 2>&1) &&
-		out=$(for c in INPUT FORWARD; do
-			iptables -C "$c" -i "$1" -j "TD-$1" 2>/dev/null || iptables -I "$c" 1 -i "$1" -j "TD-$1" || exit 1
-		done 2>&1); then
-		echo "ok $sum" >"$status.tmp"
-		echo "$1: access rules applied"
-	else
-		echo "error $sum $(echo "$out" | tr '\n' ' ')" >"$status.tmp"
-		echo "$1: access rules failed: $out"
-	fi
-	mv "$status.tmp" "$status"
-	echo "$sum" >"$OVPN_STATE/$1.fwsum"
-}
-
-# The parts written in Go (internal/vpnd): scripts, speed limits. Started again
-# when it ends; what it keeps in /run then says which stop scripts are due.
-rm -rf /run/trapdoor-scripts # a restarted container has no rules yet
-helper=
-helper_start() {
-	if [ -n "$helper" ]; then
-		kill -0 "$helper" 2>/dev/null && return 0
-		echo "vpn: 'trapdoor vpn' ended, starting it again"
-	fi
-	OPENVPN_CONFIG=$CONF OVPN_SERVERS_DIR=$OVPN_SERVERS_DIR WG_DIR=$WG_DIR AWG_DIR=$AWG_DIR trapdoor vpn &
-	helper=$!
-}
-
 stopping=0
 trap 'stopping=1; kill "$WG_LOOP" 2>/dev/null; for f in "$OVPN_STATE"/*.pid; do [ -f "$f" ] && kill -TERM "$(cat "$f")" 2>/dev/null; done; true' TERM INT
 
@@ -475,6 +414,7 @@ waited=0
 while [ "$stopping" = 0 ]; do
 	helper_start
 	if [ -f "$CONF" ] && ! [ -f "$OVPN_STATE/openvpn.pid" ] && ! [ -f "$(dirname "$CONF")/trapdoor.stopped" ]; then
+		rules_wait "$(dirname "$CONF")/trapdoor-firewall.rules" TD-FWD
 		ovpn_supervise openvpn "$CONF" &
 		echo $! >"$OVPN_STATE/openvpn.pid"
 	elif ! [ -f "$CONF" ] && [ "$waited" = 0 ]; then
@@ -487,17 +427,17 @@ while [ "$stopping" = 0 ]; do
 		id=$(basename "$dir")
 		[ -f "$dir/trapdoor.json" ] || continue # only servers trapdoor manages
 		[ "$id" = openvpn ] && continue
-		ovpn_fw "$id" "$dir" || true # removed meanwhile: must not end this container
-		[ -f "$conf" ] || continue
 		[ -f "$OVPN_STATE/$id.pid" ] && continue
 		[ -f "$dir/trapdoor.stopped" ] && continue
+		rules_wait "$dir/trapdoor-firewall.rules" "TD-$id"
+		[ -f "$conf" ] || continue # removed meanwhile
 		echo "$id: starting OpenVPN"
 		ovpn_supervise "$id" "$conf" &
 		echo $! >"$OVPN_STATE/$id.pid"
 	done
-	# Supervisors that ended (removed or stopped servers): forget them and
-	# their rules. A stopped server whose OpenVPN did not exit (management
-	# unreachable) is stopped here.
+	# Supervisors that ended (removed or stopped servers): forget them. A
+	# stopped server whose OpenVPN did not exit (management unreachable) is
+	# stopped here.
 	for f in "$OVPN_STATE"/*.pid; do
 		[ -f "$f" ] || continue
 		id=$(basename "$f" .pid)
@@ -508,12 +448,6 @@ while [ "$stopping" = 0 ]; do
 			continue
 		fi
 		rm -f "$f"
-		[ "$id" = openvpn ] && continue
-		if [ -f "$OVPN_STATE/$id.fwsum" ]; then
-			for c in INPUT FORWARD; do iptables -D "$c" -i "$id" -j "TD-$id" 2>/dev/null || true; done
-			iptables -F "TD-$id" 2>/dev/null && iptables -X "TD-$id" 2>/dev/null || true
-			rm -f "$OVPN_STATE/$id.fwsum"
-		fi
 	done
 	sleep 2 &
 	wait $! || true
@@ -535,15 +469,15 @@ if [ -n "$helper" ]; then
 	kill -TERM "$helper" 2>/dev/null || true
 	wait "$helper" 2>/dev/null || true
 fi
-# Take down the WireGuard / AmneziaWG interfaces brought up here, with their NAT and
-# rules: on the host's network (network_mode: host) they would outlive the container.
+# Take down the WireGuard / AmneziaWG interfaces brought up here, with their NAT:
+# on the host's network (network_mode: host) they would outlive the container.
 for f in "$WG_STATE_ROOT"/*/*.addr; do
 	[ -f "$f" ] || continue
 	id=$(basename "$f" .addr)
 	ip link del "$id" 2>/dev/null || true
 	wg_nat del "$(cat "$f")"
-	for c in INPUT FORWARD; do iptables -D "$c" -i "$id" -j "TD-$id" 2>/dev/null || true; done
-	iptables -F "TD-$id" 2>/dev/null && iptables -X "TD-$id" 2>/dev/null || true
 	echo "$id: down (container stopping)"
 done
+# The access rules last, when no server is there any more.
+trapdoor vpn remove-rules || true
 exit 0
