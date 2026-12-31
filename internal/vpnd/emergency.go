@@ -137,7 +137,7 @@ func (e *Emergency) server(ctx context.Context, dir string) string {
 		// Nothing half open stays behind.
 		e.kill(st.PID)
 		e.clear(ctx, tag)
-		e.write(tag, emRun{ID: id, Port: st.Port, Failed: run})
+		_ = e.write(tag, emRun{ID: id, Port: st.Port, Failed: run})
 		e.say("%s: emergency access failed: %s", id, msg)
 		e.answer(d, "error "+sum+" "+msg)
 		return tag
