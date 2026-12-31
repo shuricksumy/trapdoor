@@ -12,6 +12,10 @@ TOKEN=e2e
 API=http://127.0.0.1:19090
 PIDS=()
 
+# "cmd | has text" instead of "cmd | grep -q text": with pipefail, grep stopping
+# at the first match can make cmd fail on the closed pipe. This reads everything.
+has() { grep "$@" | cat >/dev/null; }
+
 cleanup() {
 	for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
 	wait 2>/dev/null || true
@@ -44,16 +48,16 @@ log "init PKI and start agent"
 "$BIN" init-pki 2>/dev/null
 "$BIN" agent >"$WORK/agent.log" 2>&1 &
 AGENT=$!
-PIDS+=($AGENT)
+PIDS+=("$AGENT")
 for _ in $(seq 50); do curl -fs "$API/healthz" >/dev/null 2>&1 && break; sleep 0.1; done
 
 log "start web (records session history every 5s)"
 "$BIN" web >"$WORK/web.log" 2>&1 &
 PIDS+=($!)
 for _ in $(seq 50); do curl -fs "$WEB/healthz" >/dev/null 2>&1 && break; sleep 0.1; done
-curl -s -o /dev/null -w "%{http_code}" "$WEB/api/v1/servers/openvpn/stats" | grep -q 401 || fail "web API open without login"
-if curl -fsS "$WEB/" | grep -q 'id="app"'; then
-	curl -fsSI "$WEB/certificates" | grep -qi "content-security-policy: default-src 'self'" || fail "UI served without CSP"
+curl -s -o /dev/null -w "%{http_code}" "$WEB/api/v1/servers/openvpn/stats" | has 401 || fail "web API open without login"
+if curl -fsS "$WEB/" | has 'id="app"'; then
+	curl -fsSI "$WEB/certificates" | has -i "content-security-policy: default-src 'self'" || fail "UI served without CSP"
 	log "web UI served (with CSP)"
 fi
 TD_ADMIN_PASSWORD=e2e-admin-password "$BIN" user add admin >/dev/null
@@ -63,7 +67,7 @@ code=$(curl -s -o /dev/null -w "%{http_code}" -c "$JAR" -H "Content-Type: applic
 [[ $code == 401 ]] || fail "wrong admin password accepted ($code)"
 curl -fsS -c "$JAR" -H "Content-Type: application/json" \
 	-d '{"username":"admin","password":"e2e-admin-password"}' "$WEB/api/v1/auth/login" >/dev/null || fail "admin login failed"
-curl -fsS -b "$JAR" "$WEB/api/v1/auth/me" | grep -q '"username":"admin"' || fail "session cookie not accepted"
+curl -fsS -b "$JAR" "$WEB/api/v1/auth/me" | has '"username":"admin"' || fail "session cookie not accepted"
 log "admin logged in"
 
 log "issue server and client certificates"
@@ -140,7 +144,7 @@ connect "$WORK/alice-moved.ovpn" "$WORK/client-moved.log" && fail "profile with 
 tmpl_put "remote 127.0.0.1 $PORT" || fail "template restore failed"
 api "$API/v1/servers/openvpn/certs/alice/ovpn" >"$WORK/alice.ovpn"
 connect "$WORK/alice.ovpn" "$WORK/client-restored.log" || fail "alice could not connect after the template was restored"
-api "$API/v1/servers/openvpn/client-template/backups" | grep -q '"client-template.txt\.' || fail "no template backup"
+api "$API/v1/servers/openvpn/client-template/backups" | has '"client-template.txt\.' || fail "no template backup"
 
 # wait_for <seconds> <command...>: retry until the command succeeds
 wait_for() {
@@ -148,13 +152,13 @@ wait_for() {
 	for _ in $(seq "$n"); do "$@" && return 0; sleep 0.2; done
 	return 1
 }
-online() { api "$API/v1/servers/openvpn/sessions" | grep -q "\"name\":\"$1\""; }
+online() { api "$API/v1/servers/openvpn/sessions" | has "\"name\":\"$1\""; }
 offline() { ! online "$1"; }
 
 log "live session: alice shows up, kick disconnects her"
 openvpn --config "$WORK/alice.ovpn" >"$WORK/live.log" 2>&1 &
 LIVE=$!
-PIDS+=($LIVE)
+PIDS+=("$LIVE")
 wait_for 15 online alice || fail "alice not in /v1/sessions"
 ping -c 3 -i 0.3 -W 1 10.99.0.1 >/dev/null 2>&1 || true # some traffic through the tunnel
 sleep 6 # let the web process record at least one poll
@@ -167,10 +171,10 @@ assert steps["Connection"]["status"] == "ok" and "Online: connected" in steps["C
 assert "VPN server's own address" in steps["On the server"]["text"], steps
 assert steps["Answer"]["status"] == "ok", steps
 PY
-webapi "$WEB/api/v1/servers/openvpn/check/nobody" | grep -q '"status":"bad"' || fail "check of an unknown client"
+webapi "$WEB/api/v1/servers/openvpn/check/nobody" | has '"status":"bad"' || fail "check of an unknown client"
 log "Check this client: alice is online and reaches the server's VPN address"
-api "$API/v1/info" | grep -q '"openvpn_version":"OpenVPN 2' || fail "no openvpn_version in /v1/info"
-api -X DELETE "$API/v1/servers/openvpn/certs/alice/sessions" | grep -q '"killed":1' || fail "kick did not kill 1 session"
+api "$API/v1/info" | has '"openvpn_version":"OpenVPN 2' || fail "no openvpn_version in /v1/info"
+api -X DELETE "$API/v1/servers/openvpn/certs/alice/sessions" | has '"killed":1' || fail "kick did not kill 1 session"
 wait_for 5 offline alice || fail "alice still online after kick"
 log "alice kicked (her client reconnects on its own after the ping timeout)"
 
@@ -189,9 +193,9 @@ api -X POST "$API/v1/servers/openvpn/certs/alice/revoke" >/dev/null
 connect "$WORK/alice.ovpn" "$WORK/client2.log" && fail "revoked alice still connected"
 grep -q "CRL CHECK FAILED\|certificate revoked" "$WORK/server.log" || fail "server did not reject by CRL"
 log "alice rejected by CRL"
-refused() { api "$API/v1/servers/openvpn/connlog" | grep -q '"kind":"revoked","name":"alice"'; }
+refused() { api "$API/v1/servers/openvpn/connlog" | has '"kind":"revoked","name":"alice"'; }
 wait_for 10 refused || fail "her refusal is not in OpenVPN's recent log: $(api "$API/v1/servers/openvpn/connlog")"
-attempted() { webapi "$WEB/api/v1/servers/openvpn/attempts" | grep -q '"kind":"revoked","name":"alice","ip":"127.0.0.1"'; }
+attempted() { webapi "$WEB/api/v1/servers/openvpn/attempts" | has '"kind":"revoked","name":"alice","ip":"127.0.0.1"'; }
 wait_for 25 attempted || fail "her refusal is not among the failed attempts: $(webapi "$WEB/api/v1/servers/openvpn/attempts")"
 log "her refused attempt is listed in the web UI's failed attempts"
 
@@ -210,7 +214,7 @@ slowly() { # slowly <seconds> <command...>
 slowly 15 offline alice || fail "alice still online"
 openvpn --config "$WORK/alice.ovpn" >"$WORK/first.log" 2>&1 &
 FIRST=$!
-PIDS+=($FIRST)
+PIDS+=("$FIRST")
 slowly 15 online alice || fail "first alice not online"
 connect "$WORK/alice.ovpn" "$WORK/second.log" || fail "second alice could not connect"
 kill "$FIRST" 2>/dev/null || true
@@ -226,8 +230,8 @@ for want in '"kind":"connect","name":"alice","address":"127.0.0.1:[0-9]*","detai
 	grep -q "$want" "$WORK/connlog.json" || fail "not in the connlog: $want: $(cat "$WORK/connlog.json")
 server.log: $(grep -i "cipher\|MULTI: new" "$WORK/server.log" | tail -20)"
 done
-recorded() { webapi "$WEB/api/v1/servers/openvpn/attempts" | grep -q '"kind":"cipher","name":"alice"' &&
-	webapi "$WEB/api/v1/servers/openvpn/attempts" | grep -q '"kind":"duplicate","name":"alice"'; }
+recorded() { webapi "$WEB/api/v1/servers/openvpn/attempts" | has '"kind":"cipher","name":"alice"' &&
+	webapi "$WEB/api/v1/servers/openvpn/attempts" | has '"kind":"duplicate","name":"alice"'; }
 wait_for 25 recorded || fail "not among the failed attempts: $(webapi "$WEB/api/v1/servers/openvpn/attempts")"
 slowly 15 offline alice || fail "the refused alice stays online" # OpenVPN drops her after a few seconds
 sleep 6 # and the web process records that
@@ -252,7 +256,7 @@ api "$API/v1/servers/openvpn/connlog" >"$WORK/connlog-erin.json"
 grep -q '"kind":"rejected","name":"erin","address":"127.0.0.1:[0-9]*","detail":"disable"' "$WORK/connlog-erin.json" ||
 	fail "erin not rejected in the connlog: $(cat "$WORK/connlog-erin.json")
 server.log: $(grep -i "erin\|disable\|AUTH_FAILED" "$WORK/server.log" | tail -20)"
-rejected() { webapi "$WEB/api/v1/servers/openvpn/check/erin" | grep -q "its client file (ccd) has disable"; }
+rejected() { webapi "$WEB/api/v1/servers/openvpn/check/erin" | has "its client file (ccd) has disable"; }
 slowly 30 rejected || fail "check erin: $(webapi "$WEB/api/v1/servers/openvpn/check/erin")"
 rm -f "$WORK/ccd/erin"
 log "erin's refusal shows up in the connlog and in Check this client"
@@ -288,7 +292,7 @@ grep -q "CRL has expired" "$WORK/server.log" || fail "server did not reject by t
 kill "$AGENT"; wait "$AGENT" 2>/dev/null || true
 "$BIN" agent >>"$WORK/agent.log" 2>&1 &
 AGENT=$!
-PIDS+=($AGENT)
+PIDS+=("$AGENT")
 for _ in $(seq 50); do curl -fs "$API/healthz" >/dev/null 2>&1 && break; sleep 0.1; done
 wait_for 10 crl_is valid || fail "the agent did not renew the CRL: $(crl_state)"
 grep -q "CRL renewed before its end" "$WORK/agent.log" || fail "no renewal in the agent log"
@@ -334,7 +338,7 @@ subject=$(openssl x509 -in "$WORK/pki/issued/dave.crt" -noout -subject -nameopt 
 openssl x509 -in "$WORK/pki/issued/dave.crt" -noout -checkend $((399 * 86400)) >/dev/null || fail "dave shorter than 400 days"
 ! openssl x509 -in "$WORK/pki/issued/dave.crt" -noout -checkend $((401 * 86400)) >/dev/null || fail "dave longer than 400 days"
 grep -q "/C=US/O=E2E Test/CN=dave/emailAddress=pki@example.com" "$WORK/pki/index.txt" || fail "index.txt: $(tail -1 "$WORK/pki/index.txt")"
-api "$API/v1/servers/openvpn/certs" | grep -q '"name":"dave"' || fail "dave not listed"
+api "$API/v1/servers/openvpn/certs" | has '"name":"dave"' || fail "dave not listed"
 curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/certs/dave/ovpn" >"$WORK/dave.ovpn" || fail "dave's profile"
 connect "$WORK/dave.ovpn" "$WORK/client-dave.log" || fail "dave could not connect with the organization in his certificate"
 grep -q "dave" "$WORK/server.log" || fail "the server did not see dave"
@@ -394,7 +398,7 @@ ip netns exec twc ip link set lo up
 sed "s/^remote .*/remote 10.200.0.1 $PORT/" "$WORK/alice.ovpn" >"$WORK/alice-ns.ovpn"
 ip netns exec twc openvpn --config "$WORK/alice-ns.ovpn" >"$WORK/client-ns.log" 2>&1 &
 NSCLIENT=$!
-PIDS+=($NSCLIENT)
+PIDS+=("$NSCLIENT")
 wait_for 20 grep -q "Initialization Sequence Completed" "$WORK/client-ns.log" || fail "alice could not connect from the namespace"
 nsping() { ip netns exec twc ping -c 1 -W 1 10.99.0.1 >/dev/null 2>&1; }
 wait_for 10 nsping || fail "no ping through the tunnel before any rules"
@@ -405,14 +409,14 @@ iptables -C INPUT -i tun+ -j TD-FWD && iptables -C FORWARD -i tun+ -j TD-FWD || 
 ! nsping || fail "ping passes although everything is blocked"
 fw '{"enabled":true,"default":"deny","rules":[{"client":"alice","to":"10.99.0.1","proto":"icmp","action":"allow"}]}' >"$WORK/fw2.json"
 grep -q '"missing":\[\]' "$WORK/fw2.json" || fail "alice reported without fixed address: $(cat "$WORK/fw2.json")"
-iptables -S TD-FWD | grep -q -- "-s 10.99.0.50/32 -d 10.99.0.1/32 -p icmp -j ACCEPT" || fail "alice's rule missing: $(iptables -S TD-FWD)"
+iptables -S TD-FWD | has -- "-s 10.99.0.50/32 -d 10.99.0.1/32 -p icmp -j ACCEPT" || fail "alice's rule missing: $(iptables -S TD-FWD)"
 wait_for 5 nsping || fail "allowed ping blocked"
 fw '{"enabled":true,"default":"allow","rules":[{"client":"alice","proto":"icmp","action":"deny"}]}' >/dev/null
 ! nsping || fail "ping passes although alice's ICMP is blocked"
 # The Access page's switches write rules for all clients (no client, any protocol); the
 # server's address comes before the VPN network's because it lies inside it.
 fw '{"enabled":true,"default":"allow","rules":[{"to":"10.99.0.1","action":"deny"}]}' >/dev/null
-iptables -S TD-FWD | grep -q -- "-d 10.99.0.1/32 -j REJECT" || fail "rule for all clients missing: $(iptables -S TD-FWD)"
+iptables -S TD-FWD | has -- "-d 10.99.0.1/32 -j REJECT" || fail "rule for all clients missing: $(iptables -S TD-FWD)"
 ! nsping || fail "ping passes although the server is blocked for all clients"
 fw '{"enabled":true,"default":"allow","rules":[{"to":"10.99.0.0/24","action":"deny"}]}' >/dev/null
 ! nsping || fail "ping passes although the VPN network (with the server in it) is blocked"
@@ -465,14 +469,14 @@ limits() { curl -fsS -b "$JAR" -H "Origin: $WEB" -H "Content-Type: application/j
 limits PUT /clients/alice '{"down":2000,"up":2000}' >"$WORK/lim1.json" || fail "save alice's speed"
 grep -q '"applied":true' "$WORK/lim1.json" || fail "speed rules not applied: $(cat "$WORK/lim1.json")"
 TUN=$(ip -o link show | awk -F': ' '$2 ~ /^tun[0-9]+$/ && !n++ { print $2 }') # reads to the end: leaving early can end ip, and this script, with SIGPIPE
-tc class show dev "$TUN" | grep -q "rate 2Mbit" || fail "no HTB class on $TUN: $(tc class show dev "$TUN")"
+tc class show dev "$TUN" | has "rate 2Mbit" || fail "no HTB class on $TUN: $(tc class show dev "$TUN")"
 slow_down=$(speed down) || fail "download with a limit"
 slow_up=$(speed up) || fail "upload with a limit"
 python3 -c "import sys; d, u = float(sys.argv[1]), float(sys.argv[2]); sys.exit(0 if d >= 3 and u >= 3 else 1)" "$slow_down" "$slow_up" ||
 	fail "1 MB at 2 Mbit/s took ${slow_down}s down / ${slow_up}s up (expected about 4s; unlimited: ${fast_down}s)"
 limits PUT /clients/alice '{}' >"$WORK/lim2.json" || fail "clear alice's speed"
 grep -q '"applied":true' "$WORK/lim2.json" || fail "clearing not applied: $(cat "$WORK/lim2.json")"
-! tc qdisc show dev "$TUN" | grep -q htb || fail "HTB left on $TUN with no limits: $(tc qdisc show dev "$TUN")"
+! tc qdisc show dev "$TUN" | has htb || fail "HTB left on $TUN with no limits: $(tc qdisc show dev "$TUN")"
 again=$(speed down)
 python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) < 2 else 1)" "$again" || fail "still slow without a limit: ${again}s"
 log "1 MB at 2 Mbit/s: ${slow_down}s down, ${slow_up}s up; without a limit ${again}s (first ${fast_down}s)"
@@ -502,8 +506,8 @@ log "over her usage limit alice is slowed to 2 Mbit/s: 1 MB took ${over}s"
 limits PUT /server '{"link_down":4000,"link_up":4000}' >"$WORK/lim4.json" || fail "save the link speed"
 grep -q '"applied":true' "$WORK/lim4.json" || fail "link speed not applied: $(cat "$WORK/lim4.json")"
 limits PUT /clients/alice '{"priority":"high"}' >/dev/null || fail "save alice's priority"
-tc class show dev "$TUN" | grep -q "rate 4Mbit ceil 4Mbit" || fail "no link class: $(tc class show dev "$TUN")"
-tc class show dev "$TUN" | grep -q "prio 0" || fail "alice's class is not high priority: $(tc class show dev "$TUN")"
+tc class show dev "$TUN" | has "rate 4Mbit ceil 4Mbit" || fail "no link class: $(tc class show dev "$TUN")"
+tc class show dev "$TUN" | has "prio 0" || fail "alice's class is not high priority: $(tc class show dev "$TUN")"
 linked=$(speed down) || fail "download under the link speed"
 python3 -c "import sys; sys.exit(0 if float(sys.argv[1]) >= 1.5 else 1)" "$linked" || fail "1 MB under a 4 Mbit/s link took ${linked}s (expected about 2s)"
 limits PUT /server '{}' >/dev/null
@@ -513,8 +517,8 @@ kill "$NSCLIENT"; wait "$NSCLIENT" 2>/dev/null || true
 wait_for 15 offline alice || fail "alice still online"
 log "rules block and allow alice's real traffic; off means pass-through"
 log "tools: ping and the route to the VPN server's address through the agent (real ping, ip)"
-api -d '{"target":"10.99.0.1","count":1}' "$API/v1/servers/openvpn/tools/ping" | grep -q '"ok":true' || fail "tools: ping the server: $(api -d '{"target":"10.99.0.1","count":1}' "$API/v1/servers/openvpn/tools/ping")"
-api -d '{"target":"10.99.0.1"}' "$API/v1/servers/openvpn/tools/route" | grep -q '"ok":true' || fail "tools: route lookup"
+api -d '{"target":"10.99.0.1","count":1}' "$API/v1/servers/openvpn/tools/ping" | has '"ok":true' || fail "tools: ping the server: $(api -d '{"target":"10.99.0.1","count":1}' "$API/v1/servers/openvpn/tools/ping")"
+api -d '{"target":"10.99.0.1"}' "$API/v1/servers/openvpn/tools/route" | has '"ok":true' || fail "tools: route lookup"
 code=$(curl -s -o /dev/null -w "%{http_code}" -H "X-Trapdoor-Token: $TOKEN" -d '{"target":"10.99.0.1; id"}' "$API/v1/servers/openvpn/tools/ping")
 [[ $code == 400 ]] || fail "tools: a command in the target was not refused ($code)"
 
@@ -534,15 +538,15 @@ PY
 webj -X PUT -d @"$WORK/sc-new.json" "$WEB/api/v1/servers/openvpn/server/config" >"$WORK/sc-saved.json" || fail "save server config"
 grep -q '"restart_pending":true' "$WORK/sc-saved.json" || fail "no restart pending after save"
 grep -q 'dhcp-option DNS 9.9.9.9' "$WORK/server.conf" || fail "server.conf not updated"
-ls "$WORK/trapdoor-backups/" | grep -q '^server.conf.' || fail "no backup written"
+compgen -G "$WORK/trapdoor-backups/server.conf.*" >/dev/null || fail "no backup written"
 webj -X POST -d '{"rollback":true}' "$WEB/api/v1/servers/openvpn/server/restart" >"$WORK/restart.json"
 grep -q '"ok":true' "$WORK/restart.json" || fail "restart: $(cat "$WORK/restart.json")"
 connect "$WORK/alice.ovpn" "$WORK/client-pushed.log" || fail "alice could not connect after restart"
 grep -q "dhcp-option DNS 9.9.9.9" "$WORK/client-pushed.log" || fail "DNS not pushed"
 grep -q "192.168.77.0" "$WORK/client-pushed.log" || fail "route not pushed"
 grep -q "dns server 0 address 9.9.9.9,dns server 0 resolve-domains example.com example.net" "$WORK/client-pushed.log" || fail "split DNS not pushed"
-webj "$WEB/api/v1/servers/openvpn/server/config" | grep -q '"split_dns":\["example.com","example.net"\]' || fail "split DNS not read back from server.conf"
-ip route show 192.168.78.0/24 | grep -q "dev tun" || fail "no kernel route into the VPN for 192.168.78.0/24: $(ip route)"
+webj "$WEB/api/v1/servers/openvpn/server/config" | has '"split_dns":\["example.com","example.net"\]' || fail "split DNS not read back from server.conf"
+ip route show 192.168.78.0/24 | has "dev tun" || fail "no kernel route into the VPN for 192.168.78.0/24: $(ip route)"
 log "OpenVPN restarted with the new config; alice got DNS 9.9.9.9 (split DNS for example.com, example.net) and 192.168.77.0/24; the server routes 192.168.78.0/24 into the tunnel"
 # Network → Routing's switches, rendered without saving (a full tunnel would move this host's default route)
 python3 - "$WORK/sc-saved.json" >"$WORK/sc-switches.json" <<'PY'
@@ -645,10 +649,10 @@ printf '#2FA OTP and/or static pass for auth.\n#2FA_KEY:%s\n#2FA_USER:dan\n#STAT
 connect "$(profile2fa dan dan "danpin$(totp "$HEXKEY" hex)")" "$WORK/c2fa-legacy.log" || fail "openvpn-ui style ccd login failed"
 log "openvpn-ui style 2FA entry (hex key, plain static password) still works"
 
-curl -fsS -b "$JAR" -H "Origin: $WEB" -H "Content-Type: application/json" -X PUT -d '{"notes":"Dan'"'"'s laptop"}' "$WEB/api/v1/servers/openvpn/certs/dan/notes" | grep -q '"notes":"Dan'"'"'s laptop"' || fail "set display name"
+curl -fsS -b "$JAR" -H "Origin: $WEB" -H "Content-Type: application/json" -X PUT -d '{"notes":"Dan'"'"'s laptop"}' "$WEB/api/v1/servers/openvpn/certs/dan/notes" | has '"notes":"Dan'"'"'s laptop"' || fail "set display name"
 grep -q "^#TD_NOTE: Dan's laptop$" "$WORK/ccd/dan" && grep -q "^#2FA_KEY:$HEXKEY$" "$WORK/ccd/dan" && grep -q '^#STATIC_PASS:danpin$' "$WORK/ccd/dan" || fail "display name: ccd lines lost: $(cat "$WORK/ccd/dan")"
 connect "$(profile2fa dan dan "danpin$(totp "$HEXKEY" hex)")" "$WORK/c2fa-note.log" || fail "login failed after setting a display name"
-curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/certs" | grep -q '"notes":"Dan'"'"'s laptop"' || fail "display name not in the client list"
+curl -fsS -b "$JAR" "$WEB/api/v1/servers/openvpn/certs" | has '"notes":"Dan'"'"'s laptop"' || fail "display name not in the client list"
 log "display name kept in ccd next to the 2FA lines; OpenVPN and auth-verify ignore it"
 
 log "session history: alice's sessions and traffic were recorded"
@@ -666,8 +670,8 @@ assert r["series"][0]["upload"] == r["total"]["upload"], r
 assert not any(u["name"] in ("UNDEF", "") for u in r["users"]), [u["name"] for u in r["users"]]
 print("    alice:", alice)
 PY
-webapi "$WEB/api/v1/servers/openvpn/history/sessions?preset=today&name=alice" | grep -q '"disconnected_at"' || fail "no closed session in history"
-webapi "$WEB/api/v1/servers/openvpn/stats.csv?preset=today" | grep -q "^[0-9-]*,alice," || fail "csv has no alice row"
+webapi "$WEB/api/v1/servers/openvpn/history/sessions?preset=today&name=alice" | has '"disconnected_at"' || fail "no closed session in history"
+webapi "$WEB/api/v1/servers/openvpn/stats.csv?preset=today" | has "^[0-9-]*,alice," || fail "csv has no alice row"
 
 if command -v wg >/dev/null && command -v wg-quick >/dev/null; then
 	mkdir -p /etc/wireguard
@@ -678,8 +682,8 @@ if command -v wg >/dev/null && command -v wg-quick >/dev/null; then
 	grep -q '"running":true' "$WORK/wg-create.json" || fail "WireGuard interface not up: $(cat "$WORK/wg-create.json")"
 	ip link show tdwg0 >/dev/null || fail "no tdwg0 interface"
 	api -d '{"name":"wgalice"}' "$API/v1/servers/tdwg0/peers" >/dev/null || fail "add peer"
-	! api "$API/v1/servers/tdwg0/info" | grep -q '"error"' || fail "peer not applied: $(api "$API/v1/servers/tdwg0/info")"
-	wg show tdwg0 peers | grep -q . || fail "peer not on the interface: $(wgdiag)"
+	! api "$API/v1/servers/tdwg0/info" | has '"error"' || fail "peer not applied: $(api "$API/v1/servers/tdwg0/info")"
+	wg show tdwg0 peers | has . || fail "peer not on the interface: $(wgdiag)"
 	# Ubuntu's AppArmor profile lets wg-quick read configs only from /etc/wireguard.
 	(umask 077 && api "$API/v1/servers/tdwg0/peers/wgalice/conf" >/etc/wireguard/tdwc.conf)
 	ip netns exec twc wg-quick up /etc/wireguard/tdwc.conf >"$WORK/wg-client.log" 2>&1 || fail "client wg-quick up"
@@ -692,10 +696,10 @@ if command -v wg >/dev/null && command -v wg-quick >/dev/null; then
 	}
 	wait_for 10 wgping || fail "no ping through the WireGuard tunnel: $(wgdiag)"
 	ip netns exec twc ping -c 20 -i 0.2 -s 1000 10.97.0.1 >/dev/null || true
-	wgonline() { api "$API/v1/servers/tdwg0/sessions" | grep -q '"name":"wgalice"'; }
+	wgonline() { api "$API/v1/servers/tdwg0/sessions" | has '"name":"wgalice"'; }
 	wait_for 10 wgonline || fail "wgalice not in live sessions: $(api "$API/v1/servers/tdwg0/sessions")"
-	webapi "$WEB/api/v1/status" | grep -q '"id":"tdwg0"' || fail "web status does not list tdwg0"
-	webapi "$WEB/api/v1/servers/tdwg0/sessions" | grep -q '"name":"wgalice"' || fail "web live sessions lack wgalice"
+	webapi "$WEB/api/v1/status" | has '"id":"tdwg0"' || fail "web status does not list tdwg0"
+	webapi "$WEB/api/v1/servers/tdwg0/sessions" | has '"name":"wgalice"' || fail "web live sessions lack wgalice"
 	# The history polls every 5s; let it record the traffic before her session ends.
 	sleep 6
 	webapi "$WEB/api/v1/servers/tdwg0/stats?preset=today" >"$WORK/wg-stats.json"
@@ -713,7 +717,7 @@ PY
 	iptables -C INPUT -i tdwg0 -j TD-tdwg0 && iptables -C FORWARD -i tdwg0 -j TD-tdwg0 || fail "no jump to TD-tdwg0"
 	! wgping || fail "ping passes although everything is blocked"
 	wgfw '{"enabled":true,"default":"deny","rules":[{"client":"wgalice","to":"10.97.0.1","proto":"icmp","action":"allow"}]}' >"$WORK/wgfw2.json"
-	iptables -S TD-tdwg0 | grep -q -- "-s 10.97.0.2/32 -d 10.97.0.1/32 -p icmp -j ACCEPT" || fail "wgalice's rule missing: $(iptables -S TD-tdwg0)"
+	iptables -S TD-tdwg0 | has -- "-s 10.97.0.2/32 -d 10.97.0.1/32 -p icmp -j ACCEPT" || fail "wgalice's rule missing: $(iptables -S TD-tdwg0)"
 	wait_for 5 wgping || fail "allowed ping blocked"
 	wgfw '{"enabled":true,"default":"allow","rules":[{"to":"10.97.0.1","action":"deny"}]}' >/dev/null
 	! wgping || fail "ping passes although the server is blocked for all WireGuard clients"
@@ -721,7 +725,7 @@ PY
 	wait_for 5 wgping || fail "the server's allow rule ahead of the VPN network's block does not win"
 	wgfw '{"enabled":false,"default":"deny","rules":[]}' >/dev/null
 	wait_for 5 wgping || fail "ping blocked although the rules are off"
-	iptables -S TD-FWD | grep -q -- "-j RETURN" || fail "OpenVPN chain changed by WireGuard rules"
+	iptables -S TD-FWD | has -- "-j RETURN" || fail "OpenVPN chain changed by WireGuard rules"
 	log "WireGuard speed limits: wgalice's real download and upload through tc on tdwg0 (IFB for uploads)"
 	python3 "$WORK/speed.py" serve 10.97.0.1 >/dev/null 2>&1 &
 	PIDS+=($!)
@@ -731,7 +735,7 @@ PY
 	wgfast=$(wgspeed down) || fail "no download through WireGuard"
 	wglimits '{"down":2000,"up":2000}' >"$WORK/wglim.json" || fail "save wgalice's speed"
 	grep -q '"applied":true' "$WORK/wglim.json" || fail "WireGuard speed not applied: $(cat "$WORK/wglim.json")"
-	tc class show dev tdwg0 | grep -q "rate 2Mbit" || fail "no HTB class on tdwg0: $(tc class show dev tdwg0)"
+	tc class show dev tdwg0 | has "rate 2Mbit" || fail "no HTB class on tdwg0: $(tc class show dev tdwg0)"
 	wgdown=$(wgspeed down) || fail "WireGuard download with a limit"
 	wgup=$(wgspeed up) || fail "WireGuard upload with a limit"
 	python3 -c "import sys; d, u = float(sys.argv[1]), float(sys.argv[2]); sys.exit(0 if d >= 3 and u >= 3 else 1)" "$wgdown" "$wgup" ||
@@ -750,11 +754,11 @@ s["allowed_ips"] = s["allowed_ips"] + ["192.168.79.0/24"]  # Network → Routing
 print(json.dumps(s))
 PY
 	api -X PUT -d @"$WORK/wg-settings-new.json" "$API/v1/servers/tdwg0/settings" >/dev/null || fail "save WireGuard defaults"
-	api "$API/v1/servers/tdwg0/peers/wgalice/conf" | grep -q "^AllowedIPs = .*192.168.79.0/24" || fail "default allowed IPs not in the client config"
+	api "$API/v1/servers/tdwg0/peers/wgalice/conf" | has "^AllowedIPs = .*192.168.79.0/24" || fail "default allowed IPs not in the client config"
 	# The Network page's client dialog: a LAN behind her plus her own settings, sent back whole.
 	api -X PUT -d '{"lan":["192.168.80.0/24"],"settings":{"notes":"e2e router","dns":["9.9.9.9"]}}' "$API/v1/servers/tdwg0/peers/wgalice" >/dev/null || fail "set wgalice's network"
 	key=$(api "$API/v1/servers/tdwg0/peers/wgalice" | python3 -c 'import json,sys; print(json.load(sys.stdin)["public_key"])')
-	wg show tdwg0 allowed-ips | grep -F "$key" | grep -q "192.168.80.0/24" || fail "LAN not on the interface: $(wg show tdwg0 allowed-ips)"
+	wg show tdwg0 allowed-ips | grep -F "$key" | has "192.168.80.0/24" || fail "LAN not on the interface: $(wg show tdwg0 allowed-ips)"
 	api -X PUT -d '{"lan":[],"settings":{"notes":"e2e router","dns":["9.9.9.9"],"allowed_ips":["10.97.0.0/24"]}}' "$API/v1/servers/tdwg0/peers/wgalice" >"$WORK/wg-peer.json" || fail "change wgalice's network"
 	python3 - "$WORK/wg-peer.json" <<'PY' || fail "wgalice after the change: $(cat "$WORK/wg-peer.json")"
 import json, sys
@@ -762,14 +766,14 @@ p = json.load(open(sys.argv[1]))
 assert p["notes"] == "e2e router" and p["dns"] == ["9.9.9.9"] and p["allowed_ips"] == ["10.97.0.0/24"], p
 assert not p.get("lan"), p
 PY
-	! wg show tdwg0 allowed-ips | grep -q "192.168.80.0/24" || fail "removed LAN still on the interface"
+	! wg show tdwg0 allowed-ips | has "192.168.80.0/24" || fail "removed LAN still on the interface"
 	wait_for 5 wgping || fail "wgalice lost the tunnel after her network changed"
 	api -X PUT -d '{"lan":[],"settings":{"notes":""}}' "$API/v1/servers/tdwg0/peers/wgalice" >/dev/null
 	api -X PUT -d @"$WORK/wg-settings.json" "$API/v1/servers/tdwg0/settings" >/dev/null || fail "restore WireGuard defaults"
 	log "wgalice connected and shows up live; disable cuts her off without restarting the interface"
 	port_before=$(wg show tdwg0 listen-port)
 	api -X PUT -d '{"disabled":true}' "$API/v1/servers/tdwg0/peers/wgalice" >/dev/null || fail "disable"
-	! wg show tdwg0 peers | grep -q . || fail "disabled peer still on the interface"
+	! wg show tdwg0 peers | has . || fail "disabled peer still on the interface"
 	! wgping || fail "disabled client still gets through"
 	api -X PUT -d '{"disabled":false}' "$API/v1/servers/tdwg0/peers/wgalice" >/dev/null
 	wait_for 30 wgping || fail "enabled client cannot get through" # its next handshake, up to ~15s
@@ -779,7 +783,7 @@ PY
 	api "$API/v1/servers/openvpn/certs/lost/ovpn" >"$WORK/lost.ovpn"
 	openvpn --config "$WORK/lost.ovpn" >"$WORK/lost.log" 2>&1 &
 	LOST=$!
-	PIDS+=($LOST)
+	PIDS+=("$LOST")
 	wait_for 15 online lost || fail "the lost phone is not online: $(tail -5 "$WORK/lost.log")"
 	dev=$(webj -d '{"name":"Lost phone"}' "$WEB/api/v1/devices" | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])') || fail "add a device"
 	webj -d '{"add":[{"server":"openvpn","name":"lost"},{"server":"tdwg0","name":"wgalice"}]}' "$WEB/api/v1/devices/$dev/clients" >/dev/null || fail "put the connections on the device"
@@ -793,7 +797,7 @@ PY
 	! wgping || fail "the blocked phone still gets through WireGuard"
 	kill "$LOST" 2>/dev/null || true
 	connect "$WORK/lost.ovpn" "$WORK/lost2.log" && fail "the blocked phone connected again"
-	tried() { webapi "$WEB/api/v1/owners" | grep -q '"tried":{"ip":"127.0.0.1"'; }
+	tried() { webapi "$WEB/api/v1/owners" | has '"tried":{"ip":"127.0.0.1"'; }
 	wait_for 25 tried || fail "the blocked phone's attempts are not shown" # read every 15 s
 	webj -X POST "$WEB/api/v1/servers/openvpn/certs/lost/unrevoke" >/dev/null || fail "unblock the phone's OpenVPN client"
 	connect "$WORK/lost.ovpn" "$WORK/lost3.log" || fail "the unblocked phone cannot connect: $(tail -5 "$WORK/lost3.log")"

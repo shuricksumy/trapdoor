@@ -97,6 +97,11 @@ jobs:
       - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: latest
+      - name: shellcheck (the VPN container's script and the tests)
+        run: |
+          docker run --rm -v "$PWD:/mnt:ro" -w /mnt \
+            koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 -S warning \
+            docker/vpn-entrypoint.sh test/e2e/run.sh test/docker/*.sh
 
   compose:
     # Every compose file (and the examples' overrides) must stay valid.

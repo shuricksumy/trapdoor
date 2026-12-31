@@ -325,6 +325,8 @@ Set in `.env` next to `docker-compose.yml`:
 | `TD_TOTP_ISSUER` | `trapdoor` | Name shown in authenticator apps |
 | `TD_IMAGE` | `…/trapdoor:latest` | Image to run |
 
+Every setting, also those the compose files already set: [docs/settings.md](docs/settings.md).
+
 ## Without Docker
 
 Each [release](https://github.com/shuricksumy/trapdoor/releases) has Linux binaries
@@ -332,7 +334,7 @@ Each [release](https://github.com/shuricksumy/trapdoor/releases) has Linux binar
 OpenVPN (and `wireguard-tools` / `amneziawg-tools` for those servers) and `trapdoor web` as
 an unprivileged user, with the same `TD_AGENT_TOKEN`; see
 [docs/guide.md](docs/guide.md#admin-login-and-security) for how the parts fit together and
-[`internal/config/config.go`](internal/config/config.go) for every setting.
+[docs/settings.md](docs/settings.md) for every setting.
 
 ## Documentation
 

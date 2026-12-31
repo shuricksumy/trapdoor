@@ -3,7 +3,7 @@
 // It opens a short-lived connection per call (the interface serves one
 // client at a time, so calls are serialized), skips asynchronous ">..."
 // notifications, and parses "status 3" by its HEADER lines rather than fixed
-// column positions, so it works across OpenVPN 2.4–2.6 output variants.
+// column positions, so it works across OpenVPN 2.4–2.7 output variants.
 package mgmt
 
 import (
