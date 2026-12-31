@@ -24,11 +24,12 @@ export TD_AGENT_TOKEN=dev TD_OPENVPN_DIR=/tmp/td TD_CRL_COPIES=- TD_FIREWALL=off
 
 | Path | |
 |---|---|
-| `cmd/trapdoor` | the single binary: `agent`, `web`, `user`, `init-pki`, `auth-verify`, `health`, `version` |
+| `cmd/trapdoor` | the single binary: `agent`, `web`, `user`, `init-pki`, `auth-verify`, `vpn`, `health`, `version` |
 | `internal/agent` | privileged HTTP API |
 | `internal/web`, `internal/auth`, `internal/store`, `internal/history` | web process, admin login, SQLite, traffic history |
 | `internal/pki` | certificate authority in Go on an easyrsa 3 compatible directory |
 | `internal/serverconf`, `internal/setup`, `internal/ccdnet`, `internal/clientauth`, `internal/firewall` | server.conf editing, setup, client network, 2FA, access rules |
+| `internal/vpnd` | the VPN container's work in Go (`trapdoor vpn`): speed limits; the rest is still in `docker/vpn-entrypoint.sh` |
 | `internal/mgmt`, `internal/ovpn` | OpenVPN management interface, `.ovpn` profiles |
 | `web/` | Svelte 5 UI. Pages are listed in `src/lib/pages.js`, API paths that belong to no server in `src/lib/paths.js` |
 | `docker/`, `Dockerfile`, `docker-compose*.yml` | image and compose files |

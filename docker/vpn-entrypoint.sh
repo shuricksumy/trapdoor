@@ -21,6 +21,8 @@
 # - scripts of each server (presets and own start / stop scripts, see
 #   internal/agent/scripts.go): run as root while the server's interface is
 #   up; a change runs the old stop scripts, then the new start scripts.
+# - speed limits: `trapdoor vpn` (internal/vpnd), started here. The other parts
+#   move there one by one.
 set -eu
 
 CONF=${OPENVPN_CONFIG:-/etc/openvpn/server.conf}
@@ -306,65 +308,9 @@ scripts_sync() {
 	done
 }
 
-# Speed limits of each server (TD_FIREWALL=file): <base>shaping.sh, made by
-# the agent (tc commands, see internal/shaping), run with the server's
-# device while it is up, and again when the file changes or the device was
-# recreated (a restart drops its rules). Answered in <base>shaping.status:
-# "ok|waiting|error <sha256> [message]". When the file is gone, the limits
-# are taken out.
-SH_STATE=/run/trapdoor-shaping
-rm -rf "$SH_STATE"
-mkdir -p "$SH_STATE"
 sh_status() { # <file> <line>: written only when it changes
 	[ "$(cat "$1" 2>/dev/null)" = "$2" ] && return 0
 	echo "$2" >"$1.tmp" && mv "$1.tmp" "$1"
-}
-sh_clear() { # <state prefix>
-	dev=$(cat "$1.dev" 2>/dev/null || true)
-	ifb=$(cat "$1.ifb" 2>/dev/null || true)
-	if [ -n "$dev" ]; then
-		tc qdisc del dev "$dev" root 2>/dev/null || true
-		tc qdisc del dev "$dev" ingress 2>/dev/null || true
-	fi
-	if [ -n "$ifb" ]; then ip link del "$ifb" 2>/dev/null || true; fi
-	rm -f "$1".*
-}
-shaping_sync() {
-	for f in "$(dirname "$CONF")/trapdoor-shaping.sh" "$OVPN_SERVERS_DIR"/*/trapdoor-shaping.sh "$WG_DIR"/*.shaping.sh "$AWG_DIR"/*.shaping.sh; do
-		[ -f "$f" ] || continue
-		base=${f%shaping.sh}
-		if ! command -v tc >/dev/null; then # say so instead of waiting forever
-			sh_status "${base}shaping.status" "error $(sha256sum "$f" | cut -d' ' -f1) tc is not installed in the VPN container (iproute2-tc)"
-			continue
-		fi
-		st=$SH_STATE/$(echo "$f" | sha256sum | cut -c1-16)
-		sum=$(sha256sum "$f" | cut -d' ' -f1)
-		dev=$(sc_dev "$(sed -n 's/^# IFACE=//p' "$f" | head -1)")
-		if [ -z "$dev" ]; then
-			sh_status "${base}shaping.status" "waiting $sum"
-			rm -f "$st.applied"
-			continue
-		fi
-		mark="$sum $dev $(cat "/sys/class/net/$dev/ifindex" 2>/dev/null)"
-		[ "$mark" = "$(cat "$st.applied" 2>/dev/null)" ] && continue
-		echo "$f" >"$st.file"
-		echo "$dev" >"$st.dev"
-		sed -n 's/^IFB=//p' "$f" | head -1 >"$st.ifb"
-		if out=$(sh "$f" "$dev" 2>&1); then
-			sh_status "${base}shaping.status" "ok $sum"
-			echo "$dev: speed limits applied"
-		else
-			sh_status "${base}shaping.status" "error $sum $(echo "$out" | tail -2 | tr '\n' ' ')"
-			echo "$dev: speed limits failed: $out"
-		fi
-		echo "$mark" >"$st.applied"
-	done
-	for f in "$SH_STATE"/*.file; do
-		[ -f "$f" ] || continue
-		[ -f "$(cat "$f")" ] && continue
-		echo "$(cat "${f%.file}.dev" 2>/dev/null): speed limits removed"
-		sh_clear "${f%.file}"
-	done
 }
 
 # Emergency access (internal/agent/emergency.go): while <dir>/trapdoor-emergency/env
@@ -508,7 +454,6 @@ done
 	wg_sync "$WG_DIR" wg wg-quick || true
 	wg_sync "$AWG_DIR" awg awg-quick || true
 	scripts_sync || true
-	shaping_sync || true
 	emergency_sync || true
 	sleep 1
 done) &
@@ -604,11 +549,23 @@ ovpn_fw() { # <id> <dir>
 	echo "$sum" >"$OVPN_STATE/$1.fwsum"
 }
 
+# The parts written in Go (internal/vpnd): speed limits. Started again when it ends.
+helper=
+helper_start() {
+	if [ -n "$helper" ]; then
+		kill -0 "$helper" 2>/dev/null && return 0
+		echo "vpn: 'trapdoor vpn' ended, starting it again"
+	fi
+	OPENVPN_CONFIG=$CONF OVPN_SERVERS_DIR=$OVPN_SERVERS_DIR WG_DIR=$WG_DIR AWG_DIR=$AWG_DIR trapdoor vpn &
+	helper=$!
+}
+
 stopping=0
 trap 'stopping=1; kill "$WG_LOOP" 2>/dev/null; for f in "$OVPN_STATE"/*.pid; do [ -f "$f" ] && kill -TERM "$(cat "$f")" 2>/dev/null; done; true' TERM INT
 
 waited=0
 while [ "$stopping" = 0 ]; do
+	helper_start
 	if [ -f "$CONF" ] && ! [ -f "$OVPN_STATE/openvpn.pid" ] && ! [ -f "$(dirname "$CONF")/trapdoor.stopped" ]; then
 		ovpn_supervise openvpn "$CONF" &
 		echo $! >"$OVPN_STATE/openvpn.pid"
@@ -669,10 +626,12 @@ done
 for st in "$EM_STATE"/*; do
 	[ -d "$st" ] && em_down "$st"
 done
-# Speed limits: the IFB devices would outlive the container on the host's network.
-for f in "$SH_STATE"/*.file; do
-	[ -f "$f" ] && sh_clear "${f%.file}"
-done
+# The Go part takes out what it applied (the speed limits' IFB devices would
+# outlive the container on the host's network).
+if [ -n "$helper" ]; then
+	kill -TERM "$helper" 2>/dev/null || true
+	wait "$helper" 2>/dev/null || true
+fi
 # Take down the WireGuard / AmneziaWG interfaces brought up here, with their NAT and
 # rules: on the host's network (network_mode: host) they would outlive the container.
 for f in "$WG_STATE_ROOT"/*/*.addr; do

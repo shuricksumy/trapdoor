@@ -28,6 +28,7 @@ import (
 	"github.com/shuricksumy/trapdoor/internal/pki"
 	"github.com/shuricksumy/trapdoor/internal/store"
 	"github.com/shuricksumy/trapdoor/internal/version"
+	"github.com/shuricksumy/trapdoor/internal/vpnd"
 	"github.com/shuricksumy/trapdoor/internal/web"
 )
 
@@ -45,6 +46,7 @@ commands:
             restore a backup made in the web UI (trapdoor stopped)
   agent-cert
             print the agent's TLS fingerprint (TD_AGENT_TLS=auto), creating the certificate
+  vpn       apply speed limits in the VPN container (started by its script)
   health    <url>  exit 0 if GET <url>/healthz answers 200 (http://, https:// or unix:/path)
   version   print version
 `
@@ -73,6 +75,8 @@ func main() {
 		fmt.Println(version.String())
 	case "health":
 		err = runHealth(ctx, os.Args[2:])
+	case "vpn":
+		runVPN(ctx)
 	case "agent-cert":
 		err = runAgentCert()
 	case "restore":
@@ -89,6 +93,18 @@ func main() {
 		log.Error("exit", "err", err)
 		os.Exit(1)
 	}
+}
+
+// runVPN is the VPN container's part written in Go. Its settings are the
+// container's (docker/vpn-entrypoint.sh); its log is the container's too.
+func runVPN(ctx context.Context) {
+	conf := env("OPENVPN_CONFIG", "/etc/openvpn/server.conf")
+	vpnd.Run(ctx, vpnd.Dirs{
+		OpenVPN:   filepath.Dir(conf),
+		Servers:   env("OVPN_SERVERS_DIR", filepath.Join(filepath.Dir(conf), "servers")),
+		WireGuard: env("WG_DIR", "/etc/wireguard"),
+		AmneziaWG: env("AWG_DIR", "/etc/amnezia/amneziawg"),
+	}, vpnd.Linux{}, func(format string, args ...any) { fmt.Printf(format+"\n", args...) })
 }
 
 func runAgent(ctx context.Context, log *slog.Logger) error {

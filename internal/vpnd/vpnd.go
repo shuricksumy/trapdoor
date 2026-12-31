@@ -1,0 +1,149 @@
+// Package vpnd is the part of the VPN container's work that is written in Go:
+// `trapdoor vpn`, started by docker/vpn-entrypoint.sh next to the servers. The
+// agent describes what it wants in files next to each server; this process
+// (the one with NET_ADMIN) applies them once a second and answers in files.
+//
+// The rest is still in the shell script and moves here part by part.
+package vpnd
+
+import (
+	"bytes"
+	"context"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// Dirs are where the servers' files are.
+type Dirs struct {
+	OpenVPN   string // the first OpenVPN server's directory
+	Servers   string // added OpenVPN servers, a directory each
+	WireGuard string
+	AmneziaWG string
+}
+
+// files returns every server's file of that name: trapdoor-<name> for OpenVPN,
+// <id>.<name> for WireGuard and AmneziaWG.
+func (d Dirs) files(name string) []string {
+	var out []string
+	for _, pattern := range []string{
+		filepath.Join(d.OpenVPN, "trapdoor-"+name),
+		filepath.Join(d.Servers, "*", "trapdoor-"+name),
+		filepath.Join(d.WireGuard, "*."+name),
+		filepath.Join(d.AmneziaWG, "*."+name),
+	} {
+		found, _ := filepath.Glob(pattern) // only a bad pattern is an error
+		out = append(out, found...)
+	}
+	return out
+}
+
+// Device is a network device.
+type Device struct {
+	Name  string
+	Index int // another one after the device was recreated
+}
+
+// System is what vpnd uses of the machine; tests have their own.
+type System interface {
+	// Devices in the order they were created.
+	Devices() []Device
+	// Run runs a command and returns its output, stdout and stderr together.
+	Run(ctx context.Context, name string, args ...string) (string, error)
+	// Has reports whether a command is installed.
+	Has(name string) bool
+}
+
+// Linux is the real System.
+type Linux struct{}
+
+// Devices implements System.
+func (Linux) Devices() []Device {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return nil
+	}
+	out := make([]Device, len(ifs))
+	for i, f := range ifs {
+		out[i] = Device{f.Name, f.Index}
+	}
+	return out
+}
+
+// Run implements System.
+func (Linux) Run(ctx context.Context, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = time.Second // a child that keeps the output open
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+// Has implements System.
+func (Linux) Has(name string) bool {
+	_, err := exec.LookPath(name)
+	return err == nil
+}
+
+var digits = regexp.MustCompile(`^[0-9]+$`)
+
+// device finds a server's device; "tun+" is the first tun<N> there is.
+func device(all []Device, iface string) (Device, bool) {
+	prefix, any := strings.CutSuffix(iface, "+")
+	for _, d := range all {
+		if rest, ok := strings.CutPrefix(d.Name, prefix); ok && (any && digits.MatchString(rest) || !any && rest == "") {
+			return d, true
+		}
+	}
+	return Device{}, false
+}
+
+// setting reads the first line "<key>=value" of a file's content.
+func setting(content []byte, key string) string {
+	for line := range bytes.Lines(content) {
+		if v, ok := strings.CutPrefix(string(line), key+"="); ok {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// answer writes a status file, only when it changes and never half.
+func answer(path, line string) {
+	if old, err := os.ReadFile(path); err == nil && strings.TrimSpace(string(old)) == line {
+		return
+	}
+	// The agent may have removed the server meanwhile: nobody to answer then.
+	if os.WriteFile(path+".tmp", []byte(line+"\n"), 0o644) == nil { //nolint:gosec // no secret in it; the agent may run as another user
+		_ = os.Rename(path+".tmp", path)
+	}
+}
+
+// lastLines returns the last n lines of a command's output as one line.
+func lastLines(out string, n int) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	return strings.Join(lines[max(0, len(lines)-n):], " ")
+}
+
+// Run applies what the agent asks for every second until ctx ends, then takes
+// out what would outlive the container on the host's network. say prints a
+// line in the container's log.
+func Run(ctx context.Context, dirs Dirs, sys System, say func(format string, args ...any)) {
+	shaping := NewShaping(dirs, sys, say)
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for {
+		shaping.Sync(ctx)
+		select {
+		case <-ctx.Done():
+			shaping.Stop(context.WithoutCancel(ctx))
+			return
+		case <-t.C:
+		}
+	}
+}
