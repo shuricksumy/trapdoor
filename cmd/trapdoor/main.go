@@ -46,7 +46,7 @@ commands:
             restore a backup made in the web UI (trapdoor stopped)
   agent-cert
             print the agent's TLS fingerprint (TD_AGENT_TLS=auto), creating the certificate
-  vpn       apply speed limits in the VPN container (started by its script)
+  vpn       run scripts and apply speed limits in the VPN container (started by its script)
   health    <url>  exit 0 if GET <url>/healthz answers 200 (http://, https:// or unix:/path)
   version   print version
 `
@@ -99,12 +99,16 @@ func main() {
 // container's (docker/vpn-entrypoint.sh); its log is the container's too.
 func runVPN(ctx context.Context) {
 	conf := env("OPENVPN_CONFIG", "/etc/openvpn/server.conf")
-	vpnd.Run(ctx, vpnd.Dirs{
+	dirs := vpnd.Dirs{
 		OpenVPN:   filepath.Dir(conf),
 		Servers:   env("OVPN_SERVERS_DIR", filepath.Join(filepath.Dir(conf), "servers")),
 		WireGuard: env("WG_DIR", "/etc/wireguard"),
 		AmneziaWG: env("AWG_DIR", "/etc/amnezia/amneziawg"),
-	}, vpnd.Linux{}, func(format string, args ...any) { fmt.Printf(format+"\n", args...) })
+	}
+	say := func(format string, args ...any) { fmt.Printf(format+"\n", args...) }
+	vpnd.Run(ctx,
+		vpnd.NewScripts(dirs, vpnd.Linux{}, say, "/run/trapdoor-scripts", os.Getenv("VPN_NAT_IFACE")),
+		vpnd.NewShaping(dirs, vpnd.Linux{}, say))
 }
 
 func runAgent(ctx context.Context, log *slog.Logger) error {

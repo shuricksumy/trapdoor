@@ -17,7 +17,7 @@ import (
 )
 
 // Scripts of a server: presets (rules trapdoor writes) and the server's own
-// start / stop scripts, run by the vpn container (docker/vpn-entrypoint.sh)
+// start / stop scripts, run by the vpn container (internal/vpnd/scripts.go)
 // when the server's interface is up, as root, in this order:
 //
 //	<prefix>scripts-up.sh    presets, written by the agent

@@ -9,12 +9,15 @@ package vpnd
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -46,6 +49,8 @@ func (d Dirs) files(name string) []string {
 type Device struct {
 	Name  string
 	Index int // another one after the device was recreated
+	// Ready: it is up and has its address. A new device is not at first.
+	Ready bool
 }
 
 // System is what vpnd uses of the machine; tests have their own.
@@ -54,6 +59,9 @@ type System interface {
 	Devices() []Device
 	// Run runs a command and returns its output, stdout and stderr together.
 	Run(ctx context.Context, name string, args ...string) (string, error)
+	// Script runs a shell script in its directory, with env added to the
+	// environment, for 30 seconds at most.
+	Script(ctx context.Context, path string, env []string) (string, error)
 	// Has reports whether a command is installed.
 	Has(name string) bool
 }
@@ -69,19 +77,53 @@ func (Linux) Devices() []Device {
 	}
 	out := make([]Device, len(ifs))
 	for i, f := range ifs {
-		out[i] = Device{f.Name, f.Index}
+		out[i] = Device{f.Name, f.Index, f.Flags&net.FlagUp != 0 && hasAddress(f)}
 	}
 	return out
 }
 
+func hasAddress(f net.Interface) bool {
+	addrs, _ := f.Addrs()
+	for _, a := range addrs {
+		if ip, ok := a.(*net.IPNet); ok && !ip.IP.IsLinkLocalUnicast() {
+			return true
+		}
+	}
+	return false
+}
+
+// maxRun is how long a command or script may take.
+var maxRun = 30 * time.Second
+
 // Run implements System.
 func (Linux) Run(ctx context.Context, name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	return run(ctx, exec.Command(name, args...))
+}
+
+// Script implements System.
+func (Linux) Script(ctx context.Context, path string, env []string) (string, error) {
+	cmd := exec.Command("sh", path)
+	cmd.Dir = filepath.Dir(path)
+	cmd.Env = append(os.Environ(), env...)
+	return run(ctx, cmd)
+}
+
+func run(ctx context.Context, c *exec.Cmd) (string, error) {
+	limited, cancel := context.WithTimeout(ctx, maxRun)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.WaitDelay = time.Second // a child that keeps the output open
-	out, err := cmd.CombinedOutput()
-	return strings.TrimSpace(string(out)), err
+	cmd := exec.CommandContext(limited, c.Path, c.Args[1:]...)
+	cmd.Dir, cmd.Env, cmd.Err = c.Dir, c.Env, c.Err
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.WaitDelay = time.Second // then it is killed
+	b, err := cmd.CombinedOutput()
+	out := strings.TrimSpace(string(b))
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // it ended well; something it left running has the output open
+	}
+	if err != nil && limited.Err() != nil && ctx.Err() == nil {
+		out = strings.TrimSpace(out + "\n" + fmt.Sprintf("stopped after %s", maxRun))
+	}
+	return out, err
 }
 
 // Has implements System.
@@ -131,17 +173,18 @@ func lastLines(out string, n int) string {
 }
 
 // Run applies what the agent asks for every second until ctx ends, then takes
-// out what would outlive the container on the host's network. say prints a
-// line in the container's log.
-func Run(ctx context.Context, dirs Dirs, sys System, say func(format string, args ...any)) {
-	shaping := NewShaping(dirs, sys, say)
+// out what would outlive the container on the host's network.
+func Run(ctx context.Context, scripts *Scripts, shaping *Shaping) {
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	for {
+		scripts.Sync(ctx)
 		shaping.Sync(ctx)
 		select {
 		case <-ctx.Done():
-			shaping.Stop(context.WithoutCancel(ctx))
+			end := context.WithoutCancel(ctx)
+			scripts.Stop(end)
+			shaping.Stop(end)
 			return
 		case <-t.C:
 		}

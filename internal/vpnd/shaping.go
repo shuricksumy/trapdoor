@@ -79,7 +79,7 @@ func (s *Shaping) apply(ctx context.Context, file string, script []byte, devices
 		}
 		return
 	}
-	if last != nil && last.ok && last.sum == sum && last.dev == dev {
+	if last != nil && last.ok && last.sum == sum && last.dev.Name == dev.Name && last.dev.Index == dev.Index {
 		return
 	}
 	out, err := s.sys.Run(ctx, "sh", file, dev.Name)
