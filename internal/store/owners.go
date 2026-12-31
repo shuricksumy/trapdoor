@@ -271,11 +271,6 @@ func forgetPlace(ctx context.Context, e execer, k ClientKey) error {
 	return nil
 }
 
-// ForgetClientOwner drops where a deleted client belonged.
-func (db *DB) ForgetClientOwner(ctx context.Context, agent, client string) error {
-	return forgetPlace(ctx, db, ClientKey{Server: agent, Name: client})
-}
-
 // NodeInfos is what each node is for, in the admin's words (node → text;
 // "" is the web UI's own node).
 func (db *DB) NodeInfos(ctx context.Context) (map[string]string, error) {
@@ -327,19 +322,11 @@ func (db *DB) SetPurpose(ctx context.Context, agent, purpose string) error {
 	return err
 }
 
-// ForgetServer drops a removed server's purpose and its clients' owners.
-func (db *DB) ForgetServer(ctx context.Context, agent string) error {
-	for _, t := range []string{"owner_clients", "device_clients"} {
-		if _, err := db.ExecContext(ctx, `DELETE FROM `+t+` WHERE agent = ?`, agent); err != nil {
-			return err
-		}
-	}
-	return db.SetPurpose(ctx, agent, "")
-}
+const lastSeenQuery = `SELECT agent, name, MAX(last_seen) FROM sessions GROUP BY agent, name`
 
 // LastSeen is when each client of any server was last connected.
 func (db *DB) LastSeen(ctx context.Context) (map[ClientKey]time.Time, error) {
-	rows, err := db.QueryContext(ctx, `SELECT agent, name, MAX(last_seen) FROM sessions GROUP BY agent, name`)
+	rows, err := db.QueryContext(ctx, lastSeenQuery)
 	if err != nil {
 		return nil, err
 	}

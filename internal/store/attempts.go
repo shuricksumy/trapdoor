@@ -153,14 +153,16 @@ func (db *DB) attemptRows(ctx context.Context, query string, args ...any) ([]Att
 	return out, rows.Err()
 }
 
+const loopsQuery = `WITH busy AS (
+		SELECT name, hour FROM attempts WHERE server = ?1 AND kind = ?2 AND name != '' AND last_at >= ?3
+		GROUP BY name, hour HAVING SUM(count) >= ?4)
+	SELECT name, SUM(count), GROUP_CONCAT(DISTINCT ip), MIN(first_at), MAX(last_at) AS last
+	FROM attempts JOIN busy USING (name, hour) WHERE server = ?1 AND kind = ?2 GROUP BY name ORDER BY last DESC, name`
+
 // ReconnectLoops returns the clients that connected loopPerHour times or more
 // within an hour since from, the latest first.
 func (db *DB) ReconnectLoops(ctx context.Context, server string, from time.Time) ([]ReconnectLoop, error) {
-	rows, err := db.QueryContext(ctx, `WITH busy AS (
-			SELECT name, hour FROM attempts WHERE server = ?1 AND kind = ?2 AND name != '' AND last_at >= ?3
-			GROUP BY name, hour HAVING SUM(count) >= ?4)
-		SELECT name, SUM(count), GROUP_CONCAT(DISTINCT ip), MIN(first_at), MAX(last_at) AS last
-		FROM attempts JOIN busy USING (name, hour) WHERE server = ?1 AND kind = ?2 GROUP BY name ORDER BY last DESC, name`,
+	rows, err := db.QueryContext(ctx, loopsQuery,
 		server, kindConnect, from.Unix(), loopPerHour)
 	if err != nil {
 		return nil, err

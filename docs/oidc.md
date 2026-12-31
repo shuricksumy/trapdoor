@@ -4,7 +4,7 @@ trapdoor can sign people in with Authelia, or any other OpenID Connect provider,
 admin password. Everyone in an allowed group gets **an account of their own** at their first
 sign-in, so the log says who did what; their password, reset and two factors stay Authelia's
 business. Members of `TD_OIDC_GROUPS` sign in as **admins**, members of
-`TD_OIDC_VIEWER_GROUPS` **read-only** (they see everything, change nothing and download no keys).
+`TD_OIDC_VIEWER_GROUPS` **read-only** (they see everything, change nothing, download no keys and do not see the raw server.conf, client template and own scripts).
 The admin password stays as the way in when Authelia is down, and can be limited to your own
 networks.
 

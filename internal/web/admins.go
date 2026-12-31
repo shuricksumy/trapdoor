@@ -38,10 +38,13 @@ func (s *Server) registerAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/admins/{name}", s.adminOnly(s.handleDeleteAccount))
 }
 
-// adminOnly: also reads (a viewer does not see the accounts and their addresses).
+func isAdmin(r *http.Request) bool { return principal(r).Role == auth.RoleAdmin }
+
+// adminOnly: also reads (a viewer does not see the accounts and their
+// addresses, or texts that may have a secret in them).
 func (s *Server) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if principal(r).Role != auth.RoleAdmin {
+		if !isAdmin(r) {
 			httpx.WriteError(w, http.StatusForbidden, "admins only")
 			return
 		}

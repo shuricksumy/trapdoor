@@ -16,7 +16,7 @@ server). Below, `…` stands for that prefix.
 |---|---|---|
 | POST | `/api/v1/auth/login` | `{"username","password"}` → sets the session cookie |
 | POST | `/api/v1/auth/logout` | 204 |
-| GET | `/api/v1/auth/me` | `{"username","method":"session\|token","role":"admin\|viewer","via":"password\|oidc","source":"local\|oidc"}`; a viewer gets 403 for every change and for client profiles / configs and backup files |
+| GET | `/api/v1/auth/me` | `{"username","method":"session\|token","role":"admin\|viewer","via":"password\|oidc","source":"local\|oidc"}`; a viewer gets 403 for every change, for client profiles / configs and backup files, and for the client template and earlier versions of files; `raw` of `…/server/config` and `up` / `down` of `…/scripts` are empty for it |
 | POST | `/api/v1/auth/password` | `{"current_password","new_password"}` → 204, logs out everywhere |
 | GET | `/api/v1/status` | web version, agent reachability, `agent.servers` (id, type, name, PKI and OpenVPN state); `agent.vpn_silent_since` (also per node in `agent.hosts`) only when the VPN container stopped applying changes: its last sign of life |
 | GET | `…/sessions` | live sessions (from the agent) |
@@ -67,7 +67,7 @@ given in full.
 | Method | Path | Result |
 |---|---|---|
 | POST | `/api/v1/servers` | add an OpenVPN, WireGuard or AmneziaWG server (body as the agent's `POST /v1/servers`, plus `"host"`: the machine, empty for this one) |
-| DELETE | `/api/v1/servers/{server}` | remove a WireGuard / AmneziaWG server and its interface, or an added OpenVPN server |
+| DELETE | `/api/v1/servers/{server}` | remove a WireGuard / AmneziaWG server and its interface, or an added OpenVPN server; what was set for its clients (email addresses, notes, messages, limits, owners) is forgotten, the history stays |
 | POST | `/api/v1/servers/{server}/backup` | `{"passphrase"}` → one server's backup (its files and traffic history) |
 | POST | `/api/v1/servers/restore` | form upload: `file`, `passphrase`, `host` (empty: this machine), `replace` (`1`) → 201 the restored server; 409 when its id or port is taken |
 | POST | `/api/v1/backup` | `{"passphrase"}` → a backup file (`.tdbackup` encrypted, or `.tar.gz` without a passphrase); see the guide |

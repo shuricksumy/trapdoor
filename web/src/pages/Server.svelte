@@ -2,7 +2,7 @@
   import Fold from '../lib/Fold.svelte';
   import { onMount } from 'svelte';
   import { api, reloadServers } from '../lib/api.js';
-  import { toast, route, setQuery, navigate, servers, selectServer, currentServer } from '../lib/state.svelte.js';
+  import { toast, route, setQuery, navigate, servers, selectServer, currentServer, readOnly } from '../lib/state.svelte.js';
   import { dateTime, listenText } from '../lib/format.js';
   import { lineDiff } from '../lib/diff.js';
   import Dialog from '../lib/Dialog.svelte';
@@ -14,7 +14,8 @@
 
   let cfg = $state(null); // last loaded server config
   let loadError = $state('');
-  let tab = $state(route.query.get('tab') ?? 'settings');
+  // A read-only account does not get the texts (a key may be in them).
+  let tab = $state((!readOnly() && route.query.get('tab')) || 'settings');
   $effect(() => setQuery({ tab: tab === 'settings' ? '' : tab }));
 
   let form = $state(null); // settings being edited
@@ -184,7 +185,7 @@
   {#snippet badge()}{#if cfg?.restart_pending}<span class="pill warn">restart pending</span>{/if}{/snippet}
   <div class="cfg">
 <div class="tabs" role="tablist">
-  {#each [['settings', 'Settings'], ['raw', 'server.conf'], ['backups', 'Backups']] as [key, label] (key)}
+  {#each [['settings', 'Settings'], ['raw', 'server.conf'], ['backups', 'Backups']].filter(([key]) => key === 'settings' || !readOnly()) as [key, label] (key)}
     <button role="tab" aria-selected={tab === key} onclick={() => (tab = key)}>{label}</button>
   {/each}
 </div>
@@ -309,7 +310,7 @@
   </div>
 </Fold>
 
-<ClientTemplate />
+{#if !readOnly()}<ClientTemplate />{/if}
 
 <PKISettings />
 
