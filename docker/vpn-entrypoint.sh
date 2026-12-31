@@ -1,25 +1,19 @@
 #!/bin/sh
 # Runs the VPN servers for the "vpn" compose service (named "openvpn" before).
-# - WireGuard and AmneziaWG (TD_WIREGUARD=file on the agent): brings up every
-#   interface the agent describes in $WG_DIR or $AWG_DIR (<id>.json + <id>.conf;
-#   AmneziaWG runs in userspace with amneziawg-go), applies changes with
-#   `wg syncconf` (nobody is disconnected), adds NAT for its subnet, and
-#   writes `wg show <id> dump` to <id>.dump (<id>.error on failure).
 # - OpenVPN: the first server ($OPENVPN_CONFIG, waited for on fresh installs)
 #   and every server added in trapdoor ($OVPN_SERVERS_DIR/<id>/server.conf,
 #   started when it appears, stopped when it is removed).
 # - NAT for VPN clients: VPN_NAT_SUBNET=auto (the "server" line of each
 #   server.conf, checked at every start) or a CIDR for the first server
 #   (added servers always use auto); empty = none, also for WireGuard /
-#   AmneziaWG, which otherwise follow each server's NAT setting in trapdoor
-#   (<id>.nonat marker = off). [VPN_NAT_IFACE=eth0]
+#   AmneziaWG. [VPN_NAT_IFACE=eth0]
 # - supervises each OpenVPN: when it exits (trapdoor restarts it with SIGTERM
 #   through the management interface, or it crashes) it is started again in
 #   this container, so the agent sharing this network namespace keeps working.
 #   docker stop still stops everything.
-# - access rules, scripts of each server, speed limits and emergency access (a
-#   second OpenVPN for one old device, for a limited time): `trapdoor vpn`
-#   (internal/vpnd), started here. The other parts move there one by one.
+# - everything else is `trapdoor vpn` (internal/vpnd), started here: WireGuard and
+#   AmneziaWG servers, access rules, scripts of each server, speed limits,
+#   emergency access and the sign of life for the agent.
 set -eu
 
 CONF=${OPENVPN_CONFIG:-/etc/openvpn/server.conf}
@@ -30,22 +24,8 @@ if [ ! -c /dev/net/tun ]; then
 	chmod 600 /dev/net/tun
 fi
 
-# Sign of life for the agent: this file's time is renewed every 10 s while the
-# loop below applies changes; when that stops the web UI says so
-# (internal/agent/vpnalive.go).
-ALIVE=$(dirname "$CONF")/trapdoor-vpn.alive
-alive_at=0
-alive() {
-	t=$(date +%s)
-	[ "$t" -ge "$alive_at" ] && [ $((t - alive_at)) -lt 10 ] && return 0
-	touch "$ALIVE" 2>/dev/null || true
-	alive_at=$t
-}
-
 WG_DIR=${WG_DIR:-/etc/wireguard}
 AWG_DIR=${AWG_DIR:-/etc/amnezia/amneziawg}
-WG_STATE_ROOT=/run/trapdoor-wg
-rm -rf "$WG_STATE_ROOT" # a restarted container has no interfaces or rules yet
 OVPN_SERVERS_DIR=${OVPN_SERVERS_DIR:-$(dirname "$CONF")/servers}
 
 # Servers stopped in trapdoor have a "stopped" marker (OpenVPN:
@@ -64,11 +44,11 @@ for f in "$WG_DIR"/*.noautostart "$AWG_DIR"/*.noautostart; do
 	fi
 done
 
-# The parts written in Go (internal/vpnd): access rules, scripts, speed limits,
-# emergency access. Started again when it ends; what it keeps in /run then says
-# what is in effect.
+# The parts written in Go (internal/vpnd). Started again when it ends; what it
+# keeps in /run then says what is in effect.
 RULES_STATE=/run/trapdoor-rules
-rm -rf /run/trapdoor-scripts /run/trapdoor-emergency "$RULES_STATE" # a restarted container has no rules yet
+# A restarted container has no interfaces or rules yet.
+rm -rf /run/trapdoor-scripts /run/trapdoor-emergency /run/trapdoor-wg "$RULES_STATE"
 helper=
 helper_start() {
 	if [ -n "$helper" ]; then
@@ -92,114 +72,6 @@ rules_wait() {
 		sleep 0.2
 	done
 }
-
-wg_iface() { ip route | awk '/^default/ { print $5; exit }'; }
-wg_nat() { # add|del <address/bits>
-	[ -n "$2" ] || return 0
-	ifc=${VPN_NAT_IFACE:-$(wg_iface)}
-	if [ -z "$ifc" ]; then # no default route (e.g. some host networks): say it once
-		if [ ! -f "$WG_STATE_ROOT/no-nat-iface" ]; then
-			mkdir -p "$WG_STATE_ROOT" && touch "$WG_STATE_ROOT/no-nat-iface"
-			echo "vpn: no default route to NAT WireGuard / AmneziaWG clients through; set VPN_NAT_IFACE"
-		fi
-		return 0
-	fi
-	if [ "$1" = add ]; then
-		iptables -t nat -C POSTROUTING -s "$2" -o "$ifc" -j MASQUERADE 2>/dev/null ||
-			iptables -t nat -A POSTROUTING -s "$2" -o "$ifc" -j MASQUERADE
-	else
-		iptables -t nat -D POSTROUTING -s "$2" -o "$ifc" -j MASQUERADE 2>/dev/null || true
-	fi
-}
-wg_fail() { # <dir> <id> <sum> <message>
-	echo "$4" >"$1/$2.error"
-	echo "$3" >"$WG_STATE/$2.failed"
-	echo "$label $2: $4"
-}
-wg_sync() { # <dir> <wg tool> <wg-quick tool>: WireGuard or AmneziaWG
-	dir=$1 wgbin=$2 quick=$3 label=wireguard
-	[ "$wgbin" = awg ] && label=amneziawg
-	command -v "$wgbin" >/dev/null || return 0
-	WG_STATE=$WG_STATE_ROOT/$wgbin
-	mkdir -p "$WG_STATE"
-	for conf in "$dir"/*.conf; do
-		[ -f "$conf" ] || continue
-		id=$(basename "$conf" .conf)
-		[ -f "$dir/$id.json" ] || continue # only interfaces trapdoor manages
-		if [ -f "$dir/$id.stopped" ]; then # stopped in trapdoor: down, nothing reported
-			if ip link show "$id" >/dev/null 2>&1; then
-				"$quick" down "$conf" >/dev/null 2>&1 || ip link del "$id" 2>/dev/null || true
-				wg_nat del "$(cat "$WG_STATE/$id.addr" 2>/dev/null)"
-				echo "$label $id: stopped"
-			fi
-			rm -f "$WG_STATE/$id.sum" "$WG_STATE/$id.addr" "$WG_STATE/$id.failed" "$dir/$id.dump" "$dir/$id.error"
-			continue
-		fi
-		sum=$(sha256sum "$conf" | cut -d' ' -f1)
-		[ "$sum" = "$(cat "$WG_STATE/$id.failed" 2>/dev/null)" ] && continue # retried when it changes
-		addr=$(awk -F' *= *' '$1 == "Address" { print $2; exit }' "$conf" 2>/dev/null) || true
-		[ -f "$conf" ] || continue # removed in trapdoor just now: taken down below
-		old_addr=$(cat "$WG_STATE/$id.addr" 2>/dev/null || true)
-		if ! ip link show "$id" >/dev/null 2>&1; then
-			rules_wait "$dir/$id.rules" "TD-$id"
-			out=$("$quick" up "$conf" 2>&1) || { wg_fail "$dir" "$id" "$sum" "$(echo "$out" | tail -1)"; continue; }
-			echo "$label $id: up ($addr)"
-		elif [ "$sum" != "$(cat "$WG_STATE/$id.sum" 2>/dev/null)" ]; then
-			if [ "$addr" != "$old_addr" ]; then
-				"$quick" down "$conf" >/dev/null 2>&1 || ip link del "$id" 2>/dev/null || true
-				wg_nat del "$old_addr"
-				out=$("$quick" up "$conf" 2>&1) || { wg_fail "$dir" "$id" "$sum" "$(echo "$out" | tail -1)"; continue; }
-				echo "$label $id: restarted ($addr)"
-			else
-				out=$("$quick" strip "$conf" >"$WG_STATE/$id.strip" 2>&1 && "$wgbin" syncconf "$id" "$WG_STATE/$id.strip" 2>&1) ||
-					{ wg_fail "$dir" "$id" "$sum" "$(echo "$out" | tail -1)"; continue; }
-				rm -f "$WG_STATE/$id.strip"
-				echo "$label $id: peers updated"
-			fi
-		fi
-		# NAT unless turned off for the server in trapdoor (<id>.nonat: a
-		# router has a route to the subnet) or VPN_NAT_SUBNET is set empty.
-		if [ -f "$dir/$id.nonat" ] || { [ -n "${VPN_NAT_SUBNET+x}" ] && [ -z "$VPN_NAT_SUBNET" ]; }; then
-			nat=off
-			wg_nat del "$addr"
-		else
-			nat=on
-			wg_nat add "$addr" || echo "$label $id: NAT setup failed"
-		fi
-		if [ "$nat" != "$(cat "$WG_STATE/$id.nat" 2>/dev/null)" ]; then
-			echo "$label $id: NAT $nat"
-			echo "$nat" >"$WG_STATE/$id.nat"
-		fi
-		echo "$sum" >"$WG_STATE/$id.sum"
-		echo "$addr" >"$WG_STATE/$id.addr"
-		rm -f "$WG_STATE/$id.failed" "$dir/$id.error"
-		# Keys stay out of the dump: the private key (interface line) and the
-		# preshared keys (second column of the peer lines).
-		"$wgbin" show "$id" dump | awk -F'\t' -v OFS='\t' 'NR == 1 { $1 = "(hidden)" } NR > 1 { $2 = "(hidden)" } { print }' >"$dir/$id.dump.tmp" &&
-			mv "$dir/$id.dump.tmp" "$dir/$id.dump"
-	done
-	# Servers removed in trapdoor: take their interfaces down.
-	for f in "$WG_STATE"/*.addr; do
-		[ -f "$f" ] || continue
-		id=$(basename "$f" .addr)
-		[ -f "$dir/$id.conf" ] && continue
-		ip link del "$id" 2>/dev/null || true
-		wg_nat del "$(cat "$f")"
-		rm -f "$WG_STATE/$id".* "$dir/$id.dump" "$dir/$id.error" "$dir/$id.fwstatus"
-		echo "$label $id: removed"
-	done
-}
-
-# "|| true": the agent can remove a server's files at any moment. A step that
-# trips over that must not end the loop (set -e): the next round, a second
-# later, sees the new state.
-(while :; do
-	alive || true
-	wg_sync "$WG_DIR" wg wg-quick || true
-	wg_sync "$AWG_DIR" awg awg-quick || true
-	sleep 1
-done) &
-WG_LOOP=$!
 
 # OpenVPN servers: the first one ($CONF) and the ones added in trapdoor
 # ($OVPN_SERVERS_DIR/<id>/server.conf, each with its own tun device <id>).
@@ -271,7 +143,7 @@ ovpn_supervise() {
 }
 
 stopping=0
-trap 'stopping=1; kill "$WG_LOOP" 2>/dev/null; for f in "$OVPN_STATE"/*.pid; do [ -f "$f" ] && kill -TERM "$(cat "$f")" 2>/dev/null; done; true' TERM INT
+trap 'stopping=1; for f in "$OVPN_STATE"/*.pid; do [ -f "$f" ] && kill -TERM "$(cat "$f")" 2>/dev/null; done; true' TERM INT
 
 waited=0
 while [ "$stopping" = 0 ]; do
@@ -322,21 +194,13 @@ for f in "$OVPN_STATE"/*.pid; do
 	p=$(cat "$f")
 	while kill -0 "$p" 2>/dev/null; do wait "$p" 2>/dev/null || sleep 0.2; done
 done
-# The Go part runs the servers' stop scripts, takes out the speed limits and ends
-# emergency access (all would outlive the container on the host's network).
+# The Go part runs the servers' stop scripts, takes the WireGuard / AmneziaWG
+# interfaces down and undoes the rest: on the host's network all of it would outlive
+# the container.
 if [ -n "$helper" ]; then
 	kill -TERM "$helper" 2>/dev/null || true
 	wait "$helper" 2>/dev/null || true
 fi
-# Take down the WireGuard / AmneziaWG interfaces brought up here, with their NAT:
-# on the host's network (network_mode: host) they would outlive the container.
-for f in "$WG_STATE_ROOT"/*/*.addr; do
-	[ -f "$f" ] || continue
-	id=$(basename "$f" .addr)
-	ip link del "$id" 2>/dev/null || true
-	wg_nat del "$(cat "$f")"
-	echo "$id: down (container stopping)"
-done
 # The access rules last, when no server is there any more.
 trapdoor vpn remove-rules || true
 exit 0

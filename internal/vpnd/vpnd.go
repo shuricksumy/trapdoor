@@ -184,8 +184,13 @@ func answer(path, line string) {
 	if old, err := os.ReadFile(path); err == nil && strings.TrimSpace(string(old)) == line {
 		return
 	}
+	writeFile(path, line+"\n")
+}
+
+// writeFile writes a file for the agent, never half.
+func writeFile(path, content string) {
 	// The agent may have removed the server meanwhile: nobody to answer then.
-	if os.WriteFile(path+".tmp", []byte(line+"\n"), 0o644) == nil { //nolint:gosec // no secret in it; the agent may run as another user
+	if os.WriteFile(path+".tmp", []byte(content), 0o644) == nil { //nolint:gosec // no secret in it; the agent may run as another user
 		_ = os.Rename(path+".tmp", path)
 	}
 }

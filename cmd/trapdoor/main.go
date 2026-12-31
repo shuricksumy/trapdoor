@@ -111,13 +111,17 @@ func runVPN(ctx context.Context, args []string) {
 		rules.RemoveAll(ctx)
 		return
 	}
+	subnet, set := os.LookupEnv("VPN_NAT_SUBNET")
+	nat := vpnd.NAT{Iface: os.Getenv("VPN_NAT_IFACE"), Off: set && subnet == ""}
 	vpnd.Run(ctx,
 		[]vpnd.Part{
-			vpnd.NewScripts(dirs, vpnd.Linux{}, say, "/run/trapdoor-scripts", os.Getenv("VPN_NAT_IFACE")),
+			vpnd.NewScripts(dirs, vpnd.Linux{}, say, "/run/trapdoor-scripts", nat.Iface),
 			vpnd.NewShaping(dirs, vpnd.Linux{}, say),
 		},
 		[]vpnd.Part{rules},
-		[]vpnd.Part{vpnd.NewEmergency(dirs, vpnd.Linux{}, say, "/run/trapdoor-emergency", "/usr/lib/faketime/libfaketime.so.1")})
+		[]vpnd.Part{vpnd.NewEmergency(dirs, vpnd.Linux{}, say, "/run/trapdoor-emergency", "/usr/lib/faketime/libfaketime.so.1")},
+		[]vpnd.Part{vpnd.NewAlive(dirs), vpnd.NewWireGuard(dirs, vpnd.Linux{}, say, "/run/trapdoor-wg", nat, rules)},
+		[]vpnd.Part{vpnd.NewAmneziaWG(dirs, vpnd.Linux{}, say, "/run/trapdoor-wg", nat, rules)})
 }
 
 func runAgent(ctx context.Context, log *slog.Logger) error {
