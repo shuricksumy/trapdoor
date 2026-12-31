@@ -76,7 +76,7 @@ func main() {
 	case "health":
 		err = runHealth(ctx, os.Args[2:])
 	case "vpn":
-		runVPN(ctx, os.Args[2:])
+		runVPN(ctx)
 	case "agent-cert":
 		err = runAgentCert()
 	case "restore":
@@ -95,9 +95,10 @@ func main() {
 	}
 }
 
-// runVPN is the VPN container's part written in Go. Its settings are the
-// container's (docker/vpn-entrypoint.sh); its log is the container's too.
-func runVPN(ctx context.Context, args []string) {
+// runVPN is the VPN container (internal/vpnd), started by
+// docker/vpn-entrypoint.sh. Its settings are the container's environment; its
+// log is the container's too.
+func runVPN(ctx context.Context) {
 	conf := env("OPENVPN_CONFIG", "/etc/openvpn/server.conf")
 	dirs := vpnd.Dirs{
 		OpenVPN:   filepath.Dir(conf),
@@ -106,22 +107,21 @@ func runVPN(ctx context.Context, args []string) {
 		AmneziaWG: env("AWG_DIR", "/etc/amnezia/amneziawg"),
 	}
 	say := func(format string, args ...any) { fmt.Printf(format+"\n", args...) }
-	rules := vpnd.NewRules(dirs, vpnd.Linux{}, say, "/run/trapdoor-rules")
-	if slices.Equal(args, []string{"remove-rules"}) { // the container stops, its servers have
-		rules.RemoveAll(ctx)
-		return
-	}
+	sys := vpnd.Linux{}
 	subnet, set := os.LookupEnv("VPN_NAT_SUBNET")
-	nat := vpnd.NAT{Iface: os.Getenv("VPN_NAT_IFACE"), Off: set && subnet == ""}
+	nat := vpnd.NAT{Iface: os.Getenv("VPN_NAT_IFACE"), Subnet: subnet, Off: set && subnet == ""}
+	rules := vpnd.NewRules(dirs, sys, say, "/run/trapdoor-rules")
+	// They stop in this order: the servers first, their access rules last.
 	vpnd.Run(ctx,
+		[]vpnd.Part{vpnd.NewOpenVPN(dirs, sys, say, "/run/trapdoor-ovpn", nat, rules)},
 		[]vpnd.Part{
-			vpnd.NewScripts(dirs, vpnd.Linux{}, say, "/run/trapdoor-scripts", nat.Iface),
-			vpnd.NewShaping(dirs, vpnd.Linux{}, say),
+			vpnd.NewScripts(dirs, sys, say, "/run/trapdoor-scripts", nat.Iface),
+			vpnd.NewShaping(dirs, sys, say),
 		},
-		[]vpnd.Part{rules},
-		[]vpnd.Part{vpnd.NewEmergency(dirs, vpnd.Linux{}, say, "/run/trapdoor-emergency", "/usr/lib/faketime/libfaketime.so.1")},
-		[]vpnd.Part{vpnd.NewAlive(dirs), vpnd.NewWireGuard(dirs, vpnd.Linux{}, say, "/run/trapdoor-wg", nat, rules)},
-		[]vpnd.Part{vpnd.NewAmneziaWG(dirs, vpnd.Linux{}, say, "/run/trapdoor-wg", nat, rules)})
+		[]vpnd.Part{vpnd.NewEmergency(dirs, sys, say, "/run/trapdoor-emergency", "/usr/lib/faketime/libfaketime.so.1")},
+		[]vpnd.Part{vpnd.NewAlive(dirs), vpnd.NewWireGuard(dirs, sys, say, "/run/trapdoor-wg", nat, rules)},
+		[]vpnd.Part{vpnd.NewAmneziaWG(dirs, sys, say, "/run/trapdoor-wg", nat, rules)},
+		[]vpnd.Part{rules})
 }
 
 func runAgent(ctx context.Context, log *slog.Logger) error {

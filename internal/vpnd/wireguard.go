@@ -16,10 +16,12 @@ import (
 )
 
 // NAT is how VPN clients get out: Iface is VPN_NAT_IFACE ("" = the default
-// route's); Off when VPN_NAT_SUBNET is set empty.
+// route's), Subnet is VPN_NAT_SUBNET for OpenVPN ("" = no NAT, auto = the one in
+// server.conf), and Off says that it is set empty, for WireGuard.
 type NAT struct {
-	Iface string
-	Off   bool
+	Iface  string
+	Subnet string
+	Off    bool
 }
 
 // WireGuard runs the WireGuard or the AmneziaWG servers (TD_WIREGUARD=file, see
@@ -396,17 +398,7 @@ func (w *WireGuard) read(id string) wgUp {
 }
 
 func (w *WireGuard) write(id string, st wgUp) {
-	b, err := json.Marshal(st)
-	if err == nil {
-		err = os.MkdirAll(w.state, 0o700)
-	}
-	if err == nil {
-		err = os.WriteFile(w.path(id)+".tmp", b, 0o600)
-	}
-	if err == nil {
-		err = os.Rename(w.path(id)+".tmp", w.path(id))
-	}
-	if err != nil {
+	if err := saveState(w.path(id), st); err != nil {
 		w.say("%s %s: %v", w.kind, id, err)
 	}
 }

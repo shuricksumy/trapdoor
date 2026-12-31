@@ -155,7 +155,7 @@ func TestRulesOfEveryServer(t *testing.T) {
 	e.status("ovpn/servers/work/trapdoor-firewall.status", "ok "+firewall.Hash(work))
 	e.status("wg/wg0.fwstatus", "ok "+firewall.Hash(wg))
 	e.status("awg/awg0.fwstatus", "ok "+firewall.Hash(awg))
-	// What docker/vpn-entrypoint.sh waits for.
+	// What a server's start waits for.
 	e.status("state/TD-wg0/sum", firewall.Hash(wg))
 	e.jumps("INPUT -i tun+ -j TD-FWD", "FORWARD -i tun+ -j TD-FWD", "INPUT -i work -j TD-work", "FORWARD -i work -j TD-work",
 		"INPUT -i wg0 -j TD-wg0", "FORWARD -i wg0 -j TD-wg0", "INPUT -i awg0 -j TD-awg0", "FORWARD -i awg0 -j TD-awg0")
@@ -233,14 +233,14 @@ func TestRulesRemovedServer(t *testing.T) {
 		t.Fatalf("the first server's rules are gone: %q", e.sys.jumps)
 	}
 	e.restart() // the container stops: a new process takes everything out
-	e.RemoveAll(t.Context())
+	e.Stop(t.Context())
 	if len(e.sys.jumps) != 0 || len(e.sys.chains) != 0 || len(e.known()) != 0 {
 		t.Fatalf("left: %q %q", e.sys.jumps, e.known())
 	}
 }
 
-// The rules stay when the process ends, and a slow script does not hold up a change.
-func TestRunKeepsRules(t *testing.T) {
+// A slow script does not hold up a change of the rules.
+func TestRunDoesNotWait(t *testing.T) {
 	e := newRulesEnv(t)
 	e.write("wg/wg0.json", "{}")
 	e.policy("wg/wg0.rules", "TD-wg0", "10.10.0.1")
@@ -251,7 +251,7 @@ func TestRunKeepsRules(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
-		Run(ctx, []Part{e.Rules}, []Part{NewScripts(e.dirs, slow, say, e.root+"/scripts", ""), NewShaping(e.dirs, slow, say)})
+		Run(ctx, []Part{NewScripts(e.dirs, slow, say, e.root+"/scripts", ""), NewShaping(e.dirs, slow, say)}, []Part{e.Rules})
 		close(done)
 	}()
 	wait := func(sum string) {
@@ -268,7 +268,7 @@ func TestRunKeepsRules(t *testing.T) {
 	wait(firewall.Hash(e.policy("wg/wg0.rules", "TD-wg0", "10.10.0.7")))
 	cancel()
 	<-done
-	if len(e.sys.jumps) != 2 {
-		t.Fatalf("rules gone with the process: %q", e.sys.jumps)
+	if len(e.sys.jumps) != 0 {
+		t.Fatalf("rules left on the host: %q", e.sys.jumps)
 	}
 }

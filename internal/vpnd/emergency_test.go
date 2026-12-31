@@ -25,6 +25,7 @@ type fakeDaemons struct {
 	other   []string
 	started string // directory and environment of the last one
 	noStart error
+	exited  map[int]chan int
 }
 
 func (f *fakeDaemons) Run(ctx context.Context, name string, args ...string) (string, error) {
@@ -45,20 +46,31 @@ func (f *fakeDaemons) Run(ctx context.Context, name string, args ...string) (str
 	return "", nil
 }
 
-func (f *fakeDaemons) Start(dir string, env []string, name string, args ...string) (int, error) {
+func (f *fakeDaemons) Start(dir string, env []string, name string, args ...string) (int, <-chan int, error) {
 	if f.noStart != nil {
-		return 0, f.noStart
+		return 0, nil, f.noStart
 	}
 	f.last++
 	f.started = filepath.Base(dir) + " " + strings.Join(env, " ")
 	if !f.dies {
 		f.running[f.last] = name + " " + strings.Join(args, " ")
 	}
-	return f.last, nil
+	c := make(chan int, 1)
+	if f.exited == nil {
+		f.exited = map[int]chan int{}
+	}
+	f.exited[f.last] = c
+	return f.last, c, nil
 }
 
 func (f *fakeDaemons) Running(pid int, arg string) bool {
 	return strings.Contains(f.running[pid], arg)
+}
+
+// end lets a program end by itself.
+func (f *fakeDaemons) end(pid, code int) {
+	delete(f.running, pid)
+	f.exited[pid] <- code
 }
 
 func (f *fakeDaemons) Signal(pid int, sig syscall.Signal) {
@@ -298,7 +310,7 @@ func TestEmergencyLeftovers(t *testing.T) {
 func TestLinuxDaemon(t *testing.T) {
 	l := Linux{}
 	dir := t.TempDir()
-	pid, err := l.Start(dir, []string{"X=made"}, "sh", "-c", `echo "$X" >it; exec sleep 30`)
+	pid, exited, err := l.Start(dir, []string{"X=made"}, "sh", "-c", `echo "$X" >it; exec sleep 30`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,4 +335,7 @@ func TestLinuxDaemon(t *testing.T) {
 	}
 	l.Signal(pid, syscall.SIGTERM)
 	within("still running", func() bool { return !l.Running(pid, "30") })
+	if code := <-exited; code != 143 {
+		t.Fatalf("exit code %d", code)
+	}
 }

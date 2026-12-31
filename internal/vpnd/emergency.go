@@ -40,8 +40,9 @@ type Emergency struct {
 type Daemons interface {
 	System
 	// Start starts a program in dir with env added to the environment; it
-	// outlives this process. Its output goes to this process's.
-	Start(dir string, env []string, name string, args ...string) (pid int, err error)
+	// outlives this process. Its output goes to this process's; exited gets its
+	// exit code.
+	Start(dir string, env []string, name string, args ...string) (pid int, exited <-chan int, err error)
 	// Running reports whether pid is there and has arg in its command line.
 	Running(pid int, arg string) bool
 	Signal(pid int, sig syscall.Signal)
@@ -204,7 +205,7 @@ func (e *Emergency) server(ctx context.Context, dir string) string {
 		vars = []string{"TZ=UTC"}
 		args = append(args, "env", "LD_PRELOAD="+e.faketime, "FAKETIME=@"+clock)
 	}
-	pid, err := e.sys.Start(dir, vars, "timeout", append(args, "openvpn", "--config", emConf)...)
+	pid, _, err := e.sys.Start(dir, vars, "timeout", append(args, "openvpn", "--config", emConf)...)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -344,15 +345,5 @@ func (e *Emergency) read(tag string) emRun {
 }
 
 func (e *Emergency) write(tag string, st emRun) error {
-	b, err := json.Marshal(st)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(e.state, 0o700); err != nil {
-		return err
-	}
-	if err := os.WriteFile(e.path(tag)+".tmp", b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(e.path(tag)+".tmp", e.path(tag))
+	return saveState(e.path(tag), st)
 }

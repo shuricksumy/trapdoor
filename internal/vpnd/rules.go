@@ -18,9 +18,8 @@ import (
 // file: "ok <sum>" or "error <sum> <message>".
 //
 // They do not wait for the device: a server is started
-// when its rules are in place (wait; docker/vpn-entrypoint.sh reads "sum" in the
-// state directory for OpenVPN). They
-// stay when this process ends, and while the device of a removed server is
+// when its rules are in place (wait). They stay when this process ends
+// unexpectedly, and while the device of a removed server is
 // still there: a client must never get past them.
 type Rules struct {
 	dirs  Dirs
@@ -193,12 +192,9 @@ func (r *Rules) wait(ctx context.Context, file, chain string) {
 	}
 }
 
-// Stop leaves the rules: servers may still be up.
-func (r *Rules) Stop(context.Context) {}
-
-// RemoveAll takes every chain out: on the host's network they would outlive
-// the container. For when its servers have stopped.
-func (r *Rules) RemoveAll(ctx context.Context) {
+// Stop takes every chain out: on the host's network they would outlive the
+// container. It has to be the last part to stop, when no server is up any more.
+func (r *Rules) Stop(ctx context.Context) {
 	for _, chain := range r.known() {
 		r.remove(ctx, chain)
 	}

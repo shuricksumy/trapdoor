@@ -222,6 +222,12 @@ api -X PUT -H "Content-Type: application/json" -m 30 \
 	"$WEB/api/v1/servers/openvpn/firewall" | has '"applied":true' || fail "access rules not applied after 'trapdoor vpn' was killed"
 dc exec -T vpn iptables -S TD-FWD | has -- "-d 10.77.0.9/32 -p icmp -j ACCEPT" || fail "changed rule not in the container"
 [[ $(dc exec -T vpn iptables -S FORWARD | grep -c -- "-j TD-FWD") == 1 ]] || fail "more than one jump to TD-FWD"
+# The new one takes over the running OpenVPN.
+ovpid() { dc exec -T vpn pgrep -f "^openvpn --config" | tr -d '\r'; }
+pid=$(ovpid)
+dc exec -T vpn pkill -KILL -f "^trapdoor vpn"
+sleep 4
+[[ -n $pid && $(ovpid) == "$pid" ]] || fail "OpenVPN was started again with 'trapdoor vpn'"
 ! dc exec -T agent iptables -N TD-PROBE >/dev/null 2>&1 || fail "agent container can change the firewall"
 
 log "WireGuard: created through the web API, run by the vpn container (TD_WIREGUARD=file)"
@@ -266,6 +272,17 @@ api -X PUT -H "Content-Type: application/json" -m 30 -d '{"enabled":true,"defaul
 	"$WEB/api/v1/servers/wg0/firewall" | has '"applied":true' || fail "allow rule not applied"
 for _ in $(seq 5); do wgping && break; sleep 1; done
 wgping || fail "allowed ping blocked"
+# A network added behind a running client gets its route at once, and nobody is disconnected.
+wgindex() { dc exec -T vpn cat /sys/class/net/wg0/ifindex | tr -d '\r'; }
+index=$(wgindex)
+api -X PUT -H "Content-Type: application/json" -d '{"lan":["192.168.177.0/24"],"settings":{}}' "$WEB/api/v1/servers/wg0/peers/wgsmoke" >"$WORK/wgnet.json" || fail "add a network behind wgsmoke"
+wgroute() { dc exec -T vpn ip route show dev wg0 | has "192.168.177.0/24"; }
+for _ in $(seq 10); do wgroute && break; sleep 1; done
+wgroute || fail "no route to the network behind wgsmoke: $(cat "$WORK/wgnet.json")"
+api -X PUT -H "Content-Type: application/json" -d '{"lan":[],"settings":{}}' "$WEB/api/v1/servers/wg0/peers/wgsmoke" >/dev/null || fail "remove the network"
+for _ in $(seq 10); do wgroute || break; sleep 1; done
+! wgroute || fail "the route is still there"
+[[ $(wgindex) == "$index" ]] || fail "wg0 was made again"
 # Own scripts (TD_SCRIPTS=on): run by the vpn container while wg0 is up, undone when cleared.
 api -X PUT -H "Content-Type: application/json" \
 	-d '{"isolate":true,"up":"#!/bin/sh\niptables -I INPUT 1 -i \"$IFACE\" -p icmp -j REJECT\n","down":"#!/bin/sh\niptables -D INPUT -i \"$IFACE\" -p icmp -j REJECT\n"}' \
