@@ -4,17 +4,21 @@
   // action. The same page for OpenVPN, WireGuard and AmneziaWG.
   import { onMount } from 'svelte';
   import { api, apiURL, poll } from '../lib/api.js';
-  import { bytes, date, dateTime, duration, relative } from '../lib/format.js';
+  import { bytes, date, dateTime, relative } from '../lib/format.js';
   import { currentServer, emergencyFor, navigate, readOnly, route, servers, settings } from '../lib/state.svelte.js';
-  import { clientName, setClientNames } from '../lib/names.svelte.js';
-  import { clientDays, clientPage, clientPills, historyClock, ipOf, loginText, networkOf } from '../lib/client.js';
+  import { setClientNames } from '../lib/names.svelte.js';
+  import { clientDays, clientPills, historyClock, ipOf, loginText, networkOf } from '../lib/client.js';
   import { certAction, loadOwners, setInfo, setNotify } from '../lib/clientActions.js';
-  import { money, overText, quotaText, resetsIn, speedPair, usagePct } from '../lib/limits.js';
   import { kind as attemptKind, times } from '../lib/attempts.js';
   import { refusedWhy, triedText, timeLeft } from '../lib/emergency.js';
   import { placeMenu } from '../lib/menu.js';
-  import BarChart from '../lib/BarChart.svelte';
   import CertConfirm from '../lib/CertConfirm.svelte';
+  import ClientDays from '../lib/ClientDays.svelte';
+  import ClientFacts from '../lib/ClientFacts.svelte';
+  import ClientLimits from '../lib/ClientLimits.svelte';
+  import ClientNetwork from '../lib/ClientNetwork.svelte';
+  import ClientSessions from '../lib/ClientSessions.svelte';
+  import ClientTraffic from '../lib/ClientTraffic.svelte';
   import CheckClient from '../lib/CheckClient.svelte';
   import DisplayName from '../lib/DisplayName.svelte';
   import EmergencyDialog from '../lib/EmergencyDialog.svelte';
@@ -70,10 +74,8 @@
   const pills = $derived(clientPills({ cert, peer, online, alwaysOn: info.always_on, warnDays: settings.expiryWarnDays }));
   const usable = $derived(cert ? cert.status === 'valid' : !!peer && !peer.disabled);
   const row = $derived(limits?.clients?.find((c) => c.name === name));
-  const pct = $derived(row ? usagePct(row.used, row.limit.quota_mb) : null);
   const days = $derived(uptime ? clientDays(uptime, name, now, record?.first_seen) : null);
   const nets = $derived(peer || network ? networkOf(name, { net: network, server: srvNet, named, peer, peers, defaults }) : null);
-  const recent = $derived(sessions.slice(0, 8));
   const address = $derived(peer?.address || live.find((s) => s.virtual_address)?.virtual_address || network?.static_ip || '');
   // Seen by the live list before the recorded history has it.
   const lastSeen = $derived(record?.last_seen);
@@ -135,30 +137,6 @@
     return poll(refresh, 10000);
   });
 
-  // Traffic chart
-  const periods = [
-    { key: 'last_30_days', label: '30 days', group: 'day' },
-    { key: 'this_month', label: 'This month', group: 'day' },
-    { key: 'last_month', label: 'Last month', group: 'day' },
-    { key: 'this_year', label: 'This year', group: 'month' },
-  ];
-  let period = $state(periods[0]);
-  let traffic = $state(null);
-  $effect(() => {
-    void recorded;
-    const ctl = new AbortController();
-    api(`/stats?preset=${period.key}&group=${period.group}&name=${at}`, { signal: ctl.signal }).then((r) => (traffic = r), () => {});
-    return () => ctl.abort();
-  });
-
-  const dayText = (d) => {
-    const when = new Date(d.start).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
-    return `${when}: ${d.seconds ? `online ${duration(d.seconds)}` : 'not connected'}`;
-  };
-
-  // Recent times: no year.
-  const moment = (t) => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-
   // Dialogs
   let checking = $state(false);
   let twoFactor = $state(false);
@@ -218,22 +196,6 @@
 
 {#snippet linuxRow()}
   {#if usable && !readOnly()}<div><dt>Linux machine</dt><dd><button class="link" onclick={() => (linux = true)}>Set up, step by step</button></dd></div>{/if}
-{/snippet}
-
-{#snippet netlist(title, list, none)}
-  <div class="nets">
-    <h3>{title}</h3>
-    {#if list.length}
-      <ul>
-        {#each list as n, i (i)}
-          <li>
-            <span>{#if n.name}{n.name}{:else}<span class="mono">{n.nets.join(', ')}</span>{/if}{#if n.via}<span class="faint small via">behind <a class="client-link" href={clientPage(n.via)}>{clientName(n.via)}</a></span>{/if}</span>
-            {#if n.name}<span class="mono faint small cidr">{#each n.nets as c (c)}<span>{c}</span>{/each}</span>{/if}
-          </li>
-        {/each}
-      </ul>
-    {:else}<p class="faint small">{none}</p>{/if}
-  </div>
 {/snippet}
 
 <a class="back small" href="/clients">← All clients</a>
@@ -310,33 +272,7 @@
     </div>
   {/if}
 
-  <section class="facts" aria-label="At a glance">
-    <div>
-      {#if online}
-        <span class="k">Online for</span><span class="v">{duration((now - new Date(live[0].connected_since)) / 1000)}</span>
-        <span class="faint small">since {moment(live[0].connected_since)}</span>
-      {:else}
-        <span class="k">Last online</span><span class="v">{lastSeen ? relative(lastSeen, now) : record ? 'Never' : '–'}</span>
-        {#if lastSeen}<span class="faint small">{dateTime(lastSeen)}</span>{/if}
-      {/if}
-    </div>
-    <div>
-      <span class="k">VPN address</span><span class="v addr">{address || '–'}</span>
-      <span class="faint small">{peer || network?.static_ip ? 'always the same' : address ? 'for this connection' : 'given when it connects'}</span>
-    </div>
-    <div>
-      <span class="k">Traffic this month</span><span class="v">{month ? bytes(month.download + month.upload) : '–'}</span>
-      {#if month}<span class="faint small">↓ {bytes(month.download)} · ↑ {bytes(month.upload)}</span>{/if}
-    </div>
-    <div>
-      <span class="k">Time online, 30 days</span><span class="v">{days?.pct != null ? `${days.pct}%` : '–'}</span>
-      {#if month}<span class="faint small">{month.sessions} {month.sessions === 1 ? 'connection' : 'connections'} this month</span>{/if}
-    </div>
-    <div>
-      <span class="k">Traffic in all</span><span class="v">{record ? bytes(record.total.download + record.total.upload) : '–'}</span>
-      {#if record?.first_seen}<span class="faint small">since {date(record.first_seen)}</span>{/if}
-    </div>
-  </section>
+  <ClientFacts {live} {lastSeen} {record} {address} fixed={!!(peer || network?.static_ip)} {month} {days} {now} />
 
   <div class="columns">
     <div class="col">
@@ -346,67 +282,15 @@
           <p class="empty">Its traffic, time online and connections show here once the device connects.</p>
         </section>
       {:else}
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Traffic</h2>
-          <div class="seg" role="radiogroup" aria-label="Period">
-            {#each periods as p (p.key)}<button role="radio" aria-checked={period.key === p.key} onclick={() => (period = p)}>{p.label}</button>{/each}
-          </div>
-        </div>
-        <div class="panel-body">
-          {#if traffic}
-            <p class="sum"><strong>{bytes(traffic.total.download + traffic.total.upload)}</strong> <span class="muted">in total, {bytes(traffic.total.download)} down and {bytes(traffic.total.upload)} up</span></p>
-            <BarChart series={traffic.series} group={traffic.group} />
-          {/if}
-        </div>
-      </section>
+      <ClientTraffic {at} {recorded} />
 
       {#if days}
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Online, last 30 days</h2>
-            <a class="small" href="/uptime?name={at}">Uptime details</a>
-          </div>
-          <div class="panel-body">
-            <div class={{ days: true, calm: !info.always_on }} role="img" aria-label="Online {days.pct ?? 0}% of the time">
-              {#each days.days as d (d.start)}
-                <i class="day" class:future={!d.parts.length} title={dayText(d)}>{#each d.parts as p, k (k)}<i class="p {p.kind}" style="flex-basis: {p.frac * 100}%"></i>{/each}</i>
-              {/each}
-            </div>
-            <div class="ends faint small"><span>{date(days.days[0]?.start)}</span><span>Today</span></div>
-            <div class={{ legend: true, faint: true, small: true, calm: !info.always_on }}><span><i class="key on"></i>online</span><span><i class="key off"></i>not connected</span><span><i class="key none"></i>no record</span><span><i class="key"></i>server down</span></div>
-          </div>
-        </section>
+        <ClientDays {at} {days} calm={!info.always_on} />
       {/if}
 
       {#if currentServer()}<PlacesPanel query="server={encodeURIComponent(currentServer().id)}&name={at}" />{/if}
 
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Last connections</h2>
-          {#if sessions.length > recent.length}<a class="small" href="/uptime?name={at}">All connections</a>{/if}
-        </div>
-        {#if recent.length === 0}
-          <p class="empty">No connections in the last 30 days.</p>
-        {:else}
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Connected</th><th>For</th><th class="hide-s">From</th><th class="num">Down</th><th class="num">Up</th></tr></thead>
-              <tbody>
-                {#each recent as s (s.connected_at + s.real_address)}
-                  <tr>
-                    <td class="nowrap" title={dateTime(s.connected_at)}>{moment(s.connected_at)}</td>
-                    <td class="nowrap">{duration(s.duration_seconds)}{#if !s.disconnected_at}<span class="pill ok now">now</span>{/if}</td>
-                    <td class="mono faint hide-s">{ipOf(s.real_address)}</td>
-                    <td class="num nowrap">{bytes(s.download)}</td>
-                    <td class="num nowrap">{bytes(s.upload)}</td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-        {/if}
-      </section>
+      <ClientSessions {at} {sessions} />
       {/if}
     </div>
 
@@ -429,7 +313,7 @@
       {#each live as s (s.client_id)}
         <section class="panel">
           <div class="panel-head"><h2>Connected now</h2>{#if s.emergency}<span class="pill bad">Emergency access</span>{/if}</div>
-          <dl class="panel-body">
+          <dl class="panel-body pairs">
             {@render item('From', ipOf(s.real_address), true)}
             {@render item('VPN address', s.virtual_address || '–', true)}
             {@render item('This connection', `↓ ${bytes(s.bytes_sent)} · ↑ ${bytes(s.bytes_received)}`)}
@@ -442,7 +326,7 @@
       {#if cert}
         <section class="panel">
           <div class="panel-head"><h2>Profile</h2><button class="btn small" onclick={() => (twoFactor = true)} disabled={cert.status === 'revoked'}>Change login</button></div>
-          <dl class="panel-body">
+          <dl class="panel-body pairs">
             {@render item('Config name', name, true)}
             {#if cert.status === 'revoked'}
               {@render item('Blocked', dateTime(cert.revoked_at))}
@@ -465,7 +349,7 @@
       {:else if peer}
         <section class="panel">
           <div class="panel-head"><h2>Config</h2><button class="btn small" onclick={() => peerForm.openEdit(peer)}>Edit</button></div>
-          <dl class="panel-body">
+          <dl class="panel-body pairs">
             {@render item('Config name', name, true)}
             {@render item('Added', date(peer.created_at))}
             {@render item('Works until', peer.expires_at ? `${date(peer.expires_at)} (${relative(peer.expires_at, now)})` : 'no end date')}
@@ -483,37 +367,11 @@
       {/if}
 
       {#if exists && (network || peer)}
-        <section class="panel">
-          <div class="panel-head">
-            <h2>Network</h2>
-            <button class="btn small" disabled={cert?.status === 'revoked'} onclick={() => (vpn ? (netOpen = true) : peerForm.openEdit(peer))}>Change</button>
-          </div>
-          <dl class="panel-body">
-            {@render item('VPN address', peer ? peer.address : network.static_ip ? `${network.static_ip} (fixed)` : 'automatic')}
-            {@render item('Internet traffic', nets.internet ? 'through the VPN' : 'not through the VPN')}
-          </dl>
-          {@render netlist('→ Can reach', nets.reach, nets.internet ? 'Everything the server lets it, no networks of its own.' : 'No networks besides the VPN itself.')}
-          {@render netlist('⌂ Behind this client', nets.behind, 'None: a single device, not a router.')}
-          {#each network?.warnings ?? [] as w (w)}<p class="note small">{w}</p>{/each}
-        </section>
+        <ClientNetwork {nets} {peer} {network} disabled={cert?.status === 'revoked'} onchange={() => (vpn ? (netOpen = true) : peerForm.openEdit(peer))} />
       {/if}
 
       {#if row}
-        <section class="panel">
-          <div class="panel-head"><h2>Limits</h2><button class="btn small" onclick={() => (limiting = true)}>Change</button></div>
-          <dl class="panel-body">
-            {@render item('Speed', speedPair(row.limit.down, row.limit.up))}
-            {@render item('Usage limit', row.limit.quota_mb ? `${quotaText(row.limit.quota_mb)} a ${row.limit.period}` : 'none')}
-            {#if pct != null}
-              <div class="use">
-                <span class="meter" class:warn={pct >= 80 && pct < 100} class:bad={pct >= 100}><i style="width: {Math.min(100, pct)}%"></i></span>
-                <span class="small muted">{bytes(row.used)} used ({pct}%), starts over {resetsIn(row.period_end, now)}. Then: {overText(row.limit)}.</span>
-              </div>
-            {/if}
-            {#if row.state === 'slowed' || row.state === 'blocked'}<div><dt>Now</dt><dd><span class="pill bad">{row.state}</span></dd></div>{/if}
-            {#if row.cost}{@render item('Cost this month', money(row.cost, limits.server?.currency))}{/if}
-          </dl>
-        </section>
+        <ClientLimits {row} currency={limits.server?.currency} {now} onchange={() => (limiting = true)} />
       {/if}
 
       {#if record?.addresses.length}
@@ -582,42 +440,12 @@
   .buttons { display: flex; align-items: center; gap: var(--space-2); }
   .buttons .menu { margin-left: 0; }
 
-  .facts { display: grid; grid-template-columns: repeat(5, 1fr); margin-bottom: var(--space-5); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-  .facts > div { display: grid; gap: 2px; align-content: start; min-width: 0; padding: var(--space-4) var(--space-3) var(--space-4) 0; }
-  .facts > div + div { padding-left: var(--space-4); border-left: 1px solid var(--line); }
-  .k { font-size: var(--step--1); color: var(--ink-2); }
-  .v { font-size: 1.3rem; font-weight: 500; letter-spacing: -0.01em; }
 
   .panel-head { align-items: center; }
 
-  .seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: var(--radius-s); background: var(--sunken); }
-  .seg button { height: 28px; padding: 0 var(--space-3); border: 0; border-radius: 3px; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--step--1); font-weight: 500; cursor: pointer; }
-  .seg button:hover { color: var(--ink); }
-  .seg button[aria-checked='true'] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 12%); }
-  .sum { margin-bottom: var(--space-3); }
 
-  .days { display: flex; gap: 3px; height: 44px; }
-  .day { flex: 1; display: flex; flex-direction: column-reverse; overflow: hidden; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--line); }
-  .day.future { opacity: 0.4; }
-  .p { flex-shrink: 1; min-height: 4px; }
-  .p.on, .key.on { background: var(--ok); }
-  .p.off, .key.off { background: color-mix(in srgb, var(--bad) 30%, var(--sunken)); }
-  .calm .p.off, .calm .key.off { background: color-mix(in srgb, var(--ink-3) 32%, var(--sunken)); }
-  .p.none, .key.none { background: var(--sunken); }
-  .ends { display: flex; justify-content: space-between; margin-top: 4px; }
-  .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-4); margin-top: var(--space-2); }
-  .legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .key { width: 10px; height: 12px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--line); }
 
-  .table-wrap { padding: var(--space-2) var(--space-3) var(--space-2); }
-  .nowrap { white-space: nowrap; }
-  .now { margin-left: var(--space-2); }
 
-  dl { display: grid; gap: 10px; margin: 0; }
-  dl > div:not(.use) { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); }
-  dt { flex: none; max-width: 55%; color: var(--ink-2); font-size: var(--step--1); }
-  dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; }
-  dl > div:has(.switch) { align-items: center; }
   .switch { display: inline-flex; align-items: center; gap: var(--space-2); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
   .switch:disabled { cursor: default; opacity: 0.7; }
   .switch i { position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--ink-3); transition: background 0.15s; }
@@ -626,24 +454,10 @@
   .switch.on i::after { transform: translateX(16px); }
   .link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   .serial { font-size: 12px; color: var(--ink-3); overflow-wrap: anywhere; }
-  .use { display: grid; gap: 6px; }
-  .meter { height: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
-  .meter i { display: block; height: 100%; background: var(--accent); }
-  .meter.warn i { background: var(--warn); }
-  .meter.bad i { background: var(--bad); }
   .owner { margin-right: var(--space-4); display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 500; text-decoration: none; }
   .owner:hover { text-decoration: underline; }
   .notes { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
   .tag { padding: 1px 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink-2); font-size: 12px; font-weight: 500; }
-  .nets { margin: 0 var(--space-5); padding: var(--space-3) 0; border-top: 1px solid var(--line); }
-  .nets:last-child { padding-bottom: var(--space-4); }
-  .nets h3 { margin: 0 0 var(--space-2); font-size: var(--step--1); font-weight: 600; }
-  .nets ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-  .nets li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
-  .nets li > span { min-width: 0; overflow-wrap: anywhere; }
-  .via { display: block; }
-  .cidr { display: grid; flex: none; text-align: right; }
-  .note { padding: 0 var(--space-5) var(--space-4); color: var(--warn); }
   .older { padding: 0 var(--space-5) var(--space-4); font-size: var(--step--1); }
   .older summary { cursor: pointer; color: var(--ink-2); }
   .older ul { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
@@ -655,14 +469,5 @@
   @media (max-width: 760px) {
     .buttons { width: 100%; }
     .buttons .btn.primary { flex: 1; justify-content: center; }
-    .facts { grid-template-columns: 1fr 1fr; }
-    .facts > div:nth-child(odd) { padding-left: 0; border-left: 0; }
-    .facts > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
-    .facts > div:last-child { grid-column: 1 / -1; }
-    .days { gap: 2px; }
-    .hide-s, .now { display: none; }
-    .panel-head:has(.seg) { flex-wrap: wrap; }
-    .seg button { padding: 0 var(--space-2); }
-    th, td { padding-inline: 6px; font-size: var(--step--1); }
   }
 </style>

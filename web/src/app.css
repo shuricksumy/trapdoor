@@ -239,6 +239,13 @@ input:focus-visible, select:focus-visible { outline-offset: 0; }
 }
 .panel-body { padding: var(--space-4) var(--space-5) var(--space-5); }
 
+/* Names and values in a panel: <dl class="panel-body pairs"> */
+.pairs { display: grid; gap: 10px; margin: 0; }
+.pairs > div:not(.use) { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); }
+.pairs dt { flex: none; max-width: 55%; color: var(--ink-2); font-size: var(--step--1); }
+.pairs dd { margin: 0; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.pairs > div:has(.switch) { align-items: center; }
+
 /* Tables */
 .table-wrap { position: relative; /* keeps hidden labels inside from widening the page */ overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }

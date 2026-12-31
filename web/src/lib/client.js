@@ -205,3 +205,6 @@ export function networkOf(name, { net, server, named = [], peer, peers = [], def
 
 /** An always-on client that is offline (GET /down, or down in GET /servers), after its name. */
 export const downText = (d, now = Date.now()) => `should always be online, but ${d.since ? `went offline ${relative(d.since, now)}` : 'has never connected'}`;
+
+/** When something recent happened: no year. */
+export const moment = (t) => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
