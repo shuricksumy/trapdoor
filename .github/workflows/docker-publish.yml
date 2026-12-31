@@ -105,6 +105,31 @@ jobs:
         run: echo "date=$(git show -s --format=%cI HEAD)" >>"$GITHUB_OUTPUT"
 
       - name: Build and push
+        id: push
+        continue-on-error: true
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            COMMIT=${{ github.sha }}
+            DATE=${{ steps.commit.outputs.date }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          no-cache: ${{ inputs.fresh == true }}
+
+      # The registry sometimes does not know layers it accepted a second ago
+      # ("blob unknown to registry"): once more, with what is built already.
+      - name: Wait before pushing again
+        if: steps.push.outcome == 'failure'
+        run: sleep 60
+
+      - name: Push again
+        if: steps.push.outcome == 'failure'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
