@@ -494,7 +494,7 @@ type Scripts struct {
 // PeerUpdate is the body of PUT /v1/servers/{id}/peers/{name}.
 type PeerUpdate struct {
 	Disabled *bool    `json:"disabled,omitempty"`
-	LAN      []string `json:"lan,omitempty"` // replaces the list when not nil
+	LAN      []string `json:"lan,omitzero"` // replaces the list when not nil; [] = none
 	// Address moves the client to another free address ("" = unchanged).
 	Address string `json:"address,omitempty"`
 	// PSK true adds a preshared key (or keeps it), false removes it.
