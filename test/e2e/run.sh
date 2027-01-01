@@ -319,7 +319,7 @@ copy_pki() { (cd "$WORK/node1/pki" && tar cf - --exclude=.trapdoor.lock .) | tar
 api -d '{"name":"frank"}' "$API1/v1/servers/openvpn/certs" >/dev/null || fail "issue frank on node 1"
 copy_pki
 api "$API/v1/servers/openvpn/certs/frank/ovpn" >"$WORK/frank.ovpn" || fail "frank is not known here after the copy"
-openvpn --config "$WORK/frank.ovpn" --connect-retry-max unlimited >"$WORK/frank.log" 2>&1 &
+openvpn --config "$WORK/frank.ovpn" --connect-retry-max 50 >"$WORK/frank.log" 2>&1 &
 FRANK=$!
 PIDS+=("$FRANK")
 wait_for 20 online frank || fail "frank could not connect"
