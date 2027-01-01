@@ -185,6 +185,7 @@ type Server struct {
 	geo      geoWatch
 	// connecting: nodes that have not proved who they are yet (connect.go)
 	connecting chan struct{}
+	keys       webKeys // this web UI's own key (webkey.go)
 }
 
 // New returns a web server.

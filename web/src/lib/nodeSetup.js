@@ -28,7 +28,7 @@ export const vpnDefaults = () => {
 };
 
 /**
- * n: { name, machine, connect, url, joinUrl, token, version, vpn }; connect
+ * n: { name, machine, connect, url, joinUrl, token, webKey, version, vpn }; connect
  * 'out': the node connects to this web UI and has no url. Returns render()'s
  * { errors, files, steps }. Errors use the configurator's field names
  * (node, nodeUrl, joinUrl, ovpnPort, …).
@@ -46,6 +46,7 @@ export function nodeFiles(n, remoteCompose, secrets) {
     nodeUrl: (n.url || '').trim(),
     joinUrl: (n.joinUrl || '').trim().replace(/\/+$/, ''),
     joinToken: n.token || '',
+    joinFingerprint: n.webKey || '',
   };
   o.agentPort = agentPort(o.nodeUrl);
   return render(o, { 'docker-compose.remote.yml': remoteCompose }, secrets);

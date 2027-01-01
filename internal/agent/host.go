@@ -42,6 +42,7 @@ type Host struct {
 	log   *slog.Logger
 	// machine, node: shown in the UI (TD_MACHINE, TD_NODE_NAME).
 	machine, node string
+	webKey        *WebKey       // nil: does not join a web UI by itself
 	cfg           config.Agent  // WireGuard settings for new servers
 	ovpn          *config.Agent // settings for new OpenVPN servers (nil: none can be added)
 
@@ -183,6 +184,7 @@ func (h *Host) list() []backend {
 func (h *Host) Handler() http.Handler {
 	v1 := http.NewServeMux()
 	v1.HandleFunc("GET /v1/info", h.handleInfo)
+	v1.HandleFunc("PUT /v1/web-key", h.handleWebKey)
 	v1.HandleFunc("GET /v1/backup", h.handleBackup)
 	v1.HandleFunc("POST /v1/servers", h.handleCreate)
 	v1.HandleFunc("DELETE /v1/servers/{server}", h.handleRemove)
@@ -208,7 +210,7 @@ func (h *Host) Handler() http.Handler {
 func (h *Host) handleInfo(w http.ResponseWriter, r *http.Request) {
 	host, _ := os.Hostname()
 	info := api.AgentInfo{Version: version.Version, Hostname: host, Servers: []api.ServerInfo{}, Containers: h.containers(),
-		Machine: h.machine, Node: h.node, VPNSilentSince: h.vpnSilentSince(time.Now())}
+		Machine: h.machine, Node: h.node, WebKey: h.webKey.Fingerprint(), VPNSilentSince: h.vpnSilentSince(time.Now())}
 	for _, s := range h.list() {
 		info.Servers = append(info.Servers, s.Info(r.Context()))
 	}

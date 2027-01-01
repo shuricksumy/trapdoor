@@ -21,7 +21,7 @@ export const presets = {
     ...defaults(), publicUrl: 'https://vpn-admin.example.com', sso: true, ssoIssuer: 'https://auth.example.com', ssoClientSecret: 'p@ss $word #1',
     ssoGroups: 'admin, vpn-admins', ssoViewerGroups: 'family',
   },
-  'node-out': { ...defaults(), layout: 'node', wg: true, node: 'vps', machine: 'vps', joinUrl: 'https://vpn-admin.example.com', joinToken: 'tdj_0123456789abcdefghijklmnop' },
+  'node-out': { ...defaults(), layout: 'node', wg: true, node: 'vps', machine: 'vps', joinUrl: 'https://vpn-admin.example.com', joinToken: 'tdj_0123456789abcdefghijklmnop', joinFingerprint: 'sha256:' + '0123456789abcdef'.repeat(4) },
   'node-by-hand': { ...defaults(), layout: 'node', connect: 'in', join: false, node: 'vps' },
   'node-join': {
     ...defaults(), layout: 'node', connect: 'in', ovpnProto: 'both', ovpn2: true, ovpn2Proto: 'udp', ovpn2Port: 1195, wg: true, awg: true, nat: false,

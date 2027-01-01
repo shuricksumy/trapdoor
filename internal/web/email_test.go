@@ -57,8 +57,9 @@ func (f *fakeHosts) Hosts(context.Context) []api.HostStatus { return f.hosts }
 func (f *fakeHosts) AddHost(context.Context, api.Host) (api.HostStatus, error) {
 	return api.HostStatus{}, errors.New("no")
 }
-func (f *fakeHosts) RemoveHost(context.Context, string) error { return nil }
-func (f *fakeHosts) IsKnownHost(string, string, string) bool  { return false }
+func (f *fakeHosts) RemoveHost(context.Context, string) error        { return nil }
+func (f *fakeHosts) SetWebKey(context.Context, string, string) error { return nil }
+func (f *fakeHosts) IsKnownHost(string, string, string) bool         { return false }
 func (f *fakeHosts) ConnectHost(context.Context, api.Host, *agent.Link, bool) (api.HostStatus, *agent.Tunnel, error) {
 	return api.HostStatus{}, nil, nil
 }

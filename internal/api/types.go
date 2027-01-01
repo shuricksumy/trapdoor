@@ -39,6 +39,26 @@ type AgentInfo struct {
 	// VPNSilentSince is set when the VPN container stopped applying changes:
 	// its last sign of life.
 	VPNSilentSince *time.Time `json:"vpn_silent_since,omitempty"`
+	// WebKey is the fingerprint of the web UI's key that this node checks
+	// before it says anything; empty: it does not check.
+	WebKey string `json:"web_key,omitempty"`
+}
+
+// NodeWebKey tells a node which key of the web UI to expect (PUT /v1/web-key).
+type NodeWebKey struct {
+	Fingerprint string `json:"fingerprint"`
+}
+
+// WebKey is the web UI's own key (GET /api/v1/nodes/key). Previous is the one
+// before, still accepted for nodes that do not have the new one yet.
+type WebKey struct {
+	Fingerprint string    `json:"fingerprint"`
+	CreatedAt   time.Time `json:"created_at"`
+	Previous    *WebKey   `json:"previous,omitempty"`
+	// Updated and Failed: nodes that got the new key, or why they did not
+	// (only in the answer that replaced it).
+	Updated []string          `json:"updated,omitempty"`
+	Failed  map[string]string `json:"failed,omitempty"`
 }
 
 // ServerSummary is one row of GET /api/v1/servers (web): the server and
@@ -147,6 +167,8 @@ type HostStatus struct {
 	Connects       bool       `json:"connects,omitempty"`
 	ConnectedSince *time.Time `json:"connected_since,omitempty"`
 	LastSeen       *time.Time `json:"last_seen,omitempty"`
+	// WebKey: the web UI's key the node checks, as in AgentInfo.
+	WebKey string `json:"web_key,omitempty"`
 	// Containers and VPNSilentSince as in AgentInfo, for that host.
 	Containers     map[string]string `json:"containers,omitempty"`
 	VPNSilentSince *time.Time        `json:"vpn_silent_since,omitempty"`

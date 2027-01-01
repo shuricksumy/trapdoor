@@ -38,6 +38,7 @@ on machine B, then `chmod 600 .env && docker compose up -d`. By hand, step by st
    ```bash
    TD_JOIN_URL=https://vpn-admin.example.com   # this web UI, as machine B reaches it
    TD_JOIN_TOKEN=tdj_…                        # one-time, valid for 1 hour to 7 days
+   TD_JOIN_FINGERPRINT=sha256:…               # machine A's key, checked before the token is sent
    TD_NODE_NAME=vps
    TD_MACHINE=vps
    TD_AGENT_LISTEN=127.0.0.1:9443             # no port for the agent
@@ -54,7 +55,7 @@ on machine B, then `chmod 600 .env && docker compose up -d`. By hand, step by st
    curl -fsSL -o .env https://raw.githubusercontent.com/shuricksumy/trapdoor/main/.env.example
    sed -i "s/^TD_AGENT_TOKEN=.*/TD_AGENT_TOKEN=$(openssl rand -hex 32)/" .env   # its own token
    cat >>.env <<'ENV'
-   # the five lines from step 1
+   # the six lines from step 1
    ENV
    docker compose -f docker-compose.remote.yml up -d
    ```
@@ -63,8 +64,8 @@ The node appears under **Nodes** and keeps trying until machine A answers. Then 
 server**, node `vps`. How each way works: [guide](../../docs/guide.md#nodes).
 
 The token works once; later restarts of machine B join with the same certificate and
-agent token and need none. `TD_JOIN_URL` must be reachable from machine B and should be HTTPS (the join request
-carries the agent token): your reverse proxy in front of the web UI.
+agent token and need none. `TD_JOIN_URL` must be reachable from machine B and should be HTTPS:
+your reverse proxy in front of the web UI.
 
 **Without a join token** (e.g. machine A is not reachable from machine B): leave the join
 lines out, run `docker compose -f docker-compose.remote.yml exec agent trapdoor agent-cert`

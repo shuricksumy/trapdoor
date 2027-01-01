@@ -38,6 +38,8 @@ type HostManager interface {
 	RemoveHost(ctx context.Context, name string) error
 	// IsKnownHost: a node with this name, pinned fingerprint and agent token.
 	IsKnownHost(name, fingerprint, token string) bool
+	// SetWebKey tells a node which key of this web UI to expect.
+	SetWebKey(ctx context.Context, name, fingerprint string) error
 	// ConnectHost uses the connection a node made by itself.
 	ConnectHost(ctx context.Context, h api.Host, link *agent.Link, known bool) (api.HostStatus, *agent.Tunnel, error)
 }
@@ -152,7 +154,7 @@ func (m *MultiAgent) remoteInfo(ctx context.Context) ([]api.HostStatus, []api.Se
 				return
 			}
 			st.Version, st.Hostname, st.Containers, st.Machine = info.Version, info.Hostname, info.Containers, info.Machine
-			st.VPNSilentSince = info.VPNSilentSince
+			st.VPNSilentSince, st.WebKey = info.VPNSilentSince, info.WebKey
 			for _, s := range info.Servers {
 				s.ID, s.Host = n+"."+s.ID, n
 				res[i].servers = append(res[i].servers, s)
@@ -253,7 +255,16 @@ func (m *MultiAgent) AddHost(ctx context.Context, h api.Host) (api.HostStatus, e
 		old.tunnel.Remove() // from now on this web UI connects to it
 	}
 	m.setHost(h.Name, remoteHost{url: h.URL, fingerprint: h.Fingerprint, token: h.Token, c: c})
-	return api.HostStatus{Name: h.Name, Machine: info.Machine, URL: h.URL, Version: info.Version, Hostname: info.Hostname, Containers: info.Containers}, nil
+	return api.HostStatus{Name: h.Name, Machine: info.Machine, URL: h.URL, Version: info.Version, Hostname: info.Hostname, Containers: info.Containers, WebKey: info.WebKey}, nil
+}
+
+// SetWebKey tells a node which key of this web UI to expect.
+func (m *MultiAgent) SetWebKey(ctx context.Context, name, fingerprint string) error {
+	r, ok := m.host(name)
+	if !ok {
+		return &agent.APIError{Status: http.StatusNotFound, Message: "no host " + name}
+	}
+	return r.c.SetWebKey(ctx, fingerprint)
 }
 
 // RemoveHost forgets a host; its servers keep running there and their
@@ -293,6 +304,7 @@ func (s *Server) registerHostRoutes(mux *http.ServeMux) {
 		mux.HandleFunc("DELETE "+base+"/{name}", s.handleRemoveHost)
 	}
 	mux.HandleFunc("POST /api/v1/nodes/tokens", s.handleJoinToken)
+	s.registerWebKeyRoutes(mux)
 }
 
 func (s *Server) handleHosts(w http.ResponseWriter, r *http.Request) {

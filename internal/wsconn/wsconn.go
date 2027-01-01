@@ -5,14 +5,17 @@ package wsconn
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha1" // #nosec G505 -- the handshake of RFC 6455 is defined with it
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptrace"
@@ -98,47 +101,52 @@ func hasToken(h http.Header, name, token string) bool {
 }
 
 // Dial opens a WebSocket at an http(s) URL. ctx bounds the handshake only.
-func Dial(ctx context.Context, url, userAgent string) (*Conn, error) {
+// header is sent with the request; the answer's header is returned. tlsConf is
+// for https (nil: the usual check of the certificate).
+func Dial(ctx context.Context, url string, header http.Header, tlsConf *tls.Config) (*Conn, http.Header, error) {
 	var raw net.Conn
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(i httptrace.GotConnInfo) { raw = i.Conn }})
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	nonce := make([]byte, 16)
 	if _, err := rand.Read(nonce); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	key := base64.StdEncoding.EncodeToString(nonce)
+	maps.Copy(req.Header, header)
 	req.Header.Set("Connection", "Upgrade")
 	req.Header.Set("Upgrade", "websocket")
 	req.Header.Set("Sec-WebSocket-Version", "13")
 	req.Header.Set("Sec-WebSocket-Key", key)
-	req.Header.Set("User-Agent", userAgent)
 	// A transport of its own: this connection is never shared or reused.
 	tr := http.DefaultTransport.(*http.Transport).Clone()
+	if tlsConf != nil {
+		tr.TLSClientConfig = tlsConf
+	}
 	resp, err := tr.RoundTrip(req)
 	if err != nil {
 		tr.CloseIdleConnections()
-		return nil, err
+		return nil, nil, err
 	}
 	if resp.StatusCode != http.StatusSwitchingProtocols {
 		_ = resp.Body.Close()
 		tr.CloseIdleConnections()
-		return nil, &StatusError{Status: resp.StatusCode, Location: resp.Header.Get("Location")}
+		return nil, nil, &StatusError{Status: resp.StatusCode, Location: resp.Header.Get("Location")}
 	}
 	rw, ok := resp.Body.(io.ReadWriteCloser)
 	if !ok || raw == nil || !hasToken(resp.Header, "Upgrade", "websocket") || resp.Header.Get("Sec-WebSocket-Accept") != accept(key) {
 		_ = resp.Body.Close()
-		return nil, errors.New("not a WebSocket answer")
+		return nil, nil, errors.New("not a WebSocket answer")
 	}
-	return &Conn{Conn: raw, w: rw, br: bufio.NewReader(rw), client: true}, nil
+	return &Conn{Conn: raw, w: rw, br: bufio.NewReader(rw), client: true}, resp.Header, nil
 }
 
 // Accept answers a WebSocket request and takes over its connection. On an
 // error the answer was sent. Requests from browsers are refused: no page
-// has a reason to open this.
-func Accept(w http.ResponseWriter, r *http.Request) (*Conn, error) {
+// has a reason to open this. header is added to the answer.
+func Accept(w http.ResponseWriter, r *http.Request, header http.Header) (*Conn, error) {
 	key := r.Header.Get("Sec-WebSocket-Key")
 	if b, err := base64.StdEncoding.DecodeString(key); r.Method != http.MethodGet || !hasToken(r.Header, "Connection", "upgrade") ||
 		!hasToken(r.Header, "Upgrade", "websocket") || r.Header.Get("Sec-WebSocket-Version") != "13" || err != nil || len(b) != 16 {
@@ -156,7 +164,9 @@ func Accept(w http.ResponseWriter, r *http.Request) (*Conn, error) {
 		return nil, err
 	}
 	_ = raw.SetDeadline(time.Now().Add(10 * time.Second))
-	if _, err := io.WriteString(raw, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+accept(key)+"\r\n\r\n"); err != nil {
+	var extra bytes.Buffer
+	_ = header.Write(&extra)
+	if _, err := io.WriteString(raw, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+accept(key)+"\r\n"+extra.String()+"\r\n"); err != nil {
 		_ = raw.Close()
 		return nil, err
 	}

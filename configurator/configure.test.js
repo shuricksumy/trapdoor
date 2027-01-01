@@ -266,6 +266,12 @@ test('a node that connects out: no agent port anywhere', () => {
   assert.ok(!/9443|nc -vz/.test(s) && /Nothing to open for the agent/.test(s));
   assert.deepEqual(Object.keys(validate({ ...o, joinUrl: '', joinToken: '', node: '' })).sort(), ['joinToken', 'joinUrl', 'node']);
   assert.match(validate({ ...o, tag: '0.24.0' }).tag, /0\.25/);
-  assert.deepEqual(validate({ ...o, tag: '0.25' }), {});
+  assert.deepEqual(validate({ ...o, tag: '0.25', joinFingerprint: '' }), {});
+  // The web UI's key: an older image would not check it, so it is not offered there.
+  assert.equal(e.TD_JOIN_FINGERPRINT, o.joinFingerprint);
+  assert.match(validate({ ...o, tag: '0.25.1' }).tag, /0\.26/);
+  assert.deepEqual(validate({ ...o, tag: '0.26.0' }), {});
+  assert.ok(validate({ ...o, joinFingerprint: 'sha256:12' }).joinFingerprint);
+  assert.ok(!('TD_JOIN_FINGERPRINT' in envOf(render({ ...o, joinFingerprint: '' }, templates, secrets))));
   assert.equal(validate({ ...presets['node-join'], tag: '0.24.0' }).tag, undefined);
 });

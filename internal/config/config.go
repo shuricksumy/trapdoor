@@ -51,6 +51,9 @@ type Agent struct {
 	// agent connects to the web UI and keeps the connection open.
 	// TD_JOIN_URL, TD_JOIN_TOKEN, TD_NODE_URL
 	JoinURL, JoinToken, NodeURL string
+	// JoinFingerprint is the web UI's key, checked before anything is sent to
+	// it. TD_JOIN_FINGERPRINT. WebKeyFile keeps one the web UI gave later.
+	JoinFingerprint, WebKeyFile string
 	// OpenVPN: "off" runs no OpenVPN server on this agent (e.g. one that
 	// only runs WireGuard); "on" (default).               TD_OPENVPN
 	OpenVPN string
@@ -222,6 +225,7 @@ func LoadAgent() (Agent, error) {
 	c.IPTablesDir = os.Getenv("TD_IPTABLES_DIR")
 	c.Machine, c.NodeName = os.Getenv("TD_MACHINE"), os.Getenv("TD_NODE_NAME")
 	c.JoinURL, c.JoinToken, c.NodeURL = os.Getenv("TD_JOIN_URL"), os.Getenv("TD_JOIN_TOKEN"), os.Getenv("TD_NODE_URL")
+	c.JoinFingerprint = strings.TrimSpace(os.Getenv("TD_JOIN_FINGERPRINT"))
 	c.ContainerOpenVPN = os.Getenv("TD_CONTAINER_OPENVPN")
 	c.ContainerWireGuard = os.Getenv("TD_CONTAINER_WIREGUARD")
 	c.ContainerAmneziaWG = os.Getenv("TD_CONTAINER_AMNEZIAWG")
@@ -245,6 +249,7 @@ func LoadAgent() (Agent, error) {
 	}
 	c.TLSCert = env("TD_AGENT_TLS_CERT", openvpnDir+"/trapdoor-agent.crt")
 	c.TLSKey = env("TD_AGENT_TLS_KEY", openvpnDir+"/trapdoor-agent.key")
+	c.WebKeyFile = openvpnDir + "/trapdoor-web.json"
 	c.SetupProto = os.Getenv("TD_SETUP_PROTO")
 	if c.SetupProto != "" && c.SetupProto != "udp" && c.SetupProto != "tcp" {
 		return c, fmt.Errorf("TD_SETUP_PROTO must be udp or tcp")

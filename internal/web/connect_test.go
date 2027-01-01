@@ -79,6 +79,7 @@ func (w *connectWeb) up(name string) bool {
 type testNode struct {
 	cert tls.Certificate
 	fp   string
+	key  *agent.WebKey // nil: does not check the web UI's key
 	log  *syncLog
 	stop context.CancelFunc
 	done chan struct{}
@@ -104,7 +105,7 @@ func (n *testNode) start(t *testing.T, url string, req api.JoinRequest, h http.H
 	done := n.done
 	go func() {
 		defer close(done)
-		agent.Connect(ctx, slog.New(slog.NewTextHandler(n.log, nil)), url, req, n.cert, h)
+		agent.Connect(ctx, slog.New(slog.NewTextHandler(n.log, nil)), url, req, n.cert, n.key, h)
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 }

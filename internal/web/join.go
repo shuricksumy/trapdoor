@@ -127,12 +127,21 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, status, err.Error())
 		return
 	}
-	st, err := s.Hosts.AddHost(ctx, api.Host{Name: req.Name, URL: req.URL, Token: req.AgentToken, Fingerprint: req.Fingerprint})
+	st, err := s.join(ctx, req, adm)
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	httpx.WriteJSON(w, http.StatusCreated, st)
+}
+
+// join adds a node that was let in and that this web UI connects to.
+func (s *Server) join(ctx context.Context, req api.JoinRequest, adm admission) (api.HostStatus, error) {
+	st, err := s.Hosts.AddHost(ctx, api.Host{Name: req.Name, URL: req.URL, Token: req.AgentToken, Fingerprint: req.Fingerprint})
+	if err != nil {
+		return st, err
+	}
 	s.useJoinToken(ctx, adm, req.Token)
 	s.Log.Info("node joined", "node", st.Name, "url", st.URL, "machine", st.Machine)
-	httpx.WriteJSON(w, http.StatusCreated, st)
+	return st, nil
 }

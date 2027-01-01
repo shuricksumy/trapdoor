@@ -64,3 +64,13 @@ test('a node that connects to this web UI: no address, no agent port', () => {
   assert.equal(e.TD_AGENT_LISTEN, '127.0.0.1:9443');
   assert.ok(nodeFiles({ ...base, connect: 'out', url: '', version: '0.25.0', joinUrl: 'http://127.0.0.1:8080' }, remote, secrets).errors.joinUrl);
 });
+
+test('the web UI’s key is in the files of both ways', () => {
+  const webKey = 'sha256:' + 'a1'.repeat(32);
+  for (const n of [{ connect: 'out', url: '' }, { connect: 'in' }]) {
+    const r = nodeFiles({ ...base, ...n, version: '0.26.0', webKey }, remote, secrets);
+    assert.deepEqual(r.errors, {});
+    assert.equal(env(r).TD_JOIN_FINGERPRINT, webKey);
+    assert.ok(r.files[0].text.includes('TD_JOIN_FINGERPRINT: ${TD_JOIN_FINGERPRINT:-}'));
+  }
+});

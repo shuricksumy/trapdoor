@@ -19,7 +19,7 @@ func pair(t *testing.T, tls bool) (client, server *Conn) {
 	t.Helper()
 	got := make(chan *Conn, 1)
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := Accept(w, r)
+		c, err := Accept(w, r, http.Header{"X-Answer": {"yes"}})
 		if err != nil {
 			t.Error(err)
 		}
@@ -37,10 +37,10 @@ func pair(t *testing.T, tls bool) (client, server *Conn) {
 	}
 	t.Cleanup(srv.Close)
 	ctx, cancel := context.WithCancel(context.Background())
-	c, err := Dial(ctx, srv.URL, "test")
+	c, hdr, err := Dial(ctx, srv.URL, http.Header{"User-Agent": {"test"}}, nil)
 	cancel() // bounds the handshake only
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || hdr.Get("X-Answer") != "yes" {
+		t.Fatal(hdr, err)
 	}
 	s := <-got
 	t.Cleanup(func() { _ = c.Close(); _ = s.Close() })
@@ -122,11 +122,11 @@ func TestHandshakeRefused(t *testing.T) {
 			http.Redirect(w, r, "https://auth.example.com/", http.StatusFound)
 			return
 		}
-		_, _ = Accept(w, r)
+		_, _ = Accept(w, r, http.Header{"X-Answer": {"yes"}})
 	}))
 	t.Cleanup(srv.Close)
 	var se *StatusError
-	if _, err := Dial(context.Background(), srv.URL+"/login", "t"); !errors.As(err, &se) || se.Status != 302 || se.Location != "https://auth.example.com/" {
+	if _, _, err := Dial(context.Background(), srv.URL+"/login", nil, nil); !errors.As(err, &se) || se.Status != 302 || se.Location != "https://auth.example.com/" {
 		t.Errorf("login page: %v", err)
 	}
 	for want, set := range map[int]map[string]string{426: {}, 403: {"Connection": "Upgrade", "Upgrade": "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "AAAAAAAAAAAAAAAAAAAAAA==", "Origin": "https://evil.example.com"}} {
