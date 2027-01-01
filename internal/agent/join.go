@@ -3,7 +3,9 @@ package agent
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -32,13 +34,26 @@ type JoinError struct {
 func (e *JoinError) Error() string { return fmt.Sprintf("join refused (%d): %s", e.Status, e.Message) }
 
 // Join adds this node to the web UI at joinURL; it retries until the web UI
-// answers or ctx ends. A refusal (bad token, name taken) is not retried.
-func Join(ctx context.Context, log *slog.Logger, joinURL string, req api.JoinRequest) error {
+// answers or ctx ends. A refusal (bad token, name taken) is not retried. With
+// the web UI's key the request goes through the connection of connect.go, which
+// checks it first.
+func Join(ctx context.Context, log *slog.Logger, joinURL string, req api.JoinRequest, cert tls.Certificate, key *WebKey) error {
 	body, _ := json.Marshal(req)
 	url := strings.TrimRight(joinURL, "/") + "/api/v1/nodes/join"
 	hc := &http.Client{Timeout: 30 * time.Second}
 	for attempt := 1; ; attempt++ {
 		err := func() error {
+			if fp := key.Fingerprint(); fp != "" {
+				s, err := openWeb(ctx, joinURL, req, cert, fp)
+				if err != nil {
+					var je *JoinError
+					if errors.As(err, &je) && je.Status >= 500 {
+						return fmt.Errorf("%w", je)
+					}
+					return err
+				}
+				return s.conn.Close()
+			}
 			r, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 			if err != nil {
 				return err

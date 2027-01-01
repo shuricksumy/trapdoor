@@ -55,6 +55,7 @@ fails when a setting is missing here.
 | `TD_CONTAINER_OPENVPN`, `TD_CONTAINER_WIREGUARD`, `TD_CONTAINER_AMNEZIAWG` | — | Containers the servers run in, as shown in the web UI |
 | `TD_JOIN_URL` | — | Web UI this node adds itself to at start; needs `TD_JOIN_TOKEN` and `TD_NODE_NAME` |
 | `TD_JOIN_TOKEN` | — | Token from *Nodes → Add a node*, or the web UI's `TD_JOIN_SECRET` |
+| `TD_JOIN_FINGERPRINT` | — | The web UI's key (`sha256:…`, shown under *Nodes*). The node checks it before it sends its tokens, and then needs no valid HTTPS certificate in front of the web UI. Needs 0.26 on both sides. A key the web UI gives the node later is kept in `trapdoor-web.json` in `TD_OPENVPN_DIR`; changing this setting wins over it |
 | `TD_NODE_URL` | — | Address at which the web UI reaches this node, e.g. `https://198.51.100.7:9443`; needs `TD_AGENT_TLS=auto`. Empty: the node connects to the web UI and keeps the connection open, so its agent needs no open port |
 
 ## Web UI

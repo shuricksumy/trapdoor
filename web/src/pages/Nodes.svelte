@@ -11,6 +11,8 @@
   import LocationDialog from '../lib/LocationDialog.svelte';
   import GeoSettings from '../lib/GeoSettings.svelte';
   import Dialog from '../lib/Dialog.svelte';
+  import WebKeyCard from '../lib/WebKeyCard.svelte';
+  import { keyBadges, keyState } from '../lib/webKey.js';
   import { machines, typeNames } from '../lib/location.js';
   import { vpnSilentText } from '../lib/home.js';
 
@@ -32,6 +34,26 @@
   let locate = $state();
 
   const groups = $derived(machines());
+
+  // This web UI's key, which nodes check.
+  let key = $state(null);
+  let keyError = $state('');
+  const loadKey = () => api('/nodes/key').then((k) => ((key = k), (keyError = '')), (e) => (keyError = e.message));
+  $effect(() => void loadKey());
+  const keyChanged = () => Promise.all([loadKey(), load()]);
+  let giving = $state('');
+  async function giveKey(name) {
+    giving = name;
+    try {
+      await api(`/nodes/${encodeURIComponent(name)}/key`, { method: 'POST' });
+      toast(`Node ${name} checks this web UI's key from its next connection on.`);
+      await load();
+    } catch (e) {
+      toast(e.message, 'bad');
+    } finally {
+      giving = '';
+    }
+  }
   const serversOn = (key) => servers.list.filter((s) => (s.host ?? '') === key);
 
   function open(s) {
@@ -54,10 +76,10 @@
 
   // The files, or what is missing: checked before the token exists with a stand-in token.
   const setup = $derived(
-    nodeFiles({ ...t, connect, name: made ? made.name : t.name, token: made?.token ?? 'tdj_' + 'x'.repeat(32), version: settings.version, vpn: { ...t.vpn } }, remoteCompose, secrets),
+    nodeFiles({ ...t, connect, name: made ? made.name : t.name, token: made?.token ?? 'tdj_' + 'x'.repeat(32), webKey: key?.fingerprint, version: settings.version, vpn: { ...t.vpn } }, remoteCompose, secrets),
   );
   const err = $derived({ ...setup.errors, url: setup.errors.nodeUrl ?? setup.errors.agentPort });
-  const ready = $derived(Object.keys(setup.errors).length === 0);
+  const ready = $derived(Object.keys(setup.errors).length === 0 && !!key); // never files without the key
 
   async function makeToken(e) {
     e.preventDefault();
@@ -150,6 +172,8 @@
 
 {#if loadError}<div class="banner bad" role="alert">Could not load the nodes: {loadError}</div>{/if}
 
+<WebKeyCard {key} error={keyError} nodes={groups.flatMap((m) => m.nodes)} onchange={keyChanged} />
+
 {#each groups as m (m.machine)}
   <section class="panel machine-panel">
     <div class="panel-head">
@@ -159,6 +183,7 @@
     <div class="nodes">
       {#each m.nodes as n (n.key)}
         {@const list = serversOn(n.key)}
+        {@const ks = keyState(key, n)}
         <article class="node" class:down={!!n.error}>
           <div class="node-head">
             <div class="what">
@@ -175,6 +200,10 @@
                 <span class="bad small">Not reachable: {n.error}</span>
               {:else}
                 <span class="faint small mono">{n.url}{n.version ? ` · trapdoor ${n.version}` : ''}</span>
+              {/if}
+              {#if keyBadges[ks]}
+                <span class="check-key"><span class="pill {keyBadges[ks].pill}" title={keyBadges[ks].title}>{keyBadges[ks].label}</span>
+                  {#if ks !== 'current' && !readOnly()}<button class="btn small" disabled={giving === n.name} onclick={() => giveKey(n.name)}>{ks === 'off' ? 'Turn the check on' : 'Give it the new key'}</button>{/if}</span>
               {/if}
             </div>
             {#if !n.own}
@@ -259,7 +288,7 @@
           <label class="field">
             <span>This web UI's address</span>
             <input bind:value={t.joinUrl} class="mono" autocomplete="off" autocapitalize="none" spellcheck="false" />
-            <span class={{ hint: true, bad: err.joinUrl }}>{err.joinUrl ?? (connect === 'out' ? 'The node connects here. A login page in front must let /api/v1/nodes/connect through.' : 'How the node reaches this web UI (HTTPS).')}</span>
+            <span class={{ hint: true, bad: err.joinUrl }}>{err.joinUrl ?? (connect === 'out' ? 'The node connects here. A login page in front must let /api/v1/nodes/connect through.' : 'How the node reaches this web UI (HTTPS). A login page in front must let /api/v1/nodes/connect through.')}</span>
           </label>
         </div>
         <fieldset class="vpn">
@@ -380,6 +409,7 @@
   .what span { overflow-wrap: anywhere; }
   .about { color: var(--accent); }
   .why { justify-self: start; padding: 0; border: 0; background: none; color: var(--ink-3); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+  .check-key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: 4px; }
   .runs { margin: 0; color: var(--ink-2); }
   .servers { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
   .servers li { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--line); border-radius: 8px; }

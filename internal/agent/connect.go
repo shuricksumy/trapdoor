@@ -27,7 +27,8 @@ import (
 //
 // On the connection: one line of JSON from the node (api.JoinRequest without
 // a URL), one from the web UI (api.ConnectAnswer), then TLS with the node as
-// the server.
+// the server. With the web UI's key (webkey.go) the TLS comes first and both
+// lines are inside it.
 
 // Waits between attempts; tests shorten them.
 var (
@@ -67,12 +68,13 @@ func ReadLine(r io.Reader, v any) error {
 }
 
 // Connect keeps this node connected to the web UI at joinURL and serves h to
-// it, until ctx ends or the node is removed in the web UI.
-func Connect(ctx context.Context, log *slog.Logger, joinURL string, req api.JoinRequest, cert tls.Certificate, h http.Handler) {
+// it, until ctx ends or the node is removed in the web UI. key (may be nil) is
+// the web UI's key to check first.
+func Connect(ctx context.Context, log *slog.Logger, joinURL string, req api.JoinRequest, cert tls.Certificate, key *WebKey, h http.Handler) {
 	wait, failures := connectRetryMin, 0
 	for {
 		start := time.Now()
-		err := connectOnce(ctx, log, joinURL, req, cert, h)
+		err := connectOnce(ctx, log, joinURL, req, cert, key.Fingerprint(), h)
 		if ctx.Err() != nil {
 			return
 		}
@@ -109,40 +111,81 @@ func Connect(ctx context.Context, log *slog.Logger, joinURL string, req api.Join
 	}
 }
 
-func connectOnce(ctx context.Context, log *slog.Logger, joinURL string, req api.JoinRequest, cert tls.Certificate, h http.Handler) error {
+// session is an open connection on which the web UI has accepted this node.
+type session struct {
+	conn  *wsconn.Conn
+	inner *tls.Conn
+	l     *oneListener
+}
+
+// openWeb connects to the web UI, checks its key (webKey != "") and says who
+// this node is.
+func openWeb(ctx context.Context, joinURL string, req api.JoinRequest, cert tls.Certificate, webKey string) (_ *session, err error) {
+	header := http.Header{"User-Agent": {"trapdoor/" + version.Version}}
+	var outer *tls.Config
+	if webKey != "" {
+		header.Set(WebKeyHeader, webKey)
+		outer = selfSignedOuterTLS()
+	}
 	dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	conn, err := wsconn.Dial(dctx, strings.TrimRight(joinURL, "/")+"/api/v1/nodes/connect", "trapdoor/"+version.Version)
+	conn, answer, err := wsconn.Dial(dctx, strings.TrimRight(joinURL, "/")+"/api/v1/nodes/connect", header, outer)
 	cancel()
 	if err != nil {
 		var se *wsconn.StatusError
 		if errors.As(err, &se) && se.Status < 500 {
-			return fmt.Errorf("%w: a proxy or login page in front of the web UI must let /api/v1/nodes/connect through, and the web UI must be 0.25 or newer", err)
+			return nil, fmt.Errorf("%w: a proxy or login page in front of the web UI must let /api/v1/nodes/connect through, and the web UI must be 0.25 or newer", err)
 		}
-		return err
+		return nil, err
 	}
-	defer func() { _ = conn.Close() }()
+	defer func() {
+		if err != nil {
+			_ = conn.Close()
+		}
+	}()
+	if webKey != "" && answer.Get(WebKeyHeader) == "" {
+		return nil, errors.New("the web UI cannot prove its key (TD_JOIN_FINGERPRINT): it must be 0.26 or newer; nothing was sent to it")
+	}
 	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
 	_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
-	if err := WriteLine(conn, req); err != nil {
-		return err
-	}
-	var ans api.ConnectAnswer
-	if err := ReadLine(conn, &ans); err != nil {
-		return err
-	}
-	if ans.Status != http.StatusOK {
-		return &JoinError{Status: ans.Status, Message: ans.Error}
-	}
-	if !stop() {
-		return ctx.Err()
-	}
-	_ = conn.SetDeadline(time.Time{})
-	log.Info("connected to the web UI", "url", joinURL, "node", req.Name)
 
 	l := &oneListener{conn: make(chan net.Conn, 1), addr: conn.LocalAddr(), ended: make(chan struct{})}
-	inner := tls.Server(&servedConn{Conn: conn, l: l}, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13, NextProtos: []string{"h2"}})
+	inner := tls.Server(&servedConn{Conn: conn, l: l}, innerTLS(cert, webKey))
+	var line io.ReadWriter = conn
+	if webKey != "" {
+		// Nothing about this node is said before the web UI has proved its key.
+		if err := inner.HandshakeContext(ctx); err != nil {
+			return nil, err
+		}
+		line = inner
+	}
+	if err := WriteLine(line, req); err != nil {
+		return nil, err
+	}
+	var ans api.ConnectAnswer
+	if err := ReadLine(line, &ans); err != nil {
+		return nil, err
+	}
+	if ans.Status != http.StatusOK {
+		return nil, &JoinError{Status: ans.Status, Message: ans.Error}
+	}
+	if !stop() {
+		return nil, ctx.Err()
+	}
+	_ = conn.SetDeadline(time.Time{})
+	return &session{conn: conn, inner: inner, l: l}, nil
+}
+
+func connectOnce(ctx context.Context, log *slog.Logger, joinURL string, req api.JoinRequest, cert tls.Certificate, webKey string, h http.Handler) error {
+	s, err := openWeb(ctx, joinURL, req, cert, webKey)
+	if err != nil {
+		return err
+	}
+	conn, inner, l := s.conn, s.inner, s.l
+	defer func() { _ = conn.Close() }()
+	log.Info("connected to the web UI", "url", joinURL, "node", req.Name, "key_checked", webKey != "")
+
 	hctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	err = inner.HandshakeContext(hctx)
+	err = inner.HandshakeContext(hctx) // done already when the key was checked
 	cancel()
 	if err != nil {
 		// The web UI did not like the certificate; its close says why.
@@ -161,7 +204,7 @@ func connectOnce(ctx context.Context, log *slog.Logger, joinURL string, req api.
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelDebug),
 	}
 	down := make(chan struct{})
-	stop = context.AfterFunc(ctx, func() {
+	stop := context.AfterFunc(ctx, func() {
 		defer close(down)
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

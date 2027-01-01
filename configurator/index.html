@@ -172,6 +172,9 @@
           <small class="err" data-err="joinUrl"></small>
           <label>Join token <input name="joinToken" placeholder="tdj_… from Nodes → Add a node, or the web UI’s TD_JOIN_SECRET" spellcheck="false"></label>
           <small class="err" data-err="joinToken"></small>
+          <label>The web UI’s key <input name="joinFingerprint" placeholder="sha256:… from Nodes → This web UI’s key" spellcheck="false"></label>
+          <small class="hint">Recommended (0.26 or newer): the node checks it before it sends the token, so a false certificate gets nothing.</small>
+          <small class="err" data-err="joinFingerprint"></small>
           <div data-show="connect=in">
           <label>This machine’s agent address, as the web UI reaches it <input name="nodeUrl" placeholder="https://203.0.113.5:9443" spellcheck="false"></label>
           <small class="err" data-err="nodeUrl"></small>

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net"
 	"net/http"
@@ -14,10 +15,14 @@ import (
 
 // The web UI's end of a node that connects by itself (connect.go is the
 // node's). The node opens one connection to the web UI; inside it the web UI
-// is the TLS client and the node the server, exactly as when the web UI
+// is the TLS client and the node the server, as when the web UI
 // connects to the node: the certificate is pinned and every request carries
-// the agent token. A proxy in between sees neither. HTTP/2 carries many
-// requests over the one connection.
+// the agent token. HTTP/2 carries many requests over the one connection.
+//
+// A node that knows the web UI's key (webkey.go) checks it in that TLS before it
+// sends anything, so a proxy in between, or someone with a false certificate,
+// learns no secret. Without the key the node's first message, which has its
+// tokens, is protected by the HTTPS outside only.
 
 // ErrNotConnected is the answer of a node that has no connection now.
 var ErrNotConnected = errors.New("the node is not connected to this web UI")
@@ -38,6 +43,7 @@ type Link struct {
 	tr   *http.Transport
 	done chan struct{}
 	once sync.Once
+	peer string
 	// used: the node was accepted. Before that only Fail closes the
 	// connection, so the node learns why it was not.
 	used atomic.Bool
@@ -66,6 +72,36 @@ func NewLink(conn *wsconn.Conn, fingerprint string) *Link {
 	l.tr.Protocols.SetHTTP2(true)
 	return l
 }
+
+// NewKeyLink starts TLS on conn with the web UI's own certificate, which the
+// node checks. The node then says who it is on the returned connection.
+func NewKeyLink(ctx context.Context, conn *wsconn.Conn, cert tls.Certificate) (*Link, net.Conn, error) {
+	l := &Link{conn: conn, done: make(chan struct{})}
+	inner := tls.Client(&linkConn{Conn: conn, l: l}, selfSignedPeerTLS(cert))
+	if err := inner.HandshakeContext(ctx); err != nil {
+		return nil, nil, err
+	}
+	l.peer = Fingerprint(inner.ConnectionState().PeerCertificates[0].Raw)
+	first := make(chan net.Conn, 1)
+	first <- inner
+	l.tr = &http.Transport{
+		DialTLSContext: func(context.Context, string, string) (net.Conn, error) {
+			select {
+			case c := <-first:
+				return c, nil
+			default:
+				return nil, ErrNotConnected
+			}
+		},
+		Protocols: new(http.Protocols),
+		HTTP2:     tunnelPing,
+	}
+	l.tr.Protocols.SetHTTP2(true)
+	return l, inner, nil
+}
+
+// Peer is the fingerprint of the node's certificate (NewKeyLink only).
+func (l *Link) Peer() string { return l.peer }
 
 func (l *Link) ended() { l.once.Do(func() { close(l.done) }) }
 

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"io"
@@ -38,7 +39,7 @@ func TestJoin(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 	}))
 	t.Cleanup(web.Close)
-	if err := Join(ctx, log, web.URL+"/", req); err != nil || calls.Load() != 3 {
+	if err := Join(ctx, log, web.URL+"/", req, tls.Certificate{}, nil); err != nil || calls.Load() != 3 {
 		t.Fatalf("join = %v after %d calls", err, calls.Load())
 	}
 
@@ -52,14 +53,14 @@ func TestJoin(t *testing.T) {
 	}))
 	t.Cleanup(refuse.Close)
 	var je *JoinError
-	if err := Join(ctx, log, refuse.URL, req); !errors.As(err, &je) || je.Status != 401 || calls.Load() != 1 {
+	if err := Join(ctx, log, refuse.URL, req, tls.Certificate{}, nil); !errors.As(err, &je) || je.Status != 401 || calls.Load() != 1 {
 		t.Errorf("refused join = %v after %d calls", err, calls.Load())
 	}
 
 	// Nobody answers: it keeps trying until stopped.
 	cctx, cancel := context.WithTimeout(ctx, 60*time.Millisecond)
 	defer cancel()
-	if err := Join(cctx, log, "http://127.0.0.1:1", req); !errors.Is(err, context.DeadlineExceeded) {
+	if err := Join(cctx, log, "http://127.0.0.1:1", req, tls.Certificate{}, nil); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("unreachable = %v", err)
 	}
 }

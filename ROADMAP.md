@@ -160,6 +160,8 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
 - [x] In the web UI: Nodes → Add a node gives the new node's compose file and `.env`, filled in
       (join token, fresh agent token, VPN ports, the web UI's release), from the configurator's code
 - [x] Nodes on other machines need no open agent port: the agent connects to the web UI ([#265](https://github.com/shuricksumy/trapdoor/issues/265))
+- [x] The web UI's own key: nodes check it before they send anything, whatever certificate is in front; shown and
+      replaced under Nodes
 - [x] A notice in the Admin area when a newer release is out (one request a day to GitHub, can be turned off)
 - [x] Check a backup without restoring it: passphrase, every byte, and what is inside
 - [x] A warning when the vpn container stops applying changes (its sign of life every 10 s)

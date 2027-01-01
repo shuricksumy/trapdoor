@@ -53,6 +53,7 @@ export const defaults = () => ({
   join: true, // for in: with a join token; false: added by hand
   joinUrl: '',
   joinToken: '',
+  joinFingerprint: '', // the web UI's key, checked by the node (0.26)
   nodeUrl: '',
   // Only from an existing .env (readEnv): what the form has no field for
   update: false, // the setup exists: other next steps
@@ -128,6 +129,7 @@ export function validate(o) {
   if (!re.tag.test(o.tag)) e.tag = 'latest, or a release like 0.16 or 0.16.1.';
   else if (o.plan === 'group' && !o.image && /^0\.(\d|1\d|2[0-3])(\.|$)/.test(o.tag)) e.tag = 'A server group needs 0.24 or newer.';
   else if (dialsOut(o) && !o.image && /^0\.(\d|1\d|2[0-4])(\.|$)/.test(o.tag)) e.tag = 'A node that connects to the web UI needs 0.25 or newer.';
+  else if (o.layout === 'node' && o.joinFingerprint && !o.image && /^0\.(\d|1\d|2[0-5])(\.|$)/.test(o.tag)) e.tag = 'Checking the web UI’s key needs 0.26 or newer.';
   if (!port(o.ovpnPort)) e.ovpnPort = 'A port from 1 to 65535.';
   if (o.ovpn2 && !port(o.ovpn2Port)) e.ovpn2Port = 'A port from 1 to 65535.';
   if (o.wg && !port(o.wgPort)) e.wgPort = 'A port from 1 to 65535.';
@@ -177,6 +179,7 @@ export function validate(o) {
     if (dialsOut(o) || o.join) {
       if (!httpsURL(o.joinUrl, false)) e.joinUrl = 'The web UI’s address, like https://vpn-admin.example.com.';
       if (!re.token.test(o.joinToken)) e.joinToken = 'Paste the join token (tdj_…) or the web UI’s TD_JOIN_SECRET.';
+      if (o.joinFingerprint && !/^sha256:[0-9a-f]{64}$/i.test(o.joinFingerprint)) e.joinFingerprint = 'The fingerprint from Nodes → This web UI’s key: sha256: and 64 digits.';
       if (!dialsOut(o) && !httpsURL(o.nodeUrl, true)) e.nodeUrl = 'How the web UI reaches this machine, like https://203.0.113.5:9443.';
       if (!o.node) e.node = 'A node that joins by itself needs a name.';
     }
@@ -321,6 +324,7 @@ function env(o, s) {
     if (dialsOut(o) || o.join) {
       kv('TD_JOIN_URL', o.joinUrl, dialsOut(o) ? 'The web UI it connects to' : 'Join the web UI at start');
       kv('TD_JOIN_TOKEN', o.joinToken);
+      if (o.joinFingerprint) kv('TD_JOIN_FINGERPRINT', o.joinFingerprint, 'The web UI’s key: the node sends nothing to anyone without it');
       if (!dialsOut(o)) kv('TD_NODE_URL', o.nodeUrl);
     }
   }
@@ -516,6 +520,7 @@ export function readEnv(text, fresh) {
     o.agentPort = take('AGENT_PORT') || o.agentPort;
     o.joinUrl = take('TD_JOIN_URL');
     o.joinToken = take('TD_JOIN_TOKEN');
+    o.joinFingerprint = take('TD_JOIN_FINGERPRINT');
     o.nodeUrl = take('TD_NODE_URL');
     o.join = o.connect === 'out' || o.joinUrl !== '';
   }

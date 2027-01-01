@@ -62,6 +62,7 @@ services:
       # TD_NODE_URL the node connects to the web UI, otherwise the web UI to the node.
       TD_JOIN_URL: ${TD_JOIN_URL:-}
       TD_JOIN_TOKEN: ${TD_JOIN_TOKEN:-}
+      TD_JOIN_FINGERPRINT: ${TD_JOIN_FINGERPRINT:-} # the web UI's key (Nodes), checked before anything is sent
       TD_NODE_NAME: ${TD_NODE_NAME:-}
       TD_NODE_URL: ${TD_NODE_URL:-}
       TD_MACHINE: ${TD_MACHINE:-}

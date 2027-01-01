@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"time"
 
@@ -49,33 +50,77 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 // when it was refused.
 func (s *Server) connectNode(w http.ResponseWriter, r *http.Request) (*agent.Link, *agent.Tunnel, string) {
 	ip := s.clientIP(r)
-	conn, err := wsconn.Accept(w, r)
+	// A node that checks this web UI's key wants it proved before it says who it is.
+	var key *loadedKey
+	header := http.Header{}
+	if want := r.Header.Get(agent.WebKeyHeader); want != "" {
+		var err error
+		if key, err = s.webKeyFor(r.Context(), want); err != nil {
+			s.Log.Error("this web UI's key", "err", err)
+			http.Error(w, "this web UI's key cannot be read", http.StatusInternalServerError)
+			return nil, nil, ""
+		}
+		header.Set(agent.WebKeyHeader, key.fp)
+	}
+	conn, err := wsconn.Accept(w, r, header)
 	if err != nil {
 		return nil, nil, ""
 	}
 	_ = conn.SetDeadline(time.Now().Add(helloTimeout))
+	// The request's own context ends with the hijacked connection or not at all.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
+	defer cancel()
+	var (
+		link *agent.Link
+		line net.Conn = conn
+	)
+	if key != nil {
+		if link, line, err = agent.NewKeyLink(ctx, conn, key.cert); err != nil {
+			s.Log.Warn("node connection failed", "ip", ip, "err", err)
+			_ = conn.Close()
+			return nil, nil, ""
+		}
+	}
 	refuse := func(status int, msg string) (*agent.Link, *agent.Tunnel, string) {
-		_ = agent.WriteLine(conn, api.ConnectAnswer{Status: status, Error: msg})
+		_ = agent.WriteLine(line, api.ConnectAnswer{Status: status, Error: msg})
 		_ = conn.Close()
 		return nil, nil, ""
 	}
 	var req api.JoinRequest
-	if err := agent.ReadLine(conn, &req); err != nil {
+	if err := agent.ReadLine(line, &req); err != nil {
+		if key != nil {
+			// In TLS 1.3 the node's "no" arrives here.
+			s.Log.Warn("a node did not say who it is; it may expect another key of this web UI", "ip", ip, "err", err)
+		}
 		return refuse(http.StatusBadRequest, "the node's first message is not readable")
 	}
-	// The request's own context ends with the hijacked connection or not at all.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
-	defer cancel()
 	adm, status, err := s.admitNode(ctx, &req, ip)
 	if err != nil {
 		return refuse(status, err.Error())
 	}
-	if err := agent.WriteLine(conn, api.ConnectAnswer{Status: http.StatusOK}); err != nil {
+	if link != nil && link.Peer() != req.Fingerprint {
+		return refuse(http.StatusUnauthorized, "the node does not have the certificate and token it said")
+	}
+	if req.URL != "" {
+		// It only joins: this web UI connects to it from now on.
+		_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+		st, err := s.join(ctx, req, adm)
+		if err != nil {
+			return refuse(http.StatusBadRequest, err.Error())
+		}
+		_ = agent.WriteLine(line, api.ConnectAnswer{Status: http.StatusOK})
+		_ = conn.Close()
+		go s.passWebKey(st.Name, st.WebKey)
+		return nil, nil, ""
+	}
+	if err := agent.WriteLine(line, api.ConnectAnswer{Status: http.StatusOK}); err != nil {
 		_ = conn.Close()
 		return nil, nil, ""
 	}
 	_ = conn.SetDeadline(time.Time{})
-	link := agent.NewLink(conn, req.Fingerprint)
+	if link == nil {
+		link = agent.NewLink(conn, req.Fingerprint)
+	}
 	st, tunnel, err := s.Hosts.ConnectHost(ctx, api.Host{Name: req.Name, Token: req.AgentToken, Fingerprint: req.Fingerprint}, link, adm.known)
 	if err != nil {
 		s.Log.Warn("node connection refused", "node", req.Name, "ip", ip, "err", err)
@@ -83,7 +128,8 @@ func (s *Server) connectNode(w http.ResponseWriter, r *http.Request) (*agent.Lin
 		return nil, nil, ""
 	}
 	s.useJoinToken(ctx, adm, req.Token)
-	s.Log.Info("node connected", "node", st.Name, "ip", ip, "machine", st.Machine, "version", st.Version)
+	s.Log.Info("node connected", "node", st.Name, "ip", ip, "machine", st.Machine, "version", st.Version, "checks_key", key != nil)
+	go s.passWebKey(st.Name, st.WebKey)
 	return link, tunnel, st.Name
 }
 
@@ -118,5 +164,5 @@ func (m *MultiAgent) ConnectHost(ctx context.Context, h api.Host, link *agent.Li
 	if !same || old.tunnel == nil {
 		m.setHost(h.Name, newRemoteHost("", h.Token, h.Fingerprint, tunnel, m.timeout))
 	}
-	return api.HostStatus{Name: h.Name, Machine: info.Machine, Connects: true, Version: info.Version, Hostname: info.Hostname, Containers: info.Containers}, tunnel, nil
+	return api.HostStatus{Name: h.Name, Machine: info.Machine, Connects: true, Version: info.Version, Hostname: info.Hostname, Containers: info.Containers, WebKey: info.WebKey}, tunnel, nil
 }

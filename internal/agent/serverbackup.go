@@ -58,7 +58,7 @@ func writeJSONEntry(tw *tar.Writer, name string, v any) error {
 
 // hostFiles in the first server's directory belong to the agent, not to
 // the server: its TLS identity.
-var hostFiles = []string{"trapdoor-agent.crt", "trapdoor-agent.key"}
+var hostFiles = []string{"trapdoor-agent.crt", "trapdoor-agent.key", "trapdoor-web.json"}
 
 func (s *Server) handleBackup(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/x-tar")

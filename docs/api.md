@@ -140,12 +140,16 @@ given in full.
 | POST | `/api/v1/groups/{id}/servers` | `{"server"` (an OpenVPN server that is not set up yet) or `"host","id","name"` (a new one)`,"public_host","public_port","port","subnet"}` → 201, as the setup's answer |
 | DELETE | `/api/v1/groups/{id}/servers/{server}` | stop it, delete its copy of the clients, and take its address out of the client template; `?force=1`: also when its node does not answer |
 | POST | `/api/v1/groups/{id}/sync` | give every server the current clients now (it happens by itself) |
-| GET | `/api/v1/nodes` | the other nodes: `[{"name","machine","url","version","hostname","containers","vpn_silent_since","error"}]` (asks each one); a node that connects by itself has `"connects":true`, no `url`, and `connected_since` or `last_seen` |
+| GET | `/api/v1/nodes` | the other nodes: `[{"name","machine","url","version","hostname","containers","vpn_silent_since","error"}]` (asks each one); a node that connects by itself has `"connects":true`, no `url`, and `connected_since` or `last_seen`; `web_key`: the fingerprint of the web UI's key that the node checks (missing: it does not) |
 | POST | `/api/v1/nodes` | add a node by hand: `{"name":"vps","url":"https://203.0.113.5:9443","token","fingerprint":"sha256:…"}`: connects once, then saves (same name: replaced); 400 when the agent does not answer, the token or the certificate is wrong |
 | DELETE | `/api/v1/nodes/{name}` | forget a node (its servers keep running there) |
 | POST | `/api/v1/nodes/tokens` | `{"name":"vps","hours":24}` (both optional; name empty: any) → 201 `{"token":"tdj_…","name","expires_at"}`, a one-time join token (shown once; at most 30 days) |
+| GET | `/api/v1/nodes/key` | this web UI's own key: `{"fingerprint","created_at","previous":{"fingerprint","created_at"}}` (`previous` only while the key before is still accepted). The private key is never in an answer |
+| POST | `/api/v1/nodes/key/replace` | make a new key and give it to the nodes that check the key → as above, with `"updated":["<node>"]` and `"failed":{"<node>":"<why>"}`; the key before stays valid; 409 while there is one before it already |
+| DELETE | `/api/v1/nodes/key/previous` | stop accepting the key before; 404 when there is none |
+| POST | `/api/v1/nodes/{name}/key` | make this node check the current key from its next connection on; 409 for a node before 0.26 |
 | POST | `/api/v1/nodes/join` | **no login**: a node joins, `{"token","name","url","fingerprint","agent_token"}`; allowed with an unused join token (for that name), `TD_JOIN_SECRET`, or the fingerprint the node already has; the web UI connects back before it answers 201 (like `POST /api/v1/nodes`); 401 for an invalid, used or expired token |
-| GET | `/api/v1/nodes/connect` | **no login**: a WebSocket from a node that connects by itself; its first message is the same as for `join`, without `url`, and the same proofs are allowed. Only for agents |
+| GET | `/api/v1/nodes/connect` | **no login**: a WebSocket from a node that connects by itself; its first message is the same as for `join`, without `url`, and the same proofs are allowed. With the header `X-Trapdoor-Web-Key: sha256:…` (the key the node expects) the web UI proves its key first, inside TLS, and `url` is allowed: the node then only joins. Only for agents |
 
 `/api/v1/hosts` (GET, POST, DELETE) is the same as `/api/v1/nodes`, kept for scripts.
 

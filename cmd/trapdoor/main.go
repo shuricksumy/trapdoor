@@ -173,16 +173,26 @@ func runAgent(ctx context.Context, log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
+		if cfg.JoinFingerprint != "" {
+			if cfg.JoinFingerprint, err = agent.NormalizeFingerprint(cfg.JoinFingerprint); err != nil {
+				return errors.New("TD_JOIN_FINGERPRINT must be the web UI's key as shown under Nodes (sha256:<64 hex digits>)")
+			}
+		}
+		key, err := agent.LoadWebKey(cfg.WebKeyFile, cfg.JoinFingerprint)
+		if err != nil {
+			return fmt.Errorf("the web UI's key: %w", err)
+		}
+		host.SetWebKey(key)
 		req := api.JoinRequest{Token: cfg.JoinToken, Name: cfg.NodeName, URL: cfg.NodeURL, Fingerprint: fp, AgentToken: cfg.Token}
 		if cfg.NodeURL == "" {
 			connected := make(chan struct{})
 			go func() {
 				defer close(connected)
-				agent.Connect(ctx, log, cfg.JoinURL, req, cert, host.Handler())
+				agent.Connect(ctx, log, cfg.JoinURL, req, cert, key, host.Handler())
 			}()
 			defer func() { <-connected }() // answers what it has begun
 		} else {
-			go func() { _ = agent.Join(ctx, log, cfg.JoinURL, req) }()
+			go func() { _ = agent.Join(ctx, log, cfg.JoinURL, req, cert, key) }()
 		}
 	}
 	return httpx.Serve(ctx, l, host.Handler())

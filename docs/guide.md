@@ -1047,7 +1047,7 @@ agent, no web UI):
    NAT) and how long the token is valid. **Make the join token and files** gives the node's
    `docker-compose.yml` (the repository's `docker-compose.remote.yml`) and `.env` with
    everything filled in: a fresh `TD_AGENT_TOKEN` made in the browser, `TD_JOIN_URL`,
-   `TD_JOIN_TOKEN` (one-time, `tdj_…`), `TD_NODE_NAME`, `TD_MACHINE`, the
+   `TD_JOIN_TOKEN` (one-time, `tdj_…`), `TD_JOIN_FINGERPRINT` ([this web UI's key](#the-web-uis-key)), `TD_NODE_NAME`, `TD_MACHINE`, the
    ports and the image of this web UI's release; plus the next steps with the firewall ports.
    The same code writes the files as the [configurator](https://shuricksumy.github.io/trapdoor/).
 2. On the other machine: save both files in a folder, `chmod 600 .env`, `docker compose up -d`.
@@ -1068,8 +1068,9 @@ There are two ways to connect it:
 **The node connects to the web UI.** The agent opens a WebSocket to
 `TD_JOIN_URL/api/v1/nodes/connect` and keeps it open; the web UI's requests come back through it.
 Inside is the same protection as for the other way: TLS 1.3 from the web UI to the agent with the
-agent's pinned certificate, and the agent's token with every request, so a proxy in between cannot
-read or change them. It carries only requests to this agent: it is not a network, and neither
+agent's pinned certificate, and the agent's token with every request. With [this web UI's
+key](#the-web-uis-key) a proxy in between cannot read or change anything; without it, the proxy can read
+the first message, which has the node's tokens. It carries only requests to this agent: it is not a network, and neither
 the web UI's other nodes nor the node's own network can be reached through it.
 
 - A lost connection is noticed within about 35 seconds and comes back by itself, after 2 seconds at
@@ -1085,6 +1086,28 @@ To change a node that is there already: update both sides to 0.25, then on the n
 run `docker compose up -d`. It keeps its name, servers and history and needs no new token. In a
 compose file from before 0.25, `TD_AGENT_LISTEN` in `.env` has no effect: only removing that line
 closes the port.
+
+#### The web UI's key
+
+The web UI has a key of its own, made once and shown under **Nodes → This web UI's key**. *Add a node* puts
+its fingerprint into the node's `.env` as `TD_JOIN_FINGERPRINT`. The node checks the key **before** it
+sends its token, in both ways of connecting. Someone with a false certificate, or a service that opens
+the HTTPS in between (Cloudflare does), gets nothing that lets them control the node.
+
+- The HTTPS certificate in front of the web UI does not matter to such a node: a self-signed one, or
+  one that only Cloudflare trusts, will do. Browsers still need a valid one.
+- The key does not expire: nodes compare the key itself. The page shows when it was made, and for each node
+  whether it checks the key.
+- **Turn the check on** is for a node that connects without it, e.g. one made with 0.25. No file has to be changed
+  there; it counts from the next connection on. The node needs 0.26.
+- **Replace the key** is for when someone may have had the database or an unencrypted backup. Connected
+  nodes get the new key by themselves. The old one works until you press **End the old key**, so nodes that
+  were away are not locked out.
+- A node that expects another key does not connect, and its log says so. Put the fingerprint from the
+  page into its `.env` and run `docker compose up -d`.
+- The key is in the web UI's database, and so in its backups: a restored web UI has the key from then.
+  Nodes that got a newer one since need the fingerprint in their `.env` again.
+- With the key, a login page in front must let `/api/v1/nodes/connect` through in both ways of connecting.
 
 **The web UI connects to the node.** At start the agent sends the token, its address, its
 certificate fingerprint and its agent token to `TD_JOIN_URL/api/v1/nodes/join`. The web UI
