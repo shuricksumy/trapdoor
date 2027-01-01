@@ -234,19 +234,6 @@ func runWeb(ctx context.Context, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	poller := &history.Poller{DB: db, Interval: cfg.PollInterval, Log: log,
-		List: func(ctx context.Context) ([]string, error) {
-			info, err := agents.Info(ctx)
-			ids := make([]string, 0, len(info.Servers))
-			for _, s := range info.Servers {
-				ids = append(ids, s.ID)
-			}
-			return ids, err
-		},
-		Source: func(id string) history.Source { return agents.Server(id) },
-	}
-	go poller.Run(ctx)
-
 	authSvc := auth.New(db, auth.Options{IdleTimeout: cfg.SessionIdle})
 	if n, err := authSvc.CountUsers(ctx); err == nil && n == 0 {
 		log.Warn("no admin user yet: create one with 'trapdoor user add <name>'")
@@ -274,6 +261,19 @@ func runWeb(ctx context.Context, log *slog.Logger) error {
 		PublicURL: cfg.PublicURL, FrameAncestors: cfg.FrameAncestors,
 		OIDC: sso, OIDCName: cfg.OIDCName, OIDCUser: cfg.OIDCUser, OIDCAdminGroups: cfg.OIDCGroups,
 	})
+	poller := &history.Poller{DB: db, Interval: cfg.PollInterval, Log: log,
+		List: func(ctx context.Context) ([]string, error) {
+			info, err := srv.Agent.Info(ctx)
+			ids := make([]string, 0, len(info.Servers))
+			for _, s := range info.Servers {
+				ids = append(ids, s.ID)
+			}
+			return ids, err
+		},
+		Source: func(id string) history.Source { return srv.Agent.Server(id) },
+	}
+	go poller.Run(ctx)
+	go srv.Groups.Watch(ctx)
 	go srv.WatchExpiry(ctx)
 	go srv.RunBackups(ctx)
 	go srv.WatchNodes(ctx)

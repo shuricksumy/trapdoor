@@ -85,15 +85,11 @@ func fileText(t *testing.T, parts ...string) string {
 
 func joinReq(t *testing.T, main *Client) api.GroupJoin {
 	t.Helper()
-	seed, err := main.GroupSeed(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
 	st, err := main.GroupState(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return api.GroupJoin{Port: 1195, Proto: "tcp", Subnet: "10.9.0.0/24", Seed: seed, State: st}
+	return api.GroupJoin{Port: 1195, Proto: "tcp", Subnet: "10.9.0.0/24", State: st}
 }
 
 func TestGroup(t *testing.T) {
@@ -200,7 +196,7 @@ func TestGroupJoinRefused(t *testing.T) {
 
 	overlap, script, wide := good, good, good
 	overlap.Subnet = "10.8.0.0/16"
-	script.Seed.ServerConf += "client-connect /etc/openvpn/check.sh\n"
+	script.State.Seed.ServerConf += "client-connect /etc/openvpn/check.sh\n"
 	wide.Subnet = "10.9.0.0/29"
 	wide.State.CCD = map[string]string{"alice": "ifconfig-push 10.8.0.11 255.255.255.0\n"}
 	for what, req := range map[string]api.GroupJoin{"same network": overlap, "a script": script, "a small network": wide} {
@@ -226,5 +222,105 @@ func TestGroupJoinRefused(t *testing.T) {
 	}
 	if _, err := main.SetGroupState(ctx, good.State); !IsStatus(err, http.StatusConflict) {
 		t.Errorf("a server with its own clients took others: %v", err)
+	}
+}
+
+func TestGroupLeave(t *testing.T) {
+	ctx := context.Background()
+	main, mainDir, _ := groupServer(t, groupConf)
+	if _, err := main.IssueCert(ctx, api.IssueCertRequest{Name: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	writeFiles(t, mainDir, map[string]string{
+		"ccd/alice":              "ifconfig-push 10.8.0.11 255.255.255.0\n",
+		"trapdoor-firewall.json": `{"enabled":true,"default":"deny","rules":[{"client":"alice","to":"10.8.0.1","action":"allow"}]}`,
+	})
+	if err := main.LeaveGroup(ctx); !IsStatus(err, http.StatusConflict) {
+		t.Errorf("the main server left: %v", err)
+	}
+	member, dir, fm := groupServer(t, "")
+	if _, err := member.JoinGroup(ctx, joinReq(t, main)); err != nil {
+		t.Fatal(err)
+	}
+	if err := member.LeaveGroup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(fm.sigs) != "[SIGTERM]" {
+		t.Errorf("signals %v", fm.sigs)
+	}
+	for _, f := range []string{"server.conf", "ccd/alice", "pki/ca.crt", "pki/index.txt", "group-server.key", "group-tls.key", "trapdoor-firewall.json", "trapdoor-group.json"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+			t.Errorf("%s is still there", f)
+		}
+	}
+	if r := fileText(t, dir, "trapdoor-firewall.rules"); strings.Contains(r, "10.9.0.11") || strings.Contains(r, "DROP") {
+		t.Errorf("access rules after leaving:\n%s", r)
+	}
+	if info, err := member.Group(ctx); err != nil || info.Member {
+		t.Errorf("after: %+v, %v", info, err)
+	}
+	// It can join again.
+	if _, err := member.JoinGroup(ctx, joinReq(t, main)); err != nil {
+		t.Errorf("join again: %v", err)
+	}
+}
+
+func TestGroupSettings(t *testing.T) {
+	ctx := context.Background()
+	main, mainDir, _ := groupServer(t, groupConf)
+	if _, err := main.IssueCert(ctx, api.IssueCertRequest{Name: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	member, dir, _ := groupServer(t, "")
+	join := joinReq(t, main)
+	join.Proto = "udp" // as the main one
+	if _, err := member.JoinGroup(ctx, join); err != nil {
+		t.Fatal(err)
+	}
+	give := func() api.GroupInfo {
+		t.Helper()
+		st, err := main.GroupState(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := member.SetGroupState(ctx, st)
+		if err != nil || info.Hash != st.Hash {
+			t.Fatalf("state: %+v, %v", info, err)
+		}
+		return info
+	}
+	raw := groupConf
+	if _, err := member.SaveServerConfig(ctx, api.ServerConfigUpdate{Raw: &raw}); !IsStatus(err, http.StatusConflict) {
+		t.Errorf("server.conf changed on a member: %v", err)
+	}
+
+	// A new DNS server on the main one; port and network stay the member's.
+	if info := give(); info.RestartPending || info.ConfigError != "" {
+		t.Errorf("nothing changed: %+v", info)
+	}
+	writeFiles(t, mainDir, map[string]string{"server.conf": groupConf + "push \"dhcp-option DNS 9.9.9.9\"\n"})
+	if info := give(); !info.RestartPending || info.ConfigError != "" {
+		t.Errorf("after a change: %+v", info)
+	}
+	conf := fileText(t, dir, "server.conf")
+	for _, want := range []string{"DNS 9.9.9.9", "port 1195\n", "server 10.9.0.0 255.255.255.0\n"} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("server.conf has no %q:\n%s", want, conf)
+		}
+	}
+
+	// Settings that cannot work there do not hold up a revocation.
+	writeFiles(t, mainDir, map[string]string{"server.conf": groupConf + "client-connect /etc/openvpn/check.sh\n"})
+	if _, err := main.RevokeCert(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if info := give(); info.ConfigError == "" {
+		t.Errorf("a script was taken over: %+v", info)
+	}
+	if c, err := member.GetCert(ctx, "alice"); err != nil || c.Status != api.CertRevoked {
+		t.Errorf("alice: %+v, %v", c, err)
+	}
+	if fileText(t, dir, "server.conf") != conf {
+		t.Error("server.conf changed")
 	}
 }

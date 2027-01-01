@@ -339,6 +339,7 @@ func (s *Server) handleSendProfile(w http.ResponseWriter, r *http.Request) {
 		_ = s.Stats.DB.SetClientEmail(ctx, id, name, to)
 	}
 	s.audit(r, "client.send", name+" → "+to)
+	s.profileTaken(ctx, id, name)
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"sent_to": to})
 }
 

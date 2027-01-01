@@ -675,11 +675,9 @@ func (c *Client) SetGroupState(ctx context.Context, st api.GroupState) (api.Grou
 	return out, err
 }
 
-// GroupSeed is what a new member needs from the main server.
-func (c *Client) GroupSeed(ctx context.Context) (api.GroupSeed, error) {
-	var out api.GroupSeed
-	err := c.doJSON(ctx, http.MethodGet, c.path("/group/seed"), nil, &out)
-	return out, err
+// LeaveGroup stops a member and deletes its copy of the clients.
+func (c *Client) LeaveGroup(ctx context.Context) error {
+	return c.doJSON(ctx, http.MethodPost, c.path("/group/leave"), nil, nil)
 }
 
 // JoinGroup sets a new server up as a member.

@@ -36,6 +36,9 @@ func (s *Server) handleCreateServer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRemoveServer(w http.ResponseWriter, r *http.Request) {
+	if !s.notInGroup(w, r, func(id string) bool { return id == r.PathValue("server") }) {
+		return
+	}
 	if err := s.agent(r).RemoveServer(r.Context()); err != nil {
 		s.agentError(w, err)
 		return

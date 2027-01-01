@@ -384,6 +384,7 @@ func (s *Server) handleProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, "cert.download", name)
+	s.profileTaken(r.Context(), r.PathValue("server"), name)
 	w.Header().Set("Content-Type", "application/x-openvpn-profile")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+file+`"`)
 	_, _ = w.Write(profile)

@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/shuricksumy/trapdoor/internal/api"
 	"github.com/shuricksumy/trapdoor/internal/firewall"
@@ -35,8 +37,8 @@ func (s *Server) registerGroupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /group", s.handleGroup)
 	mux.HandleFunc("GET /group/state", s.handleGroupState)
 	mux.HandleFunc("PUT /group/state", s.handleSetGroupState)
-	mux.HandleFunc("GET /group/seed", s.handleGroupSeed)
 	mux.HandleFunc("POST /group/join", s.handleGroupJoin)
+	mux.HandleFunc("POST /group/leave", s.handleGroupLeave)
 }
 
 // member returns the PKI when the server is a member of a group.
@@ -46,7 +48,7 @@ func (s *Server) member() (*pki.Store, bool) {
 }
 
 // ofMain are the paths whose changes belong to the group's main server.
-var ofMain = regexp.MustCompile(`^/(certs|named-networks|cert-defaults|pki|firewall|client-template|crl|emergency)(/|$)`)
+var ofMain = regexp.MustCompile(`^/(server/config$|certs|named-networks|cert-defaults|pki|firewall|client-template|crl|emergency)(/|$)`)
 
 // guardMember refuses changes on a member that the next state would undo.
 func (s *Server) guardMember(next http.Handler) http.Handler {
@@ -61,19 +63,31 @@ func (s *Server) guardMember(next http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) groupHashPath() string {
-	return filepath.Join(s.cfg.OpenVPNDir, "trapdoor-group.hash")
+// groupFile is what a member remembers of the last state (trapdoor-group.json).
+type groupFile struct {
+	Hash        string `json:"hash"`
+	Subnet      string `json:"subnet"` // its own when the addresses were moved
+	ConfigError string `json:"config_error,omitempty"`
+}
+
+func (s *Server) groupFilePath() string {
+	return filepath.Join(s.cfg.OpenVPNDir, "trapdoor-group.json")
+}
+
+func (s *Server) groupInfo() api.GroupInfo {
+	if _, ok := s.member(); !ok {
+		return api.GroupInfo{}
+	}
+	out := api.GroupInfo{Member: true, RestartPending: s.conf.Pending()}
+	var f groupFile
+	if data, err := os.ReadFile(s.groupFilePath()); err == nil && json.Unmarshal(data, &f) == nil && f.Subnet == s.subnet().String() {
+		out.Hash, out.ConfigError = f.Hash, f.ConfigError
+	}
+	return out
 }
 
 func (s *Server) handleGroup(w http.ResponseWriter, _ *http.Request) {
-	var out api.GroupInfo
-	if _, ok := s.member(); ok {
-		out.Member = true
-		if data, err := os.ReadFile(s.groupHashPath()); err == nil {
-			out.Hash = strings.TrimSpace(string(data))
-		}
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	httpx.WriteJSON(w, http.StatusOK, s.groupInfo())
 }
 
 // groupState collects the main server's state.
@@ -124,6 +138,9 @@ func (s *Server) groupState(ctx context.Context) (api.GroupState, error) {
 	if saved {
 		st.Firewall = &p
 	}
+	if st.Seed, err = s.groupSeed(); err != nil {
+		return st, err
+	}
 	data, err := json.Marshal(st)
 	if err != nil {
 		return st, err
@@ -154,19 +171,6 @@ func (s *Server) handleGroupState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, st)
-}
-
-func (s *Server) handleGroupSeed(w http.ResponseWriter, _ *http.Request) {
-	if _, ok := s.member(); ok || s.PKI() == nil {
-		httpx.WriteError(w, http.StatusConflict, "only a server with its own CA can be the main server of a group")
-		return
-	}
-	seed, err := s.groupSeed()
-	if err != nil {
-		httpx.WriteError(w, http.StatusConflict, err.Error())
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, seed)
 }
 
 func (s *Server) groupSeed() (api.GroupSeed, error) {
@@ -221,7 +225,92 @@ func (s *Server) handleSetGroupState(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, api.GroupInfo{Member: true, Hash: st.Hash})
+	// The clients first: settings that do not work here must not keep a
+	// revoked client connected.
+	f := groupFile{Hash: st.Hash, Subnet: s.subnet().String()}
+	if err := s.takeConf(r.Context(), st); err != nil {
+		s.log.Warn("group: the main server's settings were not taken over", "err", err)
+		f.ConfigError = err.Error()
+	}
+	if err := s.writeGroupFile(f); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, s.groupInfo())
+}
+
+func (s *Server) writeGroupFile(f groupFile) error {
+	data, err := json.Marshal(f)
+	if err != nil {
+		return err
+	}
+	return writeAtomic(s.groupFilePath(), append(data, '\n'), 0o644)
+}
+
+// takeConf follows the main server's settings; port and network stay this
+// server's. They are used from the next restart.
+func (s *Server) takeConf(ctx context.Context, st api.GroupState) error {
+	from, err := netip.ParsePrefix(st.Subnet)
+	if err != nil {
+		return err
+	}
+	cur, version, err := s.conf.Read()
+	if err != nil {
+		return err
+	}
+	own, err := s.settings()
+	if err != nil {
+		return err
+	}
+	to := s.subnet()
+	proto := strings.TrimRight(serverconf.ParseDefault(st.Seed.ServerConf, st.Seed.Topology).Proto, "46")
+	if p := s.cfg.SetupProto; p != "" && proto != p && proto != serverconf.ProtoUDPTCP {
+		return fmt.Errorf("the main server uses %s, the container here publishes %s only", strings.ToUpper(proto), strings.ToUpper(p))
+	}
+	conf, err := s.memberConf(api.GroupJoin{Port: own.Port, Proto: proto, Subnet: to.String(), State: st}, from, to)
+	if err != nil {
+		return err
+	}
+	if conf != cur {
+		if err := s.checkMemberConf(ctx, conf); err != nil {
+			return err
+		}
+	}
+	if err := s.writeSeedFiles(st.Seed); err != nil {
+		return err
+	}
+	if conf == cur {
+		return nil
+	}
+	_, err = s.conf.Write(conf, version)
+	return err
+}
+
+// checkMemberConf asks OpenVPN here about the main server's settings.
+func (s *Server) checkMemberConf(ctx context.Context, conf string) error {
+	var msgs []string
+	for _, p := range serverconf.Check(ctx, conf, s.cfg.OpenVPNDir, s.cfg.OpenVPNBin) {
+		if p.Error {
+			msgs = append(msgs, p.Message)
+		}
+	}
+	if len(msgs) > 0 {
+		return fmt.Errorf("the main server's settings do not work here: %s", strings.Join(msgs, "; "))
+	}
+	return nil
+}
+
+func (s *Server) writeSeedFiles(seed api.GroupSeed) error {
+	for name, data := range map[string][]byte{"group-tls.key": seed.TLSKey, "group-dh.pem": seed.DH} {
+		p := filepath.Join(s.cfg.OpenVPNDir, name)
+		if old, err := os.ReadFile(p); len(data) == 0 || err == nil && string(old) == string(data) {
+			continue
+		}
+		if err := writeAtomic(p, data, 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // movedState is a state with its addresses in the member's subnet.
@@ -349,7 +438,7 @@ func (s *Server) takeState(ctx context.Context, store *pki.Store, st api.GroupSt
 		}
 	}
 	s.syncClientFiles(ctx) // disconnects who was revoked
-	return writeAtomic(s.groupHashPath(), []byte(st.Hash+"\n"), 0o644)
+	return nil
 }
 
 // writeServerCert keeps the group's server certificate next to server.conf;
@@ -404,13 +493,14 @@ func (s *Server) joinGroup(ctx context.Context, req api.GroupJoin) (api.SetupRes
 			return fail(http.StatusConflict, fmt.Errorf("%s overlaps %s, used by another server on this node", to, u))
 		}
 	}
-	if s.extra != nil && (req.Port != s.extra.Port || req.Proto != s.extra.Proto) {
+	both := req.Proto == serverconf.ProtoUDPTCP // both on the port, whichever was chosen
+	if s.extra != nil && (req.Port != s.extra.Port || req.Proto != s.extra.Proto && !both) {
 		return fail(http.StatusBadRequest, fmt.Errorf("this server listens on %s %d, chosen when it was added", strings.ToUpper(s.extra.Proto), s.extra.Port))
 	}
 	if p := s.cfg.SetupPort; p != 0 && req.Port != p {
 		return fail(http.StatusBadRequest, fmt.Errorf("OpenVPN must listen on port %d: the container publishes only that port", p))
 	}
-	if p := s.cfg.SetupProto; p != "" && req.Proto != p {
+	if p := s.cfg.SetupProto; p != "" && req.Proto != p && !both {
 		return fail(http.StatusBadRequest, fmt.Errorf("the container publishes %s only", strings.ToUpper(p)))
 	}
 	if _, err := moveState(req.State, to); err != nil {
@@ -435,12 +525,8 @@ func (s *Server) joinGroup(ctx context.Context, req api.GroupJoin) (api.SetupRes
 			return fail(http.StatusInternalServerError, err)
 		}
 	}
-	for name, data := range map[string][]byte{"group-tls.key": req.Seed.TLSKey, "group-dh.pem": req.Seed.DH} {
-		if len(data) > 0 {
-			if err := writeAtomic(filepath.Join(dir, name), data, 0o600); err != nil {
-				return fail(http.StatusInternalServerError, err)
-			}
-		}
+	if err := s.writeSeedFiles(req.State.Seed); err != nil {
+		return fail(http.StatusInternalServerError, err)
 	}
 	if err := s.writeServerCert(req.State); err != nil {
 		return fail(http.StatusInternalServerError, err)
@@ -455,15 +541,9 @@ func (s *Server) joinGroup(ctx context.Context, req api.GroupJoin) (api.SetupRes
 		undo()
 		return fail(http.StatusInternalServerError, err)
 	}
-	if problems := serverconf.Check(ctx, conf, dir, s.cfg.OpenVPNBin); serverconf.HasErrors(problems) {
+	if err := s.checkMemberConf(ctx, conf); err != nil {
 		undo()
-		var msgs []string
-		for _, p := range problems {
-			if p.Error {
-				msgs = append(msgs, p.Message)
-			}
-		}
-		return fail(http.StatusUnprocessableEntity, fmt.Errorf("the main server's settings do not work here: %s", strings.Join(msgs, "; ")))
+		return fail(http.StatusUnprocessableEntity, err)
 	}
 	s.setPKI(store)
 	if err := s.takeState(ctx, store, req.State, to); err != nil {
@@ -475,6 +555,9 @@ func (s *Server) joinGroup(ctx context.Context, req api.GroupJoin) (api.SetupRes
 		s.setPKI(nil)
 		undo()
 		return fail(http.StatusInternalServerError, err)
+	}
+	if err := s.writeGroupFile(groupFile{Hash: req.State.Hash, Subnet: to.String()}); err != nil {
+		s.log.Warn("group: state not noted", "err", err) // it is sent again
 	}
 	res := api.SetupResult{ServerConf: conf}
 	wctx, cancel := context.WithTimeout(ctx, s.setupWait())
@@ -514,17 +597,70 @@ func (s *Server) memberConf(req api.GroupJoin, from, to netip.Prefix) (string, e
 	if p.Group != "" {
 		set["user"], set["group"] = []string{"user nobody"}, []string{"group " + p.Group}
 	}
-	if len(req.Seed.DH) > 0 {
+	if len(req.State.Seed.DH) > 0 {
 		set["dh"] = []string{"dh group-dh.pem"}
 	}
-	if strings.Contains(req.Seed.ServerConf, " auth-verify ") {
+	if strings.Contains(req.State.Seed.ServerConf, " auth-verify ") {
 		set["auth-user-pass-verify"] = []string{fmt.Sprintf(`auth-user-pass-verify "%s" via-file`, p.AuthVerify)}
 	}
-	conf, err := serverconf.ForMember(req.Seed.ServerConf, from, to, set)
+	conf, err := serverconf.ForMember(req.State.Seed.ServerConf, from, to, set)
 	if err != nil {
 		return "", err
 	}
-	sc := serverconf.ParseDefault(conf, req.Seed.Topology)
+	sc := serverconf.ParseDefault(conf, req.State.Seed.Topology)
 	sc.Port, sc.Proto, sc.Subnet = req.Port, req.Proto, to.String()
 	return serverconf.Apply(conf, sc), nil
+}
+
+// handleGroupLeave takes a member back to "not set up": OpenVPN stops and the
+// copy of the clients goes, so nobody revoked later can connect here.
+func (s *Server) handleGroupLeave(w http.ResponseWriter, r *http.Request) {
+	s.restartMu.Lock()
+	defer s.restartMu.Unlock()
+	if _, ok := s.member(); !ok {
+		httpx.WriteError(w, http.StatusConflict, "this server is not a member of a group")
+		return
+	}
+	s.filesMu.Lock()
+	defer s.filesMu.Unlock()
+	// The access rules need server.conf and the clients' addresses: what they
+	// are without a policy is rendered now and applied once OpenVPN is down.
+	s.fwMu.Lock()
+	_, hadPolicy, _ := s.loadPolicy()
+	none := firewall.Policy{Default: firewall.Allow}
+	firewall.Normalize(&none)
+	_, open, fwErr := s.firewallState(none)
+	s.fwMu.Unlock()
+	// Without server.conf the supervisor does not start OpenVPN again.
+	if err := os.Remove(s.conf.Path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	sctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	if err := s.mgmt.Signal(sctx, "SIGTERM"); err != nil {
+		s.log.Info("group: OpenVPN did not answer on management", "err", err)
+	}
+	cancel()
+	s.fwMu.Lock()
+	if hadPolicy && fwErr == nil && s.firewallMode() != FirewallOff {
+		if _, _, err := s.firewallTarget().apply(r.Context(), open.Rules, false); err != nil {
+			s.log.Warn("group: access rules not reset", "err", err)
+		}
+	}
+	_ = os.Remove(s.fwPath("json"))
+	s.shaper().remove(r.Context())
+	s.fwMu.Unlock()
+	s.setPKI(nil)
+	pki.RemoveMember(s.cfg.PKIDir)
+	if files, err := s.ccd.All(); err == nil {
+		for name := range files {
+			_ = s.ccd.Remove(name)
+		}
+	}
+	for _, f := range []string{"group-server.key", "group-server.crt", "group-tls.key", "group-dh.pem", "trapdoor-group.json"} {
+		_ = os.Remove(filepath.Join(s.cfg.OpenVPNDir, f))
+	}
+	s.files = clientFiles{}
+	s.log.Info("group: left; this server is not set up any more")
+	w.WriteHeader(http.StatusNoContent)
 }

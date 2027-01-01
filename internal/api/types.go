@@ -215,6 +215,63 @@ type ServerInfo struct {
 
 	// Emergency access that is on now (OpenVPN).
 	Emergency *Emergency `json:"emergency,omitempty"`
+
+	// Group: this is the main server of a group; its members are listed here
+	// and not as servers of their own (web only).
+	Group *Group `json:"group,omitempty"`
+}
+
+// Group is several OpenVPN servers on different nodes with the same clients.
+// A client has one profile and connects to one of them.
+type Group struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	// Servers of the group, the main one first.
+	Servers []GroupServer `json:"servers"`
+	// OldProfiles are clients whose profile does not have every server yet.
+	OldProfiles []string `json:"old_profiles"`
+}
+
+// GroupServer is one server of a group.
+type GroupServer struct {
+	ServerInfo
+	Main   bool   `json:"main,omitempty"`
+	Remote string `json:"remote,omitempty"` // its address in the clients' profiles
+	// Synced: it has the main server's current clients. SyncedAt is when it
+	// last got them, SyncError why it does not have them now.
+	Synced    bool       `json:"synced"`
+	SyncedAt  *time.Time `json:"synced_at,omitempty"`
+	SyncError string     `json:"sync_error,omitempty"`
+	// ConfigError and RestartPending as in GroupInfo; RestartError is why the
+	// last restart after a change failed.
+	ConfigError    string `json:"config_error,omitempty"`
+	RestartPending bool   `json:"restart_pending,omitempty"`
+	RestartError   string `json:"restart_error,omitempty"`
+	// StillAccepts are revoked clients that can connect here until it has
+	// the current clients.
+	StillAccepts []string `json:"still_accepts,omitempty"`
+	// Connected clients now; -1 when unknown.
+	Connected int `json:"connected"`
+}
+
+// NewGroup makes a group of an OpenVPN server.
+type NewGroup struct {
+	Name string `json:"name"`
+	Main string `json:"main"`
+}
+
+// NewGroupServer adds a server to a group: one that exists and is not set up
+// yet (Server), or a new one on Host with ID.
+type NewGroupServer struct {
+	Server string `json:"server,omitempty"`
+	Host   string `json:"host,omitempty"`
+	ID     string `json:"id,omitempty"`
+	Name   string `json:"name,omitempty"`
+	// PublicHost and PublicPort are what the clients connect to.
+	PublicHost string `json:"public_host"`
+	PublicPort int    `json:"public_port,omitempty"` // 0 = Port
+	Port       int    `json:"port"`
+	Subnet     string `json:"subnet"`
 }
 
 // Emergency access lets one old device in that the server refuses (login,
@@ -584,6 +641,8 @@ type Session struct {
 	Cipher         string    `json:"cipher,omitempty"`
 	// Emergency: connected through emergency access, not the normal way in.
 	Emergency bool `json:"emergency,omitempty"`
+	// Server is the server of a group the client is connected to (web only).
+	Server string `json:"server,omitempty"`
 }
 
 // Sessions is returned by GET /v1/sessions.
@@ -1049,6 +1108,8 @@ type GroupState struct {
 	CCD map[string]string `json:"ccd"`
 	// Firewall are the access rules; nil when none were saved.
 	Firewall *FirewallPolicy `json:"firewall,omitempty"`
+	// Seed are the server's settings.
+	Seed GroupSeed `json:"seed"`
 }
 
 // GroupPKI is the public part of a PKI.
@@ -1059,7 +1120,7 @@ type GroupPKI struct {
 	Certs map[string][]byte `json:"certs"`
 }
 
-// GroupSeed is what a new member needs besides the clients.
+// GroupSeed is the main server's server.conf and the files it needs.
 type GroupSeed struct {
 	ServerConf string `json:"server_conf"`
 	TLSMode    string `json:"tls_mode"` // tls-crypt-v2, tls-crypt, tls-auth or none
@@ -1073,7 +1134,6 @@ type GroupJoin struct {
 	Port   int        `json:"port"`
 	Proto  string     `json:"proto"`
 	Subnet string     `json:"subnet"`
-	Seed   GroupSeed  `json:"seed"`
 	State  GroupState `json:"state"`
 }
 
@@ -1081,4 +1141,9 @@ type GroupJoin struct {
 type GroupInfo struct {
 	Member bool   `json:"member"`
 	Hash   string `json:"hash,omitempty"`
+	// ConfigError: it has the clients, but the main server's settings do not
+	// work on it; it keeps its own from before.
+	ConfigError string `json:"config_error,omitempty"`
+	// RestartPending: new settings are saved and used after a restart.
+	RestartPending bool `json:"restart_pending,omitempty"`
 }

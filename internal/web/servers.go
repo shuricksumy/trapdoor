@@ -180,14 +180,32 @@ func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 			}
 		}
 	}
-	if sum.Stopped || (sum.Type == api.TypeOpenVPN && !sum.PKIReady) {
+	grouped := sum.Group != nil && len(sum.Group.Servers) > 1 // others may run when the main one does not
+	if grouped && !sum.PKIReady && sum.SummaryError == "" {
+		sum.SummaryError = sum.MgmtError
+	}
+	if !grouped && (sum.Stopped || (sum.Type == api.TypeOpenVPN && !sum.PKIReady)) {
 		return // nothing runs that could have sessions
 	}
 	if live, err := a.Sessions(ctx); err == nil {
+		if grouped {
+			for i := range sum.Group.Servers {
+				if sum.Group.Servers[i].OpenVPNVersion != "" { // it answers
+					sum.Group.Servers[i].Connected = 0
+				}
+			}
+		}
 		for _, x := range live.Sessions {
 			delete(usable, x.Name)
 			if !x.Emergency { // shown apart
 				sum.Connected++
+				if grouped {
+					for i := range sum.Group.Servers {
+						if gs := &sum.Group.Servers[i]; gs.ID == x.Server && gs.Connected >= 0 {
+							gs.Connected++
+						}
+					}
+				}
 			}
 		}
 		if sum.Type == api.TypeOpenVPN || sum.Running { // else everyone is offline: the server is the problem

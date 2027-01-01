@@ -277,6 +277,9 @@ func (s *Server) handleRemoveHost(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusNotFound, "no host "+r.PathValue("name"))
 		return
 	}
+	if !s.notInGroup(w, r, func(id string) bool { return strings.HasPrefix(id, r.PathValue("name")+".") }) {
+		return
+	}
 	if err := s.Hosts.RemoveHost(r.Context(), r.PathValue("name")); err != nil {
 		s.agentError(w, err)
 		return
