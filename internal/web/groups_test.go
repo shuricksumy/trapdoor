@@ -275,7 +275,7 @@ func TestServerGroup(t *testing.T) {
 	e.call("POST", "/servers/openvpn/certs/bob/revoke", "", 200)
 	e.srv.Groups.Sync(ctx)
 	g = e.servers()[0].Group
-	if m := g.Servers[1]; m.Synced || fmt.Sprint(m.StillAccepts) != "[bob]" || m.SyncError == "" || m.Connected != -1 {
+	if m := g.Servers[1]; m.Synced || fmt.Sprint(m.StillAccepts) != "[bob]" || m.SyncError == "" || m.Connected != -1 || len(g.OldProfiles) != 0 {
 		t.Errorf("node2 away: %+v", m)
 	}
 	*e.down2 = false

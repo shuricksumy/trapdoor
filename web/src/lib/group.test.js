@@ -23,8 +23,10 @@ test('the revoked client comes before everything else', () => {
   assert.match(groupNotes(group(main, away), name)[0].text, /^vps does not have the latest changes: no answer/);
   const notes = groupNotes(group(main, { ...away, still_accepts: ['old-laptop'] }), name, () => 'Old laptop');
   assert.equal(notes[0].tone, 'bad');
-  assert.match(notes[0].text, /^Old laptop can still connect to vps/);
+  assert.match(notes[0].text, /^Old laptop is blocked but can still connect to vps/);
   assert.equal(notes.length, 2);
+  const gone = { ...two, openvpn_version: '', mgmt_error: 'the node does not answer', synced: false, sync_error: 'x' };
+  assert.deepEqual(groupNotes(group(main, gone), name).map((n) => n.text), ['vps does not answer. Clients connected there are shown as offline, and it gets changes when it is back.']);
 });
 
 test('old profiles', () => {

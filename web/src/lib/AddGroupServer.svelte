@@ -49,6 +49,8 @@
   const own = $derived(sv?.group?.servers.some((m) => (m.host ?? '') === f.node));
   const port = $derived(fixed || Number(f.port) || Number(f.publicPort));
 
+  const like = (subnet) => (subnet || '10.8.0.0/24').replace(/\.\d+\/\d+$/, '') + '.11';
+
   async function add(e) {
     e.preventDefault();
     busy = true;
@@ -109,7 +111,7 @@
           <label class="field">
             <span>VPN network</span>
             <input class="mono" bind:value={f.subnet} spellcheck="false" autocomplete="off" required />
-            <span class="hint">Each server has its own. Fixed addresses keep their last number: 10.8.0.11 here is {f.subnet.replace(/\.\d+\/\d+$/, '')}.11 there.</span>
+            <span class="hint">Each server has its own. Fixed addresses keep their last number: {like(sv?.subnet)} on the main server is {like(f.subnet)} here.</span>
           </label>
           {#if !fixed}
             <label class="field">

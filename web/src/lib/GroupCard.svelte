@@ -3,7 +3,7 @@
   // what can be done with each. On the Servers page and the Server page.
   import { api, reloadServers } from './api.js';
   import { readOnly, toast } from './state.svelte.js';
-  import { memberName, memberState, remoteText } from './group.js';
+  import { away, memberName, memberState, remoteText } from './group.js';
   import { machines, nodeOf } from './location.js';
   import { relative } from './format.js';
   import AddGroupServer from './AddGroupServer.svelte';
@@ -100,14 +100,14 @@
               {#if m.main}<span class="faint">changed here</span>
               {:else if m.config_error}<span class="warn">old settings</span>
               {:else if m.synced}<span class="ok">up to date</span>
-              {:else if m.sync_error}<span class="warn">waiting</span>{#if m.synced_at}<span class="faint small block">last {relative(m.synced_at)}</span>{/if}
+              {:else if m.sync_error}<span class="warn">waiting</span>{#if m.synced_at}<span class="faint small block">updated {relative(m.synced_at)}</span>{/if}
               {:else}<span class="faint">checking…</span>{/if}
             </td>
             <td class="actions">
               {#if !readOnly()}
                 {#if m.stopped}
                   <button class="btn small" disabled={!!busy} onclick={() => start(m)}>{busy === m.id ? 'Starting…' : 'Start'}</button>
-                {:else}
+                {:else if !away(m)}
                   {#if m.restart_pending}<button class="btn small primary" disabled={!!busy} onclick={() => ask('restart', m)}>{busy === m.id ? 'Restarting…' : 'Restart'}</button>{/if}
                   <button class="btn small" disabled={!!busy} onclick={() => ask('stop', m)}>Stop</button>
                 {/if}
@@ -173,6 +173,8 @@
   .main { margin-left: var(--space-2); padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }
   .block { display: block; }
   td { vertical-align: middle; }
+  td:first-child, th:first-child { padding-left: var(--space-5); }
+  td:last-child { padding-right: var(--space-5); }
   .num { text-align: right; }
   .ok { color: var(--ok); }
   .warn { color: var(--warn); }
@@ -185,7 +187,7 @@
     thead { display: none; }
     table, tbody, tr, td { display: block; }
     tr { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
-    td { padding: 2px 0; border: 0; text-align: left; }
+    td, td:first-child, td:last-child { padding: 2px 0; border: 0; text-align: left; }
     td[data-label]:not([data-label='Node'])::before { content: attr(data-label) ': '; color: var(--ink-3); font-size: var(--step--1); }
     .num, .actions { text-align: left; }
     .actions { padding-top: var(--space-2); }

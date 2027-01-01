@@ -11,6 +11,7 @@ for the HTTP API, [api.md](api.md).
 - [Expiring certificates](#expiring-certificates)
 - [Certificate settings (easyrsa vars)](#certificate-settings-easyrsa-vars)
 - [Client files changed outside trapdoor](#client-files-changed-outside-trapdoor)
+- [Server groups](#server-groups)
 - [Client network settings](#client-network-settings)
 - [Access rules](#access-rules)
 - [Clients and a client's page](#clients-and-a-clients-page)
@@ -536,31 +537,67 @@ Every 20 seconds the agent also looks for such changes to its OpenVPN servers an
 - **Access rules and speed limits** follow a changed fixed address, when two looks in a row see
   the same (up to 40 seconds), so files still being copied do no harm.
 
-### The same clients on two nodes
+To have the same clients on several nodes, use a [server group](#server-groups) instead of copying
+files.
 
-Two nodes with the same CA can serve the same clients: their profile has a `remote` line for
-each node, and a device goes to the second when the first does not answer. trapdoor does not
-copy the clients itself; a cron job can:
+## Server groups
 
-- Copy one way, and create, change and revoke clients only on the first node: changes made on
-  the second are overwritten.
-- Copy the PKI folder and the `ccd` files. Leave `server.conf` and the `trapdoor*` files of the second
-  node alone. The PKI includes the CA's private key (the agent needs it), so protect the second
-  node like the first.
-- With another subnet on the second node, change the fixed addresses *before* the files go to
-  their place, for example in a folder of their own:
+A server group is several OpenVPN servers on different nodes with the same clients. Each client has
+one profile with the addresses of all of them. It connects to one; when that one stops, it
+connects to the next. In the web UI the group is one server with one list of clients.
 
-```bash
-# on node 2; rsync replaces each file in one step
-rsync -a --delete node1:/path/to/openvpn/ccd/ /path/to/staging/ccd/
-sed -i '/^ifconfig-push /s/10\.8\.0\./10.9.0./g' /path/to/staging/ccd/*
-rsync -rc --delete /path/to/staging/ccd/ /path/to/openvpn/ccd/
-rsync -a --delete --exclude .trapdoor.lock \
-  node1:/path/to/openvpn/easy-rsa/pki/ /path/to/openvpn/easy-rsa/pki/
-```
+### Make one
 
-Try it first with a client that is not important: revoke it on the first node, run the job, and
-check that the second one disconnects it.
+1. The second machine must be a [node](#nodes) of this web UI.
+2. On the **Server** page of the server that has the clients: *Server group* → **Make a group**.
+3. **Add a server**: the node, and the public address and port where clients reach it. trapdoor sets
+   OpenVPN up there. It is always a new server: one that has clients of its own cannot join.
+4. Open the port: published by the node's VPN container in its compose file, and allowed by the
+   firewall or router. A group has one protocol, the main server's.
+5. Give the clients their new profile. The **Clients** page says who still has the old one. Old
+   profiles keep working, with the servers they know.
+
+### What is shared
+
+| | |
+|---|---|
+| Clients, certificates, two-factor login, access rules, speed limits | the same everywhere; changed in one place |
+| Settings (DNS, routes, encryption, protocol) | the main server's; the others take them over and use them after a restart. *Restart OpenVPN* on the Server page restarts the main server, then the others that have new settings, one at a time |
+| Port, VPN network | each server its own; to change them on one that was added, remove it and add it again |
+| Fixed addresses | keep their last number: `10.8.0.11` on the main server is `10.9.0.11` on the second |
+| Scripts, NAT, backup, emergency access | the main server only, or each node by itself |
+
+The **main server** is the one the group was made from. Only it has the key that signs certificates.
+When it is down, clients connect to the others as usual, but clients cannot be created or revoked
+until it is back.
+
+### When a server is away
+
+Changes reach every server within seconds. One that does not answer gets them as soon as it is back. If
+a client was revoked meanwhile, the web UI says so in red: *old-laptop is blocked but can still connect
+to office*. A server that only the web UI cannot reach may still be open to clients: stop it on its
+machine if that matters.
+
+### How fast a client moves
+
+About 15 seconds after its server was stopped or restarted: the server says goodbye, and the client
+tries each address for 10 seconds (`server-poll-timeout` in the client profile template, added with the
+second server). About 70 seconds after its machine lost power or its network: the client first has to notice
+(`keepalive`; the setup's settings give it a minute). A client stays where it is when its first server
+comes back.
+
+### What to know
+
+- A client can have another VPN address on each server, so reach it by a fixed address and know
+  both, or let it reach you.
+- A network behind a client is reachable through the server the client is on. Networks behind
+  a *server* (its home network) are only reachable on that server, unless the nodes have a route.
+- RouterOS's OpenVPN client takes one address only: use a DNS name that you can change, or a second client.
+- *Remove* takes a server out: OpenVPN stops there and its copy of the clients is deleted. If its
+  node does not answer, it can be removed anyway, but its OpenVPN then goes on with the clients it
+  knows until you stop it there.
+- A server that was added cannot be a main server. If the main server is lost, restore it from its
+  [backup](#backup-and-restore), on any node.
 
 ## Client network settings
 

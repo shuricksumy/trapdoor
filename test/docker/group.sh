@@ -19,7 +19,7 @@ dc() { docker compose -f "$WORK/docker-compose.yml" --project-directory "$WORK" 
 fail() {
 	echo "FAIL: $*" >&2
 	for c in alice bob; do docker logs --tail 25 "$P-$c" 2>&1 | sed "s/^/$c: /" >&2 || true; done
-	dc logs --tail 15 >&2 || true
+	dc logs --tail 12 vpn-main vpn-office web >&2 || true
 	exit 1
 }
 cleanup() {
@@ -92,14 +92,14 @@ G=$(api POST /groups '{"name":"Home VPN","main":"openvpn"}' | python3 -c 'import
 api POST "/groups/$G/servers" '{"server":"office.openvpn","public_host":"vpn-office","port":1194,"subnet":"10.72.0.0/24"}' >"$WORK/join.json" || fail "add office: $(cat "$WORK/join.json")"
 grep -q '"running":true' "$WORK/join.json" || fail "office does not run: $(cat "$WORK/join.json")"
 until_ok 40 member office.openvpn synced True || fail "office not in sync"
-[[ -z $(dc exec -T vpn-office sh -c 'grep -rl "PRIVATE KEY" /etc/openvpn | grep -v "group-server.key\|agent-tls\|group-tls"') ]] || fail "private keys on office: $(dc exec -T vpn-office grep -rl 'PRIVATE KEY' /etc/openvpn)"
+[[ -z $(dc exec -T vpn-office sh -c 'grep -rl "PRIVATE KEY" /etc/openvpn | grep -v "group-server.key\|trapdoor-agent.key"') ]] || fail "private keys on office: $(dc exec -T vpn-office grep -rl 'PRIVATE KEY' /etc/openvpn)"
 
 log "one profile with both servers"
 for c in alice bob; do client $c; done
 grep -A1 "^remote vpn-main 1194" "$WORK/alice.ovpn" | grep -q "^remote vpn-office 1194" || fail "profile: $(grep remote "$WORK/alice.ovpn")"
 until_ok 40 on alice openvpn || fail "alice not on main"
 until_ok 40 on bob openvpn || fail "bob not on main"
-docker exec $P-alice ping -c 2 -W 2 10.71.0.1 >/dev/null || fail "no traffic to main"
+until_ok 15 docker exec $P-alice ping -c 2 -W 2 10.71.0.1 || fail "no traffic to main"
 
 log "main stops: both move to office, alice keeps the last number of her address"
 T=$SECONDS
@@ -107,8 +107,9 @@ api POST /servers/openvpn/stop >/dev/null || fail "stop main"
 until_ok 180 on alice office.openvpn || fail "alice did not move"
 echo "    alice was on office after $((SECONDS - T)) s"
 until_ok 60 on bob office.openvpn || fail "bob did not move"
-docker exec $P-alice ip -4 addr show tun0 | grep -q "10.72.0.50/24" || fail "alice's address: $(docker exec $P-alice ip -4 addr show tun0)"
-docker exec $P-alice ping -c 2 -W 2 10.72.0.1 >/dev/null || fail "no traffic to office"
+has_ip() { docker exec $P-alice ip -4 addr show tun0 | grep -q "10.72.0.50/24"; } # the device is opened again after the session is there
+until_ok 15 has_ip || fail "alice's address: $(docker exec $P-alice ip -4 addr show tun0)"
+until_ok 15 docker exec $P-alice ping -c 2 -W 2 10.72.0.1 || fail "no traffic to office"
 api POST /servers/openvpn/start >/dev/null || fail "start main"
 until_ok 40 member openvpn stopped False || fail "main not back"
 
@@ -125,6 +126,9 @@ until_ok 60 member office.openvpn still_accepts "['bob']" || fail "no word about
 dc start vpn-office agent-office >/dev/null 2>&1
 until_ok 120 member office.openvpn synced True || fail "office not in sync again"
 member office.openvpn still_accepts None || fail "still said"
+# Straight to office: after main's refusal he would wait a minute before he tries it.
+grep -v "^remote vpn-main" "$WORK/bob.ovpn" >"$WORK/bob2.ovpn" && cat "$WORK/bob2.ovpn" >"$WORK/bob.ovpn"
+docker restart -t 1 $P-bob >/dev/null
 until_ok 60 sh -c "docker compose -p $P logs vpn-office 2>&1 | grep -q 'certificate revoked'" || fail "bob was not refused on office"
 on bob "" || fail "bob is connected"
 

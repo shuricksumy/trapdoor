@@ -5,11 +5,14 @@
 /** A group with more than one server. */
 export const isGroup = (s) => (s?.group?.servers?.length ?? 0) > 1;
 
+/** Its node does not answer: nothing is known about it now. */
+export const away = (m) => m.mgmt_error === 'the node does not answer';
+
 /** One server of a group for its dot and words; the same keys as serverState(). */
 export function memberState(m) {
   if (m.stopped) return { key: 'off', label: 'Stopped' };
   if (m.openvpn_version) return { key: 'ok', label: 'Running' };
-  return m.mgmt_error === 'the node does not answer' ? { key: 'bad', label: 'Node not reachable' } : { key: 'bad', label: 'Not running' };
+  return away(m) ? { key: 'bad', label: 'Node not reachable' } : { key: 'bad', label: 'Not running' };
 }
 
 /** The whole group: clients can connect while one of its servers runs. */
@@ -41,8 +44,11 @@ export function groupNotes(g, name, label = (c) => c) {
     const at = name(m.id);
     const still = (m.still_accepts ?? []).map(label);
     if (still.length) {
-      out.push({ tone: 'bad', text: `${few(still)} can still connect to ${at}: it has not got the news yet. It gets it as soon as it answers.` });
-    } else if (!m.main && !m.synced && m.sync_error) {
+      out.push({ tone: 'bad', text: `${few(still)} ${still.length === 1 ? 'is' : 'are'} blocked but can still connect to ${at}, which does not answer. ${at} refuses ${still.length === 1 ? 'it' : 'them'} as soon as it is back.` });
+    }
+    if (away(m)) {
+      out.push({ tone: 'warn', text: `${at} does not answer. Clients connected there are shown as offline, and it gets changes when it is back.` });
+    } else if (!still.length && !m.main && !m.synced && m.sync_error) {
       out.push({ tone: 'warn', text: `${at} does not have the latest changes: ${m.sync_error}. It gets them as soon as it answers.` });
     }
     if (m.config_error) out.push({ tone: 'warn', text: `${at} keeps its old settings: ${m.config_error}.` });

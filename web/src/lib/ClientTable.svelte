@@ -108,7 +108,7 @@
               <td class="c-status">
                 <div class="state">
                 {#if r.state === 'off'}<span class="pill bad blocked">Blocked</span>
-                {:else if r.online}<span class="pill ok">Online</span><span class="faint small when" title="Since {dateTime(r.since)}">{duration((now - new Date(r.since)) / 1000)}{#if place?.(r.server)} · {place(r.server)}{/if}</span>
+                {:else if r.online}<span class="pill ok">Online</span><span class="faint small when" title="Since {dateTime(r.since)}">{duration((now - new Date(r.since)) / 1000)}{place?.(r.server) ? ` · ${place(r.server)}` : ''}</span>
                 {:else}<span class="pill {r.alwaysOn ? 'bad' : 'off'}" title={r.alwaysOn ? 'It should always be online' : undefined}>Offline</span><span class="faint small when" title={dateTime(r.lastSeen)}>{r.lastSeen ? relative(r.lastSeen, now) : 'never online'}</span>{/if}
                 </div>
                 {#if r.emergency}<span class="line bad">Emergency access, {timeLeft(r.emergency.until)} left</span>

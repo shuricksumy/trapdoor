@@ -184,7 +184,7 @@
 <header class="head">
   <div>
     <h1>Server</h1>
-    <p class="muted">OpenVPN's server.conf. Changes are checked by OpenVPN before they are saved.{#if grouped} They are for every server of the group; port and VPN network are the main server's.{/if}</p>
+    <p class="muted">OpenVPN's server.conf. Changes are checked by OpenVPN before they are saved.{#if grouped}{' '}They are for every server of the group; port and VPN network are the main server's.{/if}</p>
   </div>
   <button class="btn" onclick={() => (restart = { open: true, busy: false, result: null })}>Restart OpenVPN</button>
 </header>
@@ -341,7 +341,7 @@
 
 <PKISettings />
 
-{#if grouped}<p class="muted small">Scripts and backup: the main server only, on node {nodeOf(currentServer()).name}.</p>{/if}
+{#if grouped}<p class="muted small only-main">Scripts and backup: the main server only, on node {nodeOf(currentServer()).name}.</p>{/if}
 <ServerScripts />
 
 <ServerBackup />
@@ -414,7 +414,7 @@
       <p class="banner bad">{restart.result.error}</p>
     {/if}
   {:else}
-    <p>Every client {grouped ? 'of the main server ' : ''}is disconnected and reconnects within a few seconds.{#if grouped} The other servers of the group restart after it, one at a time, if they have new settings.{/if}</p>
+    <p>Every client {grouped ? 'of the main server ' : ''}is disconnected and reconnects within a few seconds.{#if grouped}{' '}The other servers of the group restart after it, one at a time, if they have new settings.{/if}</p>
     <p class="muted small">If OpenVPN does not come back within 30 seconds, the config it ran with before is restored and it is started again.</p>
     {#if cfg?.restart_method === 'SIGHUP'}
       <p class="hint">Restart uses SIGHUP (OpenVPN re-reads its config). If it drops privileges (user nobody), some changes need a full service restart.</p>
@@ -439,6 +439,7 @@
 </Dialog>
 
 <style>
+  .only-main { margin: 0 0 var(--space-2); }
   .remove-row { display: flex; gap: var(--space-4); align-items: center; justify-content: space-between; }
   @media (max-width: 600px) { .remove-row { flex-direction: column; align-items: stretch; } }
   .head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); margin-bottom: var(--space-5); }

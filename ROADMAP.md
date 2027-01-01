@@ -164,8 +164,8 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
 - [x] A warning when the vpn container stops applying changes (its sign of life every 10 s)
 - [x] Client files changed outside trapdoor (copied from another node, easyrsa by hand): the new CRL is
       put in use, revoked clients are disconnected, access rules follow changed addresses (#249, step 1)
-- [ ] A group of OpenVPN servers on several nodes with one list of clients (#249): only an idea, depends
-      on how step 1 works in practice
+- [x] Server groups: OpenVPN servers on several nodes with one list of clients and one profile per
+      client with every address; changes reach a server that was away as soon as it is back (#249)
 - [ ] easyrsa `vars`, the rest: key type and size (`EASYRSA_ALGO`, `_CURVE`, `_KEY_SIZE`) and
       digest (`EASYRSA_DIGEST`) for new keys; a `vars` file outside the PKI folder
       (`TD_EASYRSA_VARS`, openvpn-ui keeps it next to easyrsa)

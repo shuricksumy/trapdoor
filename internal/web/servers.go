@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -163,6 +164,9 @@ func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 				if c.NotAfter.Before(soon) {
 					sum.Expiring++
 				}
+			}
+			if sum.Group != nil { // a blocked client needs no profile
+				sum.Group.OldProfiles = slices.DeleteFunc(slices.Clone(sum.Group.OldProfiles), func(n string) bool { _, ok := usable[n]; return !ok })
 			}
 		}
 	default:
