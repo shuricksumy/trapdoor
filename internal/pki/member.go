@@ -175,3 +175,14 @@ func (s *Store) Replace(_ context.Context, snap Snapshot) error {
 	}
 	return nil
 }
+
+// RemoveMember takes back CreateMember. Files that were in dir before stay.
+func RemoveMember(dir string) {
+	if !exists(filepath.Join(dir, memberFile)) {
+		return
+	}
+	for _, f := range []string{"ca.crt", "index.txt", "crl.pem", memberFile} {
+		_ = os.Remove(filepath.Join(dir, f))
+	}
+	_ = os.RemoveAll(filepath.Join(dir, "certs_by_serial"))
+}

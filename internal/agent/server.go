@@ -128,7 +128,8 @@ func (s *Server) routes() http.Handler {
 	s.registerEmergencyRoutes(mux)
 	registerTools(mux)
 	registerShaping(mux, s.shaper())
-	return mux
+	s.registerGroupRoutes(mux)
+	return s.guardMember(mux)
 }
 
 // shaper keeps the server's speed limits (trapdoor-shaping.*), matched by

@@ -653,3 +653,38 @@ func (c *Client) SetShaping(ctx context.Context, in api.Shaping) (api.ShapingSta
 	err := c.doJSON(ctx, http.MethodPut, c.path("/shaping"), in, &out)
 	return out, err
 }
+
+// Group says whether the server is a member of a group, and its state.
+func (c *Client) Group(ctx context.Context) (api.GroupInfo, error) {
+	var out api.GroupInfo
+	err := c.doJSON(ctx, http.MethodGet, c.path("/group"), nil, &out)
+	return out, err
+}
+
+// GroupState is the clients of a group's main server.
+func (c *Client) GroupState(ctx context.Context) (api.GroupState, error) {
+	var out api.GroupState
+	err := c.doJSON(ctx, http.MethodGet, c.path("/group/state"), nil, &out)
+	return out, err
+}
+
+// SetGroupState gives a member the clients of the main server.
+func (c *Client) SetGroupState(ctx context.Context, st api.GroupState) (api.GroupInfo, error) {
+	var out api.GroupInfo
+	err := c.do(ctx, c.slow, http.MethodPut, c.path("/group/state"), st, &out)
+	return out, err
+}
+
+// GroupSeed is what a new member needs from the main server.
+func (c *Client) GroupSeed(ctx context.Context) (api.GroupSeed, error) {
+	var out api.GroupSeed
+	err := c.doJSON(ctx, http.MethodGet, c.path("/group/seed"), nil, &out)
+	return out, err
+}
+
+// JoinGroup sets a new server up as a member.
+func (c *Client) JoinGroup(ctx context.Context, req api.GroupJoin) (api.SetupResult, error) {
+	var out api.SetupResult
+	err := c.do(ctx, c.slow, http.MethodPost, c.path("/group/join"), req, &out)
+	return out, err
+}

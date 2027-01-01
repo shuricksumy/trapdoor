@@ -61,8 +61,8 @@ func (s *Server) caCert() *x509.Certificate {
 // CRLRenewBefore, is missing or cannot be read.
 func (s *Server) renewCRL(ctx context.Context, now time.Time) {
 	p := s.PKI()
-	if p == nil {
-		return
+	if _, member := s.member(); p == nil || member {
+		return // a member gets its CRL from the main server
 	}
 	file := filepath.Join(s.cfg.PKIDir, "crl.pem")
 	if lists, err := serverconf.ReadCRLFile(file); err == nil && len(lists) > 0 && lists[0].NextUpdate.After(now.Add(CRLRenewBefore)) {
