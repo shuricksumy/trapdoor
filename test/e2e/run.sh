@@ -37,7 +37,7 @@ fail() { echo "FAIL: $*" >&2; for f in "$WORK"/*.log; do echo "--- $f"; tail -20
 api() { curl -fsS -H "X-Trapdoor-Token: $TOKEN" "$@"; }
 
 export TD_AGENT_TOKEN=$TOKEN TD_AGENT_LISTEN=127.0.0.1:19090 \
-	TD_OPENVPN_DIR=$WORK TD_PKI_DIR=$WORK/pki TD_CRL_COPIES=- \
+	TD_OPENVPN_DIR=$WORK TD_PKI_DIR=$WORK/pki TD_CRL_COPIES=$WORK/crl-copy.pem \
 	TD_OPENVPN_MGMT=127.0.0.1:12080 TD_WIREGUARD=direct TD_WIREGUARD_DIR=/etc/wireguard \
 	TD_WEB_LISTEN=127.0.0.1:18080 TD_AGENT_URL=$API TD_DB_PATH=$WORK/td.db \
 	TD_WEB_API_TOKEN=e2e-web-token TD_POLL_INTERVAL=5s TD_TZ=UTC TD_COOKIE_SECURE=false
@@ -306,6 +306,37 @@ api "$API/v1/servers/openvpn/certs/alice/ovpn" >"$WORK/alice.ovpn"
 connect "$WORK/alice.ovpn" "$WORK/client4.log" || fail "renewed alice could not connect"
 connect "$WORK/alice-old.ovpn" "$WORK/client5.log" && fail "superseded profile still connected"
 
+log "clients kept on another node: its PKI is copied here, the agent follows without a restart"
+mkdir -p "$WORK/node1"
+cp -a "$WORK/pki" "$WORK/node1/pki"
+TD_AGENT_LISTEN=127.0.0.1:19091 TD_OPENVPN_DIR=$WORK/node1 TD_PKI_DIR=$WORK/node1/pki TD_CRL_COPIES=- \
+	TD_OPENVPN_MGMT=127.0.0.1:1 TD_WIREGUARD=off TD_FIREWALL=off "$BIN" agent >"$WORK/agent-node1.log" 2>&1 &
+NODE1=$!
+PIDS+=("$NODE1")
+API1=http://127.0.0.1:19091
+for _ in $(seq 50); do curl -fs "$API1/healthz" >/dev/null 2>&1 && break; sleep 0.1; done
+copy_pki() { (cd "$WORK/node1/pki" && tar cf - --exclude=.trapdoor.lock .) | tar xf - -C "$WORK/pki"; }
+api -d '{"name":"frank"}' "$API1/v1/servers/openvpn/certs" >/dev/null || fail "issue frank on node 1"
+copy_pki
+api "$API/v1/servers/openvpn/certs/frank/ovpn" >"$WORK/frank.ovpn" || fail "frank is not known here after the copy"
+openvpn --config "$WORK/frank.ovpn" --connect-retry-max unlimited >"$WORK/frank.log" 2>&1 &
+FRANK=$!
+PIDS+=("$FRANK")
+wait_for 20 online frank || fail "frank could not connect"
+sleep 21 # the agent has looked at the files since
+api -X POST "$API1/v1/servers/openvpn/certs/frank/revoke" >/dev/null || fail "revoke frank on node 1"
+online frank || fail "frank is gone before the copy"
+refusals=$(grep -c "CRL CHECK FAILED\|certificate revoked" "$WORK/server.log" || true)
+copy_pki
+wait_for 40 offline frank || fail "frank is still connected although node 1 revoked the certificate"
+refused_again() { (($(grep -c "CRL CHECK FAILED\|certificate revoked" "$WORK/server.log") > refusals)); }
+wait_for 30 refused_again || fail "frank's reconnect was not rejected by the copied CRL"
+offline frank || fail "frank came back"
+grep -q "client revoked outside trapdoor.*frank" "$WORK/agent.log" || fail "not in the agent's log"
+cmp "$WORK/pki/crl.pem" "$WORK/crl-copy.pem" || fail "the new CRL was not copied to TD_CRL_COPIES"
+kill "$FRANK" "$NODE1" 2>/dev/null || true
+log "frank, revoked on the other node, was disconnected here and cannot come back"
+
 log "passphrase key: profile carries the encrypted key"
 api -d '{"name":"bob","passphrase":"bobpass1"}' "$API/v1/servers/openvpn/certs" >/dev/null
 api "$API/v1/servers/openvpn/certs/bob/ovpn" >"$WORK/bob.ovpn"
@@ -423,6 +454,14 @@ fw '{"enabled":true,"default":"allow","rules":[{"to":"10.99.0.0/24","action":"de
 fw '{"enabled":true,"default":"deny","rules":[{"to":"10.99.0.1","action":"allow"},{"to":"10.99.0.0/24","action":"deny"}]}' >/dev/null
 wait_for 5 nsping || fail "the server's allow rule ahead of the VPN network's block does not win"
 log "switch-style rules for all clients: server, VPN network, default"
+fw '{"enabled":true,"default":"allow","rules":[{"client":"alice","to":"192.168.55.0/24","action":"deny"}]}' >/dev/null
+rule_for() { iptables -S TD-FWD | has -- "-s $1/32 -d 192.168.55.0/24"; }
+rule_for 10.99.0.50 || fail "alice's rule missing: $(iptables -S TD-FWD)"
+sed -i 's/10\.99\.0\.50/10.99.0.51/' "$WORK/ccd/alice"
+wait_for 70 rule_for 10.99.0.51 || fail "the rule did not follow the address changed in her ccd file: $(iptables -S TD-FWD)"
+sed -i 's/10\.99\.0\.51/10.99.0.50/' "$WORK/ccd/alice"
+wait_for 70 rule_for 10.99.0.50 || fail "the rule did not follow her address back: $(iptables -S TD-FWD)"
+log "the access rules follow a fixed address that is changed in the ccd file"
 fw '{"enabled":false,"default":"deny","rules":[]}' >/dev/null
 wait_for 5 nsping || fail "ping blocked although the rules are off"
 [[ $(iptables -S TD-FWD | tail -1) == "-A TD-FWD -j RETURN" ]] || fail "disabled chain: $(iptables -S TD-FWD)"

@@ -162,6 +162,10 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
 - [x] A notice in the Admin area when a newer release is out (one request a day to GitHub, can be turned off)
 - [x] Check a backup without restoring it: passphrase, every byte, and what is inside
 - [x] A warning when the vpn container stops applying changes (its sign of life every 10 s)
+- [x] Client files changed outside trapdoor (copied from another node, easyrsa by hand): the new CRL is
+      put in use, revoked clients are disconnected, access rules follow changed addresses (#249, step 1)
+- [ ] A group of OpenVPN servers on several nodes with one list of clients (#249): only an idea, depends
+      on how step 1 works in practice
 - [ ] easyrsa `vars`, the rest: key type and size (`EASYRSA_ALGO`, `_CURVE`, `_KEY_SIZE`) and
       digest (`EASYRSA_DIGEST`) for new keys; a `vars` file outside the PKI folder
       (`TD_EASYRSA_VARS`, openvpn-ui keeps it next to easyrsa)

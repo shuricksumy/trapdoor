@@ -67,6 +67,9 @@ type Server struct {
 	dcoAt time.Time
 	dcoOn bool
 
+	filesMu sync.Mutex // see clientfiles.go; taken before fwMu
+	files   clientFiles
+
 	emOnce sync.Once
 	em     *emergency // use emergency()
 
