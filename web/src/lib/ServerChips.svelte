@@ -24,7 +24,7 @@
     const sum = summaryOf(s.id);
     return { st: serverState(sum ?? s), sum };
   };
-  const online = (sum) => (sum && serverState(sum).key === 'ok' ? String(sum.connected) : '');
+  const online = (sum) => (sum && ['ok', 'warn'].includes(serverState(sum).key) && sum.pki_ready ? String(sum.connected) : '');
 
   function pick(id) {
     open = false;

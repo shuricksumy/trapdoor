@@ -4,6 +4,7 @@
   import { navigate, readOnly, selectServer, servers, toast } from '../lib/state.svelte.js';
   import { bytes, listenText } from '../lib/format.js';
   import Dialog from '../lib/Dialog.svelte';
+  import GroupCard from '../lib/GroupCard.svelte';
   import PurposeDialog from '../lib/PurposeDialog.svelte';
   import { machines, typeNames, where } from '../lib/location.js';
 
@@ -47,8 +48,10 @@
   // Groups: machine › node, the own node first (also nodes that do not answer).
   const groups = $derived.by(() => {
     if (!list) return [];
-    return machines().flatMap((m) => m.nodes.map((n) => ({ key: n.key, node: n, items: list.filter((s) => (s.host ?? '') === n.key) })));
+    return machines().flatMap((m) => m.nodes.map((n) => ({ key: n.key, node: n, items: list.filter((s) => !s.group && (s.host ?? '') === n.key) })));
   });
+  const serverGroups = $derived((list ?? []).filter((s) => s.group));
+  const groupsOn = (key) => serverGroups.filter((s) => s.group.servers.some((m) => (m.host ?? '') === key)).map((s) => s.group.name);
 
   function open(s, path = '/overview') {
     selectServer(s.id);
@@ -120,6 +123,8 @@
   {/if}
 {/if}
 
+{#each serverGroups as s (s.id)}<GroupCard sv={s} onchange={load} onopen={open} />{/each}
+
 {#each groups as g (g.key)}
   <section class="panel group">
     <div class="panel-head">
@@ -133,7 +138,7 @@
     {#if !list}
       <p class="panel-body muted">Loading…</p>
     {:else if g.items.length === 0}
-      <p class="panel-body muted">{g.node.error ? 'Its servers are not shown while it does not answer.' : 'No servers.'}</p>
+      <p class="panel-body muted">{g.node.error ? 'Its servers are not shown while it does not answer.' : groupsOn(g.key).length ? `Its OpenVPN server is in the group ${groupsOn(g.key).join(', ')}, above.` : 'No servers.'}</p>
     {:else}
       <div class="table-wrap">
         <table class="servers">

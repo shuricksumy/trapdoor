@@ -4,6 +4,8 @@
   import { bytes, duration, dateTime } from '../lib/format.js';
   import { toast, currentServer } from '../lib/state.svelte.js';
   import { clientPage } from '../lib/client.js';
+  import { isGroup, memberName } from '../lib/group.js';
+  import { nodeOf } from '../lib/location.js';
   import { loadClientNames, clientName, clientTitle } from '../lib/names.svelte.js';
   import Pager from '../lib/Pager.svelte';
   import FailedAttempts from '../lib/FailedAttempts.svelte';
@@ -11,6 +13,7 @@
   import { paginate, savedSize } from '../lib/pager.js';
 
   const kickable = $derived(!['wireguard', 'amneziawg'].includes(currentServer()?.type));
+  const group = $derived(isGroup(currentServer()) ? currentServer().group : null);
   let live = $state(null);
   let error = $state('');
   let recent = $state([]);
@@ -66,6 +69,7 @@
         <thead>
           <tr>
             <th>Client</th>
+            {#if group}<th>Server</th>{/if}
             <th>VPN address</th>
             <th class="hide-s">Connected from</th>
             <th>Online for</th>
@@ -79,6 +83,7 @@
           {#each live.sessions as s (s.client_id)}
             <tr class:emergency={s.emergency}>
               <td><a class="pill {s.emergency ? 'bad' : 'ok'}" href={clientPage(s.name)} title={clientTitle(s.name)}>{clientName(s.name)}</a>{#if s.emergency}<span class="em-note">Emergency access</span>{/if}</td>
+              {#if group}<td>{memberName(group, s.server, (h) => nodeOf(h).name)}</td>{/if}
               <td class="mono">{s.virtual_address}</td>
               <td class="mono hide-s faint">{s.real_address}</td>
               <td title={dateTime(s.connected_since)}>{duration((now - new Date(s.connected_since)) / 1000)}</td>

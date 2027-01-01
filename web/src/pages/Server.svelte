@@ -1,8 +1,8 @@
 <script>
   import Fold from '../lib/Fold.svelte';
-  import { onMount } from 'svelte';
-  import { api, reloadServers } from '../lib/api.js';
-  import { toast, route, setQuery, navigate, servers, selectServer, currentServer, readOnly } from '../lib/state.svelte.js';
+  import { onMount, tick } from 'svelte';
+  import { api, loadSummaries, poll, reloadServers } from '../lib/api.js';
+  import { toast, route, setQuery, navigate, servers, selectServer, currentServer, readOnly, summaryOf } from '../lib/state.svelte.js';
   import { dateTime, listenText } from '../lib/format.js';
   import { lineDiff } from '../lib/diff.js';
   import Dialog from '../lib/Dialog.svelte';
@@ -10,7 +10,9 @@
   import ServerScripts from '../lib/ServerScripts.svelte';
   import ClientTemplate from '../lib/ClientTemplate.svelte';
   import PKISettings from '../lib/PKISettings.svelte';
-  import { where } from '../lib/location.js';
+  import { nodeOf, where } from '../lib/location.js';
+  import { isGroup } from '../lib/group.js';
+  import GroupCard from '../lib/GroupCard.svelte';
 
   let cfg = $state(null); // last loaded server config
   let loadError = $state('');
@@ -25,7 +27,30 @@
   let saveError = $state('');
 
   // Servers added in trapdoor can be removed; the first one cannot.
-  const removable = $derived(!!servers.current && servers.current !== 'openvpn');
+  const removable = $derived(!!servers.current && servers.current !== 'openvpn' && !currentServer()?.group);
+
+  // A group: this server and others with the same clients.
+  const sum = $derived(summaryOf(servers.current));
+  const grouped = $derived(isGroup(sum ?? currentServer()));
+  onMount(() => poll(loadSummaries, 10000));
+  let card = $state();
+  let making = $state({ open: false, name: '', busy: false });
+  async function makeGroup(e) {
+    e.preventDefault();
+    making.busy = true;
+    try {
+      await api('/groups', { method: 'POST', body: { name: making.name.trim(), main: servers.current } });
+      await Promise.all([loadSummaries(), reloadServers()]);
+      making.open = false;
+      await tick();
+      window.scrollTo(0, 0);
+      card?.add();
+    } catch (err) {
+      toast(err.message, 'bad');
+    } finally {
+      making.busy = false;
+    }
+  }
   let remove = $state({ open: false, busy: false });
   async function doRemove() {
     const id = servers.current;
@@ -159,10 +184,12 @@
 <header class="head">
   <div>
     <h1>Server</h1>
-    <p class="muted">OpenVPN's server.conf. Changes are checked by OpenVPN before they are saved.</p>
+    <p class="muted">OpenVPN's server.conf. Changes are checked by OpenVPN before they are saved.{#if grouped} They are for every server of the group; port and VPN network are the main server's.{/if}</p>
   </div>
   <button class="btn" onclick={() => (restart = { open: true, busy: false, result: null })}>Restart OpenVPN</button>
 </header>
+
+{#if sum?.group}<GroupCard bind:this={card} sv={sum} onchange={loadSummaries} />{/if}
 
 {#if loadError}<div class="banner bad" role="alert">Could not load server.conf: {loadError}</div>{/if}
 
@@ -314,9 +341,19 @@
 
 <PKISettings />
 
+{#if grouped}<p class="muted small">Scripts and backup: the main server only, on node {nodeOf(currentServer()).name}.</p>{/if}
 <ServerScripts />
 
 <ServerBackup />
+
+{#if currentServer() && !currentServer().group && currentServer().pki_ready}
+  <Fold id="group" title="Server group" summary="the same clients on a second server">
+    <div class="panel-body remove-row">
+      <p class="muted">Puts a second OpenVPN server on another node, with the same clients. Each client gets one profile with both addresses: when one server is down, it connects to the other. Clients, settings and access rules are then changed in one place.</p>
+      <button class="btn" onclick={() => (making = { open: true, name: currentServer().name, busy: false })}>Make a group</button>
+    </div>
+  </Fold>
+{/if}
 
 {#if removable}
   <Fold id="remove" title="Remove server" summary="stops this OpenVPN server; its certificates are kept">
@@ -326,6 +363,16 @@
     </div>
   </Fold>
 {/if}
+
+<Dialog bind:open={making.open} title="Make a server group">
+  <form id="make-group" onsubmit={makeGroup}>
+    <label class="field"><span>Name of the group</span><input bind:value={making.name} maxlength="60" required /><span class="hint">Shown instead of this server's name. Nothing changes for the clients until you add a server.</span></label>
+  </form>
+  {#snippet actions()}
+    <button class="btn" onclick={() => (making.open = false)}>Cancel</button>
+    <button class="btn primary" type="submit" form="make-group" disabled={making.busy || !making.name.trim()}>{making.busy ? 'One moment…' : 'Next: add a server'}</button>
+  {/snippet}
+</Dialog>
 
 <Dialog bind:open={remove.open} title="Remove this server?">
   <p><strong>OpenVPN {currentServer()?.name}</strong> ({currentServer()?.id}) on <strong>{where(currentServer())}</strong> stops, and devices using it can no longer connect.</p>
@@ -367,7 +414,7 @@
       <p class="banner bad">{restart.result.error}</p>
     {/if}
   {:else}
-    <p>Every client is disconnected and reconnects within a few seconds.</p>
+    <p>Every client {grouped ? 'of the main server ' : ''}is disconnected and reconnects within a few seconds.{#if grouped} The other servers of the group restart after it, one at a time, if they have new settings.{/if}</p>
     <p class="muted small">If OpenVPN does not come back within 30 seconds, the config it ran with before is restored and it is started again.</p>
     {#if cfg?.restart_method === 'SIGHUP'}
       <p class="hint">Restart uses SIGHUP (OpenVPN re-reads its config). If it drops privileges (user nobody), some changes need a full service restart.</p>

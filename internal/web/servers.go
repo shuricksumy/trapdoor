@@ -122,6 +122,11 @@ func (s *Server) handleTraffic(w http.ResponseWriter, r *http.Request) {
 // summarize fills in the client counts of one server.
 func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 	a := s.Agent.Server(sum.ID)
+	if sum.Group != nil && sum.PKIReady {
+		if t, err := a.ClientTemplate(ctx); err == nil {
+			sum.Group.Servers[0].Remote = firstRemote(t.Raw)
+		}
+	}
 	usable := map[string]string{} // clients that can connect → display name
 	switch sum.Type {
 	case api.TypeOpenVPN:

@@ -2,10 +2,12 @@
   // One client of the selected server: is it online, its traffic and uptime,
   // its profile, network, limits, addresses and refused attempts, and every
   // action. The same page for OpenVPN, WireGuard and AmneziaWG.
+  import { nodeOf } from '../lib/location.js';
+  import { isGroup, memberName } from '../lib/group.js';
   import { onMount } from 'svelte';
   import { api, apiURL, poll } from '../lib/api.js';
   import { bytes, date, dateTime, relative } from '../lib/format.js';
-  import { currentServer, emergencyFor, navigate, readOnly, route, servers, settings } from '../lib/state.svelte.js';
+  import { currentServer, emergencyFor, navigate, readOnly, route, servers, settings, summaryOf } from '../lib/state.svelte.js';
   import { setClientNames } from '../lib/names.svelte.js';
   import { clientDays, clientPills, historyClock, ipOf, loginText, networkOf } from '../lib/client.js';
   import { certAction, loadOwners, setInfo, setNotify } from '../lib/clientActions.js';
@@ -70,6 +72,7 @@
   const exists = $derived(!!cert || !!peer);
   const label = $derived(cert?.notes || peer?.notes || name);
   const online = $derived(live.length > 0);
+  const group = $derived(isGroup(summaryOf(servers.current) ?? currentServer()) ? (summaryOf(servers.current) ?? currentServer()).group : null);
   const em = $derived(emergencyFor(name));
   const pills = $derived(clientPills({ cert, peer, online, alwaysOn: info.always_on, warnDays: settings.expiryWarnDays }));
   const usable = $derived(cert ? cert.status === 'valid' : !!peer && !peer.disabled);
@@ -212,6 +215,8 @@
         <h1>{label}</h1>
         <p class="sub">
           {#each pills as p (p.label)}<span class="pill {p.tone}">{p.label}</span>{/each}
+          {#if group && online}<span class="muted small">on {[...new Set(live.map((l) => memberName(group, l.server, (h) => nodeOf(h).name)))].join(', ')}</span>{/if}
+          {#if group?.old_profiles?.includes(name) && usable}<span class="pill warn" title="Its profile does not have every server of the group">Needs the new profile</span>{/if}
           {#if info.always_on}<span class="tag" title="It should always be online">Always on</span>{/if}
           {#if em}<span class="pill bad">Emergency access, {timeLeft(em.until, now)} left</span>{/if}
           {#if label !== name}<span class="mono faint small" title="Config name">{name}</span>{/if}

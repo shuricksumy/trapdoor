@@ -452,6 +452,16 @@ var remoteLine = regexp.MustCompile(`^\s*remote\s`)
 // answer; OpenVPN's default is two minutes.
 const pollLine = "server-poll-timeout 10"
 
+// firstRemote is the main server's "remote" line.
+func firstRemote(raw string) string {
+	for _, l := range strings.Split(raw, "\n") {
+		if remoteLine.MatchString(l) {
+			return strings.Join(strings.Fields(l), " ")
+		}
+	}
+	return ""
+}
+
 // addRemote puts a server's line after the last "remote" line.
 func addRemote(raw, remote string, poll bool) (string, error) {
 	lines := strings.Split(strings.TrimRight(raw, "\n"), "\n")

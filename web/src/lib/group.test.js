@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { groupNotes, groupState, isGroup, memberName, newMember, nextSubnet, oldProfilesText, remoteText } from './group.js';
+
+const main = { id: 'openvpn', type: 'openvpn', main: true, synced: true, pki_ready: true, openvpn_version: '2.7', subnet: '10.8.0.0/24' };
+const two = { id: 'vps.openvpn', type: 'openvpn', host: 'vps', synced: true, pki_ready: true, openvpn_version: '2.7', subnet: '10.9.0.0/24' };
+const group = (...servers) => ({ id: 1, name: 'Home', servers, old_profiles: [] });
+const name = (id) => (id === 'openvpn' ? 'main' : 'vps');
+
+test('a group runs while one server does', () => {
+  assert.equal(groupState(group(main, two)).key, 'ok');
+  assert.deepEqual(groupState(group({ ...main, stopped: true }, two)), { key: 'warn', label: '1 of 2 running' });
+  assert.equal(groupState(group({ ...main, stopped: true }, { ...two, stopped: true })).key, 'off');
+  assert.equal(groupState(group({ ...main, stopped: true }, { ...two, openvpn_version: '' })).key, 'bad');
+  assert.equal(isGroup({ group: group(main) }), false);
+  assert.equal(isGroup({ group: group(main, two) }), true);
+  assert.equal(isGroup({}), false);
+});
+
+test('the revoked client comes before everything else', () => {
+  const away = { ...two, synced: false, sync_error: 'no answer', restart_pending: true };
+  assert.deepEqual(groupNotes(group(main, two), name), []);
+  assert.match(groupNotes(group(main, away), name)[0].text, /^vps does not have the latest changes: no answer/);
+  const notes = groupNotes(group(main, { ...away, still_accepts: ['old-laptop'] }), name, () => 'Old laptop');
+  assert.equal(notes[0].tone, 'bad');
+  assert.match(notes[0].text, /^Old laptop can still connect to vps/);
+  assert.equal(notes.length, 2);
+});
+
+test('old profiles', () => {
+  assert.equal(oldProfilesText(group(main, two)), '');
+  assert.match(oldProfilesText({ ...group(main, two), old_profiles: ['a'] }), /^1 client needs a new profile/);
+  assert.match(oldProfilesText({ ...group(main, two), old_profiles: ['a', 'b'] }), /^2 clients need/);
+  assert.equal(oldProfilesText({ ...group(main), old_profiles: ['a'] }), '');
+});
+
+test('a new server: where, which port and which network', () => {
+  const list = [{ ...main, group: group(main, two) }, { id: 'wg0', type: 'wireguard', subnet: '10.10.0.0/24' }, { id: 'eu.openvpn', host: 'eu', type: 'openvpn', pki_ready: false }];
+  assert.equal(nextSubnet(list, main), '10.11.0.0/24');
+  assert.equal(nextSubnet([], { subnet: '10.0.0.0/8' }), '10.8.0.0/16');
+  assert.deepEqual(newMember(list, 'eu'), { server: 'eu.openvpn', id: '', port: 1194 });
+  assert.deepEqual(newMember(list, 'vps'), { server: '', id: 'ovpn0', port: 1195 });
+  assert.equal(memberName(list[0].group, 'vps.openvpn', (h) => h || 'main'), 'vps');
+  const same = group(main, { ...two, id: 'ovpn0', host: undefined });
+  assert.equal(memberName(same, 'ovpn0', () => 'main'), 'main (ovpn0)');
+  assert.equal(remoteText('remote vpn.example.com 1194 udp'), 'vpn.example.com:1194');
+});

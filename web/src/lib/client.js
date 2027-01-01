@@ -108,6 +108,7 @@ export function clientRows(list, ctx = {}, now = Date.now()) {
         item: c,
         online: !!s,
         since: s?.connected_since ?? null,
+        server: s?.server ?? '', // in a group: where it is connected
         lastSeen: seen.get(c.name)?.last_seen ?? null,
         address: (cert ? s?.virtual_address || ctx.staticIPs?.[c.name] : c.address) || '',
         traffic: m ? m.upload + m.download : 0,
