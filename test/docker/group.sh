@@ -15,6 +15,8 @@ P=tdgroup
 TOKEN=group-web-token
 
 log() { echo "==> $((SECONDS))s $*"; }
+# As in smoke.sh: reads everything, so pipefail does not see a closed pipe.
+has() { grep "$@" | cat >/dev/null; }
 dc() { docker compose -f "$WORK/docker-compose.yml" --project-directory "$WORK" -p $P "$@"; }
 fail() {
 	echo "FAIL: $*" >&2
@@ -96,7 +98,7 @@ until_ok 40 member office.openvpn synced True || fail "office not in sync"
 
 log "one profile with both servers"
 for c in alice bob; do client $c; done
-grep -A1 "^remote vpn-main 1194" "$WORK/alice.ovpn" | grep -q "^remote vpn-office 1194" || fail "profile: $(grep remote "$WORK/alice.ovpn")"
+grep -A1 "^remote vpn-main 1194" "$WORK/alice.ovpn" | has "^remote vpn-office 1194" || fail "profile: $(grep remote "$WORK/alice.ovpn")"
 until_ok 40 on alice openvpn || fail "alice not on main"
 until_ok 40 on bob openvpn || fail "bob not on main"
 until_ok 15 docker exec $P-alice ping -c 2 -W 2 10.71.0.1 || fail "no traffic to main"
@@ -107,7 +109,7 @@ api POST /servers/openvpn/stop >/dev/null || fail "stop main"
 until_ok 180 on alice office.openvpn || fail "alice did not move"
 echo "    alice was on office after $((SECONDS - T)) s"
 until_ok 60 on bob office.openvpn || fail "bob did not move"
-has_ip() { docker exec $P-alice ip -4 addr show tun0 | grep -q "10.72.0.50/24"; } # the device is opened again after the session is there
+has_ip() { docker exec $P-alice ip -4 addr show tun0 | has "10.72.0.50/24"; } # the device is opened again after the session is there
 until_ok 15 has_ip || fail "alice's address: $(docker exec $P-alice ip -4 addr show tun0)"
 until_ok 15 docker exec $P-alice ping -c 2 -W 2 10.72.0.1 || fail "no traffic to office"
 api POST /servers/openvpn/start >/dev/null || fail "start main"
@@ -129,13 +131,14 @@ member office.openvpn still_accepts None || fail "still said"
 # Straight to office: after main's refusal he would wait a minute before he tries it.
 grep -v "^remote vpn-main" "$WORK/bob.ovpn" >"$WORK/bob2.ovpn" && cat "$WORK/bob2.ovpn" >"$WORK/bob.ovpn"
 docker restart -t 1 $P-bob >/dev/null
-until_ok 60 sh -c "docker compose -p $P logs vpn-office 2>&1 | grep -q 'certificate revoked'" || fail "bob was not refused on office"
+refused() { dc logs vpn-office 2>&1 | has "certificate revoked"; }
+until_ok 60 refused || fail "bob was not refused on office"
 on bob "" || fail "bob is connected"
 
 log "settings changed on main reach office, both restart"
 V=$(ask /servers/openvpn/server/config "json.dumps({'base_version': d['version'], 'settings': dict(d['settings'], dns=['9.9.9.9'])})")
 api PUT /servers/openvpn/server/config "$V" >/dev/null || fail "save settings"
-api POST /servers/openvpn/server/restart '{"rollback":true}' | grep -q '"ok":true' || fail "restart"
+api POST /servers/openvpn/server/restart '{"rollback":true}' | has '"ok":true' || fail "restart"
 dns() { dc exec -T vpn-office grep -q 'dhcp-option DNS 9.9.9.9' /etc/openvpn/server.conf; }
 until_ok 60 dns || fail "office has the old settings: $(dc exec -T vpn-office cat /etc/openvpn/server.conf)"
 until_ok 90 member office.openvpn restart_pending None || fail "office did not restart"
