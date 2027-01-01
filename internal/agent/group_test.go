@@ -1,0 +1,326 @@
+package agent
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/shuricksumy/trapdoor/internal/api"
+	"github.com/shuricksumy/trapdoor/internal/config"
+	"github.com/shuricksumy/trapdoor/internal/pki"
+)
+
+const groupConf = `port 1194
+proto udp
+dev tun
+topology subnet
+server 10.8.0.0 255.255.255.0
+ca pki/ca.crt
+cert pki/issued/server.crt
+key pki/private/server.key
+dh none
+crl-verify crl.pem
+tls-crypt ta.key
+client-config-dir ccd
+push "dhcp-option DNS 10.8.0.1"
+management 127.0.0.1 2080
+verb 3
+`
+
+// groupServer is a server behind its HTTP API; without conf it is not set up.
+func groupServer(t *testing.T, conf string) (c *Client, dir string, fm *fakeMgmt) {
+	t.Helper()
+	dir = t.TempDir()
+	cfg := config.Agent{Token: "secret", OpenVPNDir: dir, PKIDir: filepath.Join(dir, "pki"), CCDDir: filepath.Join(dir, "ccd"),
+		MgmtAddr: "127.0.0.1:2099", CRLCopies: []string{filepath.Join(dir, "crl.pem")}, Firewall: FirewallFile}
+	var p pki.PKI
+	if conf != "" {
+		store, err := pki.Init(cfg.PKIDir, pki.InitOptions{}, pki.Options{CRLCopies: cfg.CRLCopies})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Issue(context.Background(), pki.IssueRequest{Name: "server", Kind: pki.KindServer}); err != nil {
+			t.Fatal(err)
+		}
+		p = store
+		writeFiles(t, dir, map[string]string{"server.conf": conf, "ta.key": "static key\n", "ccd/.keep": ""})
+	}
+	fm = &fakeMgmt{}
+	s := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), p)
+	s.mgmt, s.restartWait = fm, 50*time.Millisecond
+	srv := httptest.NewServer(serve(s))
+	t.Cleanup(srv.Close)
+	return NewClient(srv.URL, "secret", 10*time.Second).Server(DefaultServerID), dir, fm
+}
+
+func writeFiles(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, data := range files {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func fileText(t *testing.T, parts ...string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(parts...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func joinReq(t *testing.T, main *Client) api.GroupJoin {
+	t.Helper()
+	st, err := main.GroupState(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return api.GroupJoin{Port: 1195, Proto: "tcp", Subnet: "10.9.0.0/24", State: st}
+}
+
+func TestGroup(t *testing.T) {
+	ctx := context.Background()
+	main, mainDir, _ := groupServer(t, groupConf)
+	for _, n := range []string{"alice", "bob"} {
+		if _, err := main.IssueCert(ctx, api.IssueCertRequest{Name: n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFiles(t, mainDir, map[string]string{
+		"ccd/alice":              "#TD_NOTE: PC at 10.8.0.11\nifconfig-push 10.8.0.11 255.255.255.0\npush \"route 192.168.5.0 255.255.255.0\"\n",
+		"trapdoor-firewall.json": `{"enabled":true,"default":"deny","rules":[{"client":"alice","to":"10.8.0.0/24","action":"allow"},{"to":"10.8.0.1","action":"allow"},{"to":"192.168.5.0/24","action":"allow"}]}`,
+	})
+
+	member, dir, fm := groupServer(t, "")
+	res, err := member.JoinGroup(ctx, joinReq(t, main))
+	if err != nil || !res.Running {
+		t.Fatalf("join: %+v, %v", res, err)
+	}
+	conf := fileText(t, dir, "server.conf")
+	for _, want := range []string{"port 1195\n", "proto tcp-server\n", "server 10.9.0.0 255.255.255.0\n", "ca pki/ca.crt\n", "cert group-server.crt\n",
+		"key group-server.key\n", "tls-crypt group-tls.key\n", "crl-verify crl.pem\n", "management 127.0.0.1 2099\n", `push "dhcp-option DNS 10.9.0.1"`, "client-config-dir ccd\n"} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("server.conf has no %q:\n%s", want, conf)
+		}
+	}
+	if got := fileText(t, dir, "ccd/alice"); got != "#TD_NOTE: PC at 10.8.0.11\nifconfig-push 10.9.0.11 255.255.255.0\npush \"route 192.168.5.0 255.255.255.0\"\n" {
+		t.Errorf("ccd/alice:\n%s", got)
+	}
+	fw, err := member.Firewall(ctx)
+	if err != nil || fmt.Sprint(fw.Policy.Rules[0].To, fw.Policy.Rules[1].To, fw.Policy.Rules[2].To) != fmt.Sprint("10.9.0.0/24", "10.9.0.1/32", "192.168.5.0/24") {
+		t.Errorf("access rules: %+v, %v", fw.Policy, err)
+	}
+	if r := fileText(t, dir, "trapdoor-firewall.rules"); !strings.Contains(r, "-s 10.9.0.11/32 -d 10.9.0.0/24") {
+		t.Errorf("rules:\n%s", r)
+	}
+	// No private key but the server's own.
+	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && filepath.Base(p) != "group-server.key" && strings.Contains(fileText(t, p), "PRIVATE KEY") {
+			t.Errorf("a private key on the member: %s", p)
+		}
+		return nil
+	})
+
+	// Changes come from the main server only.
+	_, issue := member.IssueCert(ctx, api.IssueCertRequest{Name: "carol"})
+	_, revoke := member.RevokeCert(ctx, "alice")
+	_, net := member.SetClientNetwork(ctx, "alice", api.ClientNetwork{})
+	_, rules := member.SetFirewall(ctx, api.FirewallPolicy{Default: "allow"})
+	for what, err := range map[string]error{"issue": issue, "revoke": revoke, "remove": member.RemoveCert(ctx, "alice"), "network": net, "rules": rules} {
+		if !IsStatus(err, http.StatusConflict) {
+			t.Errorf("%s on a member: %v, want 409", what, err)
+		}
+	}
+	if n, err := member.KillName(ctx, "alice"); err != nil || n != 1 {
+		t.Errorf("disconnect on a member: %d, %v", n, err)
+	}
+
+	// Revoke, remove and add on the main server.
+	fm.killed = nil
+	if _, err := main.RevokeCert(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if err := main.RemoveCert(ctx, "bob"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := main.IssueCert(ctx, api.IssueCertRequest{Name: "carol"}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := main.GroupState(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := member.Group(ctx); err != nil || !info.Member || info.Hash == st.Hash {
+		t.Errorf("before: %+v, %v", info, err)
+	}
+	if _, err := member.SetGroupState(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := member.Group(ctx); err != nil || info.Hash != st.Hash {
+		t.Errorf("after: %+v, %v; want %s", info, err, st.Hash)
+	}
+	if again, _ := main.GroupState(ctx); again.Hash != st.Hash {
+		t.Error("the state's hash changes by itself")
+	}
+	if len(fm.killed) != 2 || !strings.Contains(fmt.Sprint(fm.killed), "alice") || !strings.Contains(fmt.Sprint(fm.killed), "bob") {
+		t.Errorf("disconnected %v, want alice and bob", fm.killed)
+	}
+	if fileText(t, dir, "crl.pem") != fileText(t, mainDir, "crl.pem") {
+		t.Error("the CRL OpenVPN reads is not the main server's")
+	}
+	if c, err := member.GetCert(ctx, "carol"); err != nil || c.Status != api.CertValid {
+		t.Errorf("carol: %+v, %v", c, err)
+	}
+}
+
+func TestGroupJoinRefused(t *testing.T) {
+	ctx := context.Background()
+	main, _, _ := groupServer(t, groupConf)
+	good := joinReq(t, main)
+	member, dir, _ := groupServer(t, "")
+	writeFiles(t, dir, map[string]string{"pki/vars": "set_var EASYRSA_CERT_EXPIRE 90\n"})
+
+	overlap, script, wide := good, good, good
+	overlap.Subnet = "10.8.0.0/16"
+	script.State.Seed.ServerConf += "client-connect /etc/openvpn/check.sh\n"
+	wide.Subnet = "10.9.0.0/29"
+	wide.State.CCD = map[string]string{"alice": "ifconfig-push 10.8.0.11 255.255.255.0\n"}
+	for what, req := range map[string]api.GroupJoin{"same network": overlap, "a script": script, "a small network": wide} {
+		if _, err := member.JoinGroup(ctx, req); err == nil {
+			t.Errorf("joined with %s", what)
+		}
+		if _, err := os.Stat(filepath.Join(dir, "server.conf")); err == nil {
+			t.Fatalf("server.conf written in spite of %s", what)
+		}
+	}
+	// Nothing in the way of a good try, and the file from before is still there.
+	if _, err := member.JoinGroup(ctx, good); err != nil {
+		t.Fatalf("join after refusals: %v", err)
+	}
+	if !strings.Contains(fileText(t, dir, "pki/vars"), "90") {
+		t.Error("pki/vars is gone")
+	}
+	if _, err := member.JoinGroup(ctx, good); !IsStatus(err, http.StatusConflict) {
+		t.Errorf("joined twice: %v", err)
+	}
+	if _, err := member.GroupState(ctx); err == nil {
+		t.Error("a member acts as main server")
+	}
+	if _, err := main.SetGroupState(ctx, good.State); !IsStatus(err, http.StatusConflict) {
+		t.Errorf("a server with its own clients took others: %v", err)
+	}
+}
+
+func TestGroupLeave(t *testing.T) {
+	ctx := context.Background()
+	main, mainDir, _ := groupServer(t, groupConf)
+	if _, err := main.IssueCert(ctx, api.IssueCertRequest{Name: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	writeFiles(t, mainDir, map[string]string{
+		"ccd/alice":              "ifconfig-push 10.8.0.11 255.255.255.0\n",
+		"trapdoor-firewall.json": `{"enabled":true,"default":"deny","rules":[{"client":"alice","to":"10.8.0.1","action":"allow"}]}`,
+	})
+	if err := main.LeaveGroup(ctx); !IsStatus(err, http.StatusConflict) {
+		t.Errorf("the main server left: %v", err)
+	}
+	member, dir, fm := groupServer(t, "")
+	if _, err := member.JoinGroup(ctx, joinReq(t, main)); err != nil {
+		t.Fatal(err)
+	}
+	if err := member.LeaveGroup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(fm.sigs) != "[SIGTERM]" {
+		t.Errorf("signals %v", fm.sigs)
+	}
+	for _, f := range []string{"server.conf", "ccd/alice", "pki/ca.crt", "pki/index.txt", "group-server.key", "group-tls.key", "trapdoor-firewall.json", "trapdoor-group.json"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+			t.Errorf("%s is still there", f)
+		}
+	}
+	if r := fileText(t, dir, "trapdoor-firewall.rules"); strings.Contains(r, "10.9.0.11") || strings.Contains(r, "DROP") {
+		t.Errorf("access rules after leaving:\n%s", r)
+	}
+	if info, err := member.Group(ctx); err != nil || info.Member {
+		t.Errorf("after: %+v, %v", info, err)
+	}
+	// It can join again.
+	if _, err := member.JoinGroup(ctx, joinReq(t, main)); err != nil {
+		t.Errorf("join again: %v", err)
+	}
+}
+
+func TestGroupSettings(t *testing.T) {
+	ctx := context.Background()
+	main, mainDir, _ := groupServer(t, groupConf)
+	if _, err := main.IssueCert(ctx, api.IssueCertRequest{Name: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	member, dir, _ := groupServer(t, "")
+	join := joinReq(t, main)
+	join.Proto = "udp" // as the main one
+	if _, err := member.JoinGroup(ctx, join); err != nil {
+		t.Fatal(err)
+	}
+	give := func() api.GroupInfo {
+		t.Helper()
+		st, err := main.GroupState(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := member.SetGroupState(ctx, st)
+		if err != nil || info.Hash != st.Hash {
+			t.Fatalf("state: %+v, %v", info, err)
+		}
+		return info
+	}
+	raw := groupConf
+	if _, err := member.SaveServerConfig(ctx, api.ServerConfigUpdate{Raw: &raw}); !IsStatus(err, http.StatusConflict) {
+		t.Errorf("server.conf changed on a member: %v", err)
+	}
+
+	// A new DNS server on the main one; port and network stay the member's.
+	if info := give(); info.RestartPending || info.ConfigError != "" {
+		t.Errorf("nothing changed: %+v", info)
+	}
+	writeFiles(t, mainDir, map[string]string{"server.conf": groupConf + "push \"dhcp-option DNS 9.9.9.9\"\n"})
+	if info := give(); !info.RestartPending || info.ConfigError != "" {
+		t.Errorf("after a change: %+v", info)
+	}
+	conf := fileText(t, dir, "server.conf")
+	for _, want := range []string{"DNS 9.9.9.9", "port 1195\n", "server 10.9.0.0 255.255.255.0\n"} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("server.conf has no %q:\n%s", want, conf)
+		}
+	}
+
+	// Settings that cannot work there do not hold up a revocation.
+	writeFiles(t, mainDir, map[string]string{"server.conf": groupConf + "client-connect /etc/openvpn/check.sh\n"})
+	if _, err := main.RevokeCert(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	if info := give(); info.ConfigError == "" {
+		t.Errorf("a script was taken over: %+v", info)
+	}
+	if c, err := member.GetCert(ctx, "alice"); err != nil || c.Status != api.CertRevoked {
+		t.Errorf("alice: %+v, %v", c, err)
+	}
+	if fileText(t, dir, "server.conf") != conf {
+		t.Error("server.conf changed")
+	}
+}

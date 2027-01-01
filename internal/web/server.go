@@ -93,6 +93,13 @@ type AgentClient interface {
 
 	// WireGuard servers.
 	RemoveServer(ctx context.Context) error
+
+	// Server groups.
+	Group(ctx context.Context) (api.GroupInfo, error)
+	GroupState(ctx context.Context) (api.GroupState, error)
+	SetGroupState(ctx context.Context, st api.GroupState) (api.GroupInfo, error)
+	JoinGroup(ctx context.Context, req api.GroupJoin) (api.SetupResult, error)
+	LeaveGroup(ctx context.Context) error
 	Peers(ctx context.Context) ([]api.Peer, error)
 	Peer(ctx context.Context, name string) (api.Peer, error)
 	AddPeer(ctx context.Context, req api.NewPeer) (api.Peer, error)
@@ -107,6 +114,9 @@ type AgentClient interface {
 // Deps are the web server's dependencies.
 type Deps struct {
 	Agent Agent
+	// Groups are the server groups; New makes them from Agent and Stats.DB,
+	// and Agent then shows each group as one server.
+	Groups *Groups
 	// Hosts manages other hosts (nil: none can be added).
 	Hosts HostManager
 	// Backup gives the agents' parts of a backup (nil: no backups).
@@ -189,6 +199,14 @@ func New(d Deps) *Server {
 	if d.ExpiryWarnDays == 0 {
 		d.ExpiryWarnDays = 30
 	}
+	if d.Groups == nil && d.Agent != nil && d.Stats != nil && d.Stats.DB != nil {
+		d.Groups = NewGroups(d.Agent, d.Stats.DB)
+		d.Groups.Now = d.Now
+		if d.Log != nil {
+			d.Groups.Warn = d.Log.Warn
+		}
+		d.Agent = &GroupAgent{Agent: d.Agent, G: d.Groups}
+	}
 	return &Server{Deps: d}
 }
 
@@ -226,6 +244,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerAuditRoutes(api)
 	s.registerRetentionRoutes(api)
 	s.registerServerControlRoutes(api)
+	s.registerGroupRoutes(api)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -234,7 +253,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerAuthRoutes(mux, api)
 	s.registerOIDCRoutes(mux)
 	mux.HandleFunc("POST /api/v1/nodes/join", s.handleJoin) // a node, with its join token
-	mux.Handle("/api/", s.requireAuth(api))
+	mux.Handle("/api/", s.requireAuth(s.kickGroups(api)))
 	ui := webui.Handler(s.FrameAncestors...)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {

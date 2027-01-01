@@ -276,6 +276,25 @@ var migrations = []string{
 	// read the whole history without them
 	`CREATE INDEX IF NOT EXISTS sessions_client_seen ON sessions (agent, name, last_seen);
 	CREATE INDEX IF NOT EXISTS attempts_name ON attempts (server, kind, name, last_at);`,
+
+	// 20: server groups: OpenVPN servers on several nodes with the same
+	// clients. main has the CA; the members follow it
+	`CREATE TABLE IF NOT EXISTS server_groups (
+		id          INTEGER PRIMARY KEY AUTOINCREMENT,
+		name        TEXT NOT NULL,
+		main        TEXT NOT NULL UNIQUE, -- server id
+		changed_at  INTEGER NOT NULL DEFAULT 0, -- last server added: older profiles do not know it
+		old_clients TEXT NOT NULL DEFAULT '[]'  -- clients that had a profile then
+	);
+	CREATE TABLE IF NOT EXISTS group_members (
+		id        INTEGER PRIMARY KEY AUTOINCREMENT,
+		group_id  INTEGER NOT NULL REFERENCES server_groups (id) ON DELETE CASCADE,
+		server    TEXT NOT NULL UNIQUE,
+		remote    TEXT NOT NULL, -- its line in the client template
+		hash      TEXT NOT NULL DEFAULT '', -- the state it has
+		synced_at INTEGER NOT NULL DEFAULT 0,
+		revoked   TEXT NOT NULL DEFAULT '[]' -- serials it refuses
+	);`,
 }
 
 // addColumns are added before a migration's SQL runs (only the missing

@@ -128,7 +128,8 @@ func (s *Server) routes() http.Handler {
 	s.registerEmergencyRoutes(mux)
 	registerTools(mux)
 	registerShaping(mux, s.shaper())
-	return mux
+	s.registerGroupRoutes(mux)
+	return s.guardMember(mux)
 }
 
 // shaper keeps the server's speed limits (trapdoor-shaping.*), matched by
@@ -189,6 +190,9 @@ func (s *Server) Info(ctx context.Context) api.ServerInfo {
 		}
 	}
 	info.CRLs = s.crls()
+	if sub := s.subnet(); sub.IsValid() {
+		info.Subnet = sub.String()
+	}
 	if info.Stopped {
 		// Not asked: not running is expected.
 	} else if v, err := s.mgmt.Version(ctx); err != nil {

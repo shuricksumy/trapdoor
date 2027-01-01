@@ -135,6 +135,11 @@ given in full.
 | GET | `/api/v1/traffic` | traffic of every server on every node: `?preset=today\|this_month\|last_month\|last_30_days\|this_year\|last_year` (default `this_month`) → `{"from","to","time_zone","step":"hour\|day","slots","total":{"upload","download"},"servers":{"<id>":{"upload","download","series":[bytes both ways per step]}}}` (`step`: hours for a single day; `slots`: steps in the whole day or month) |
 | POST | `/api/v1/servers/{server}/start`, `…/stop` | start / stop a server (answer: its info, `note` when there is something to do, e.g. start OpenVPN with systemd) |
 | PUT | `/api/v1/servers/{server}/autostart` | `{"autostart": true\|false}` |
+| POST | `/api/v1/groups` | `{"name","main":"<server id>"}` makes a server group of an OpenVPN server → 201 `{"id"}`. In `GET /api/v1/servers` and `/status` the group is its main server, with `"group":{"id","name","servers":[{…server info,"main","remote","synced","synced_at","sync_error","still_accepts":["<revoked client>"],"config_error","restart_pending","restart_error","connected"}],"old_profiles":["<client>"]}`; the other servers are only listed there, and its sessions (each with `"server"`), attempts and history are those of all of them |
+| PUT, DELETE | `/api/v1/groups/{id}` | `{"name"}` renames it; DELETE undoes a group that has no other servers |
+| POST | `/api/v1/groups/{id}/servers` | `{"server"` (an OpenVPN server that is not set up yet) or `"host","id","name"` (a new one)`,"public_host","public_port","port","subnet"}` → 201, as the setup's answer |
+| DELETE | `/api/v1/groups/{id}/servers/{server}` | stop it, delete its copy of the clients, and take its address out of the client template; `?force=1`: also when its node does not answer |
+| POST | `/api/v1/groups/{id}/sync` | give every server the current clients now (it happens by itself) |
 | GET | `/api/v1/nodes` | the other nodes: `[{"name","machine","url","version","hostname","containers","vpn_silent_since","error"}]` (asks each one) |
 | POST | `/api/v1/nodes` | add a node by hand: `{"name":"vps","url":"https://203.0.113.5:9443","token","fingerprint":"sha256:…"}`: connects once, then saves (same name: replaced); 400 when the agent does not answer, the token or the certificate is wrong |
 | DELETE | `/api/v1/nodes/{name}` | forget a node (its servers keep running there) |

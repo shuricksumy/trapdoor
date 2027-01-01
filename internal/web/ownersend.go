@@ -107,6 +107,7 @@ func (s *Server) handleSendOwner(w http.ResponseWriter, r *http.Request) {
 	names := make([]string, len(req.Clients))
 	for i, k := range req.Clients {
 		names[i] = k.Server + "/" + k.Name
+		s.profileTaken(ctx, k.Server, k.Name)
 	}
 	s.audit(r, "owner.send", o.Name+": "+strings.Join(names, " ")+" → "+to)
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"sent_to": to})

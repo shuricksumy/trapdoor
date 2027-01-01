@@ -63,6 +63,9 @@ jobs:
       - name: Smoke test
         run: test/docker/smoke.sh trapdoor:smoke
 
+      - name: Server group on three nodes
+        run: test/docker/group.sh trapdoor:smoke
+
   build-and-push:
     needs: smoke
     # Pull requests only need to prove the image builds and works (smoke).

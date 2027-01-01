@@ -1,4 +1,5 @@
 <script>
+  import { isGroup } from './lib/group.js';
   import { readOnly, updateShown, route, session, navigate, toasts, toast, settings, servers, setServers, setNodes, setEmergencies, currentServer, multi, repoURL, versionURL, shortVersion } from './lib/state.svelte.js';
   import { api, poll, reloadServers, loadSummaries } from './lib/api.js';
   import { clientName } from './lib/names.svelte.js';
@@ -134,9 +135,10 @@
       .catch(() => {});
   });
 
-  // Every server's numbers for Home and the header, while there is more than one.
+  // Every server's numbers for Home and the header, while there is more than one
+  // (or one that is a group: how its servers are).
   $effect(() => {
-    if (!session.user || !multi()) return;
+    if (!session.user || !(multi() || servers.list[0]?.group)) return;
     return poll(loadSummaries, 30000);
   });
 
@@ -235,7 +237,7 @@
       {#if silent?.silentSince && !free}
         <div class="banner bad silent-banner" role="alert">{vpnSilentText(silent.name, silent.silentSince)} To start it again, on its machine: <code>docker compose up -d --force-recreate</code> (VPN clients reconnect).</div>
       {/if}
-      {#if currentServer()?.stopped && !free}
+      {#if currentServer()?.stopped && !free && !isGroup(currentServer())}
         <div class="banner warn stopped-banner" role="status">
           <span><strong>{currentServer().name}</strong> is stopped: clients cannot connect.</span>
           <button class="btn small primary" disabled={starting} onclick={startCurrent}>{starting ? 'Starting…' : 'Start'}</button>

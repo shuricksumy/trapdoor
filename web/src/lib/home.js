@@ -3,12 +3,14 @@
 
 import { clientPage, downText } from './client.js';
 import { crlAttention } from './crl.js';
+import { groupNotes, groupState, isGroup, memberName } from './group.js';
 import { activeOn, refusedWhy, blockedTries, stuck, triedText, timeLeft } from './emergency.js';
 
 const DAY = 86400000;
 
 /** A server's state for its dot and words: ok, off (stopped), bad (not running), setup. */
 export function serverState(s) {
+  if (isGroup(s)) return groupState(s.group);
   if (s.stopped) return { key: 'off', label: 'Stopped' };
   if (s.type === 'openvpn') {
     if (!s.pki_ready) return { key: 'warn', label: 'Not set up' };
@@ -23,7 +25,7 @@ export function totals(list) {
   for (const s of list ?? []) {
     t.servers++;
     if (serverState(s).key === 'ok') t.running++;
-    if (!s.stopped) t.connected += s.connected ?? 0;
+    if (!s.stopped || isGroup(s)) t.connected += s.connected ?? 0;
     t.clients += s.clients ?? 0;
   }
   return t;
@@ -66,8 +68,15 @@ export function attention(list, { hosts = [], own = null, backups = null, warnDa
   if (backups?.last && !backups.last.ok) add('bad', '', `The last backup failed: ${backups.last.error}`, '/backups');
   for (const s of list ?? []) {
     const st = serverState(s);
+    if (isGroup(s)) {
+      const name = (id) => memberName(s.group, id, (h) => h || own?.name || 'main');
+      for (const m of s.group.servers) {
+        if (!m.stopped && !m.openvpn_version && st.key !== 'bad') add('bad', s.id, `${s.name}: the server on ${name(m.id)} is not running; its clients use the others.`, '/server');
+      }
+      for (const n of groupNotes(s.group, name)) add(n.tone, s.id, `${s.name}: ${n.text}`, '/server');
+    }
     if (st.key === 'bad') add('bad', s.id, `${s.name} is not running${s.mgmt_error || s.error ? `: ${s.mgmt_error || s.error}` : ''}.`, '/overview');
-    if (st.key === 'warn') add('warn', s.id, `${s.name} is not set up yet.`, '/setup');
+    if (st.key === 'warn' && !isGroup(s)) add('warn', s.id, `${s.name} is not set up yet.`, '/setup');
     if (s.summary_error && st.key === 'ok') add('warn', s.id, `${s.name}: its numbers cannot be read: ${s.summary_error}`, '/overview');
     if (s.ca_not_after) {
       const days = (new Date(s.ca_not_after) - now) / DAY;

@@ -215,6 +215,63 @@ type ServerInfo struct {
 
 	// Emergency access that is on now (OpenVPN).
 	Emergency *Emergency `json:"emergency,omitempty"`
+
+	// Group: this is the main server of a group; its members are listed here
+	// and not as servers of their own (web only).
+	Group *Group `json:"group,omitempty"`
+}
+
+// Group is several OpenVPN servers on different nodes with the same clients.
+// A client has one profile and connects to one of them.
+type Group struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	// Servers of the group, the main one first.
+	Servers []GroupServer `json:"servers"`
+	// OldProfiles are clients whose profile does not have every server yet.
+	OldProfiles []string `json:"old_profiles"`
+}
+
+// GroupServer is one server of a group.
+type GroupServer struct {
+	ServerInfo
+	Main   bool   `json:"main,omitempty"`
+	Remote string `json:"remote,omitempty"` // its address in the clients' profiles
+	// Synced: it has the main server's current clients. SyncedAt is when it
+	// last got them, SyncError why it does not have them now.
+	Synced    bool       `json:"synced"`
+	SyncedAt  *time.Time `json:"synced_at,omitempty"`
+	SyncError string     `json:"sync_error,omitempty"`
+	// ConfigError and RestartPending as in GroupInfo; RestartError is why the
+	// last restart after a change failed.
+	ConfigError    string `json:"config_error,omitempty"`
+	RestartPending bool   `json:"restart_pending,omitempty"`
+	RestartError   string `json:"restart_error,omitempty"`
+	// StillAccepts are revoked clients that can connect here until it has
+	// the current clients.
+	StillAccepts []string `json:"still_accepts,omitempty"`
+	// Connected clients now; -1 when unknown.
+	Connected int `json:"connected"`
+}
+
+// NewGroup makes a group of an OpenVPN server.
+type NewGroup struct {
+	Name string `json:"name"`
+	Main string `json:"main"`
+}
+
+// NewGroupServer adds a server to a group: one that exists and is not set up
+// yet (Server), or a new one on Host with ID.
+type NewGroupServer struct {
+	Server string `json:"server,omitempty"`
+	Host   string `json:"host,omitempty"`
+	ID     string `json:"id,omitempty"`
+	Name   string `json:"name,omitempty"`
+	// PublicHost and PublicPort are what the clients connect to.
+	PublicHost string `json:"public_host"`
+	PublicPort int    `json:"public_port,omitempty"` // 0 = Port
+	Port       int    `json:"port"`
+	Subnet     string `json:"subnet"`
 }
 
 // Emergency access lets one old device in that the server refuses (login,
@@ -584,6 +641,8 @@ type Session struct {
 	Cipher         string    `json:"cipher,omitempty"`
 	// Emergency: connected through emergency access, not the normal way in.
 	Emergency bool `json:"emergency,omitempty"`
+	// Server is the server of a group the client is connected to (web only).
+	Server string `json:"server,omitempty"`
 }
 
 // Sessions is returned by GET /v1/sessions.
@@ -1031,4 +1090,60 @@ type ShapingState struct {
 	// an automatic address only while connected).
 	Addresses map[string]string `json:"addresses"`
 	Script    string            `json:"script"` // the generated tc commands
+}
+
+// GroupState is what every server of a group has in common: its clients.
+// The web process takes it from the group's main server and gives it to the
+// members.
+type GroupState struct {
+	// Hash names this state; a member answers with the one it has.
+	Hash   string   `json:"hash"`
+	Subnet string   `json:"subnet"` // the main server's: fixed addresses are moved to the member's
+	PKI    GroupPKI `json:"pki"`
+	// ServerCert and ServerKey: every server of the group shows the same
+	// certificate, so one profile fits all.
+	ServerCert []byte `json:"server_cert"`
+	ServerKey  []byte `json:"server_key"`
+	// CCD are the clients' files (network, two-factor login) by name.
+	CCD map[string]string `json:"ccd"`
+	// Firewall are the access rules; nil when none were saved.
+	Firewall *FirewallPolicy `json:"firewall,omitempty"`
+	// Seed are the server's settings.
+	Seed GroupSeed `json:"seed"`
+}
+
+// GroupPKI is the public part of a PKI.
+type GroupPKI struct {
+	CA    []byte            `json:"ca"`
+	Index []byte            `json:"index"`
+	CRL   []byte            `json:"crl"`
+	Certs map[string][]byte `json:"certs"`
+}
+
+// GroupSeed is the main server's server.conf and the files it needs.
+type GroupSeed struct {
+	ServerConf string `json:"server_conf"`
+	TLSMode    string `json:"tls_mode"` // tls-crypt-v2, tls-crypt, tls-auth or none
+	Topology   string `json:"topology"` // also when server.conf leaves it to OpenVPN's default
+	TLSKey     []byte `json:"tls_key,omitempty"`
+	DH         []byte `json:"dh,omitempty"`
+}
+
+// GroupJoin makes a server that is not set up yet a member.
+type GroupJoin struct {
+	Port   int        `json:"port"`
+	Proto  string     `json:"proto"`
+	Subnet string     `json:"subnet"`
+	State  GroupState `json:"state"`
+}
+
+// GroupInfo says whether a server is a member and which state it has.
+type GroupInfo struct {
+	Member bool   `json:"member"`
+	Hash   string `json:"hash,omitempty"`
+	// ConfigError: it has the clients, but the main server's settings do not
+	// work on it; it keeps its own from before.
+	ConfigError string `json:"config_error,omitempty"`
+	// RestartPending: new settings are saved and used after a restart.
+	RestartPending bool `json:"restart_pending,omitempty"`
 }

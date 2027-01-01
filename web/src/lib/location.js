@@ -6,6 +6,7 @@
 // (TD_MACHINE); a node without one is a machine of its own.
 
 import { servers } from './state.svelte.js';
+import { isGroup, memberName } from './group.js';
 
 export const typeNames = { openvpn: 'OpenVPN', wireguard: 'WireGuard', amneziawg: 'AmneziaWG' };
 
@@ -47,6 +48,7 @@ export const machineName = nodeTitle;
 /** "This machine › node main · container vpn-wireguard" for a server. */
 export function where(s) {
   if (!s) return '';
+  if (isGroup(s)) return `Server group: nodes ${s.group.servers.map((m) => memberName(s.group, m.id, (h) => nodeOf(h).name)).join(', ')}`;
   const n = nodeOf(s);
   const c = s.container || '';
   return `${n.machine} › node ${n.name}${c ? ` · container ${c}` : ''}`;

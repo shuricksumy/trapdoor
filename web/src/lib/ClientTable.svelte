@@ -2,7 +2,7 @@
   // The list of clients, the same for OpenVPN, WireGuard and AmneziaWG.
   // rows: clientRows(); actions(row): the first button of a row. A click
   // on a row or Details opens the client's page, where everything that
-  // changes a client is.
+  // changes a client is. place: a server of the group → its short name.
   import { dateTime, date, duration, relative, bytes } from './format.js';
   import { clientPage, findRows, listFilters, listSorts, nextSort, sortedAs } from './client.js';
   import { placePage, placeText } from './owners.js';
@@ -11,7 +11,7 @@
   import Pager from './Pager.svelte';
   import { paginate, savedSize } from './pager.js';
 
-  let { rows, loaded = false, empty = '', selecting = false, selected = $bindable(new Set()), actions } = $props();
+  let { rows, loaded = false, empty = '', selecting = false, selected = $bindable(new Set()), actions, place = null } = $props();
 
   const filters = $derived(listFilters());
   const wanted = route.query.get('show') ?? 'all';
@@ -108,7 +108,7 @@
               <td class="c-status">
                 <div class="state">
                 {#if r.state === 'off'}<span class="pill bad blocked">Blocked</span>
-                {:else if r.online}<span class="pill ok">Online</span><span class="faint small when" title="Since {dateTime(r.since)}">{duration((now - new Date(r.since)) / 1000)}</span>
+                {:else if r.online}<span class="pill ok">Online</span><span class="faint small when" title="Since {dateTime(r.since)}">{duration((now - new Date(r.since)) / 1000)}{place?.(r.server) ? ` · ${place(r.server)}` : ''}</span>
                 {:else}<span class="pill {r.alwaysOn ? 'bad' : 'off'}" title={r.alwaysOn ? 'It should always be online' : undefined}>Offline</span><span class="faint small when" title={dateTime(r.lastSeen)}>{r.lastSeen ? relative(r.lastSeen, now) : 'never online'}</span>{/if}
                 </div>
                 {#if r.emergency}<span class="line bad">Emergency access, {timeLeft(r.emergency.until)} left</span>

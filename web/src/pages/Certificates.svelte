@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { api, apiURL, poll } from '../lib/api.js';
   import { date } from '../lib/format.js';
-  import { emergencyFor, readOnly, route, servers, settings, toast } from '../lib/state.svelte.js';
+  import { currentServer, emergencyFor, readOnly, route, servers, settings, toast } from '../lib/state.svelte.js';
   import EmergencyDialog from '../lib/EmergencyDialog.svelte';
   import RefusedDevices from '../lib/RefusedDevices.svelte';
   import Dialog from '../lib/Dialog.svelte';
@@ -10,6 +10,9 @@
   import Lifetime from '../lib/Lifetime.svelte';
   import ClientTable from '../lib/ClientTable.svelte';
   import { clientRows } from '../lib/client.js';
+  import GroupNotes from '../lib/GroupNotes.svelte';
+  import { isGroup, memberName } from '../lib/group.js';
+  import { nodeOf } from '../lib/location.js';
   import ForDevice from '../lib/ForDevice.svelte';
   import { assign, wantedDevice } from '../lib/ownerActions.js';
   import { loadUsage, loadOwners } from '../lib/clientActions.js';
@@ -57,6 +60,10 @@
   const rows = $derived(clientRows(certs, { ...usage, live, staticIPs, emails, notify, info, owners, refused, emergency: emergencyFor, warnDays: settings.expiryWarnDays }));
   const expired = $derived(rows.filter((r) => r.state === 'expired').length);
   const expiring = $derived(rows.filter((r) => r.state === 'expiring').length);
+
+  const group = $derived(isGroup(currentServer()) ? currentServer().group : null);
+  const place = (id) => (group ? memberName(group, id, (h) => nodeOf(h).name) : '');
+  const labels = $derived(new Map(rows.map((r) => [r.name, r.label])));
 
   // Clients a named network can be given to: every current, not revoked one (whatever the filter).
   const namedClients = $derived(clientCerts.filter((c) => c.current && c.status !== 'revoked').map((c) => c.name).sort());
@@ -172,6 +179,7 @@
 </header>
 
 {#if loadError}<div class="banner bad" role="alert">Could not load clients: {loadError}</div>{/if}
+<GroupNotes label={(c) => labels.get(c) ?? c} />
 
 <ForDevice target={forDevice} />
 <RefusedDevices list={refused} onemergency={openEmergency} />
@@ -192,7 +200,7 @@
   </div>
 {/if}
 
-<ClientTable {rows} {loaded} {selecting} bind:selected empty="No clients yet. Create the first one to get a profile for a phone or laptop.">
+<ClientTable {rows} {loaded} {place} {selecting} bind:selected empty="No clients yet. Create the first one to get a profile for a phone or laptop.">
   {#snippet actions(r)}
     {@const usable = r.state === 'ok' || r.state === 'expiring'}
     {#if usable}<a class="btn small" href={apiURL(`/certs/${encodeURIComponent(r.name)}/ovpn`)} download="{r.name}.ovpn" title="Download the profile of {r.label}">Profile</a>{/if}

@@ -256,7 +256,7 @@ func (s *Server) pkiError(w http.ResponseWriter, err error) {
 		status = http.StatusNotFound
 	case errors.Is(err, pki.ErrInvalidName), errors.Is(err, pki.ErrInvalidKind):
 		status = http.StatusBadRequest
-	case errors.Is(err, pki.ErrAlreadyExists), errors.Is(err, pki.ErrNotValid), errors.Is(err, pki.ErrNotRevoked):
+	case errors.Is(err, pki.ErrAlreadyExists), errors.Is(err, pki.ErrNotValid), errors.Is(err, pki.ErrNotRevoked), errors.Is(err, pki.ErrMember):
 		status = http.StatusConflict
 	case errors.Is(err, pki.ErrNotInitialized), errors.Is(err, ovpn.ErrNoTemplate), errors.Is(err, ovpn.ErrNoServerConf):
 		status = http.StatusServiceUnavailable

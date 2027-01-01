@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -122,6 +123,11 @@ func (s *Server) handleTraffic(w http.ResponseWriter, r *http.Request) {
 // summarize fills in the client counts of one server.
 func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 	a := s.Agent.Server(sum.ID)
+	if sum.Group != nil && sum.PKIReady {
+		if t, err := a.ClientTemplate(ctx); err == nil {
+			sum.Group.Servers[0].Remote = firstRemote(t.Raw)
+		}
+	}
 	usable := map[string]string{} // clients that can connect → display name
 	switch sum.Type {
 	case api.TypeOpenVPN:
@@ -159,6 +165,9 @@ func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 					sum.Expiring++
 				}
 			}
+			if sum.Group != nil { // a blocked client needs no profile
+				sum.Group.OldProfiles = slices.DeleteFunc(slices.Clone(sum.Group.OldProfiles), func(n string) bool { _, ok := usable[n]; return !ok })
+			}
 		}
 	default:
 		peers, err := a.Peers(ctx)
@@ -180,14 +189,32 @@ func (s *Server) summarize(ctx context.Context, sum *api.ServerSummary) {
 			}
 		}
 	}
-	if sum.Stopped || (sum.Type == api.TypeOpenVPN && !sum.PKIReady) {
+	grouped := sum.Group != nil && len(sum.Group.Servers) > 1 // others may run when the main one does not
+	if grouped && !sum.PKIReady && sum.SummaryError == "" {
+		sum.SummaryError = sum.MgmtError
+	}
+	if !grouped && (sum.Stopped || (sum.Type == api.TypeOpenVPN && !sum.PKIReady)) {
 		return // nothing runs that could have sessions
 	}
 	if live, err := a.Sessions(ctx); err == nil {
+		if grouped {
+			for i := range sum.Group.Servers {
+				if sum.Group.Servers[i].OpenVPNVersion != "" { // it answers
+					sum.Group.Servers[i].Connected = 0
+				}
+			}
+		}
 		for _, x := range live.Sessions {
 			delete(usable, x.Name)
 			if !x.Emergency { // shown apart
 				sum.Connected++
+				if grouped {
+					for i := range sum.Group.Servers {
+						if gs := &sum.Group.Servers[i]; gs.ID == x.Server && gs.Connected >= 0 {
+							gs.Connected++
+						}
+					}
+				}
 			}
 		}
 		if sum.Type == api.TypeOpenVPN || sum.Running { // else everyone is offline: the server is the problem

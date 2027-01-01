@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# A server group with real OpenVPN: the nodes of examples/nodes on one compose
+# network, clients in containers of their own. A client moves to another server
+# when its own stops; a client revoked while a node is away is refused there
+# once the node is back; settings reach every server; a removed server is gone.
+#
+# Needs: docker compose, curl, python3. KEEP=1 leaves everything running.
+# Usage: test/docker/group.sh <image>
+set -euo pipefail
+IMAGE=${1:?usage: group.sh <image>}
+REPO=$(cd "$(dirname "$0")/../.." && pwd)
+WORK=$(mktemp -d)
+WEB=http://127.0.0.1:${WEB_PORT:-18090}
+P=tdgroup
+TOKEN=group-web-token
+
+log() { echo "==> $((SECONDS))s $*"; }
+# As in smoke.sh: reads everything, so pipefail does not see a closed pipe.
+has() { grep "$@" | cat >/dev/null; }
+dc() { docker compose -f "$WORK/docker-compose.yml" --project-directory "$WORK" -p $P "$@"; }
+fail() {
+	echo "FAIL: $*" >&2
+	for c in alice bob; do docker logs --tail 25 "$P-$c" 2>&1 | sed "s/^/$c: /" >&2 || true; done
+	dc logs --tail 12 vpn-main vpn-office web >&2 || true
+	exit 1
+}
+cleanup() {
+	[[ -n ${KEEP:-} ]] && { echo "kept: $WORK"; return; }
+	docker rm -f $P-alice $P-bob >/dev/null 2>&1 || true
+	# The containers wrote these files as root.
+	dc run --rm -T --no-deps --entrypoint sh -v "$WORK:/w" vpn-main -c 'rm -rf /w/main /w/office /w/guest' >/dev/null 2>&1 || true
+	dc down -v --remove-orphans >/dev/null 2>&1 || true
+	rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+cp "$REPO/examples/nodes/docker-compose.yml" "$WORK/"
+cat >"$WORK/.env" <<ENV
+TD_IMAGE=$IMAGE
+TD_AGENT_TOKEN=group-main-agent-token
+TD_OFFICE_AGENT_TOKEN=group-office-agent-token
+TD_GUEST_AGENT_TOKEN=group-guest-agent-token
+TD_JOIN_SECRET=group-join-secret-0123456789abcdef
+TD_WEB_API_TOKEN=$TOKEN
+TD_COOKIE_SECURE=false
+WEB_BIND=${WEB#http://}
+MAIN_OVPN_PORT=21194
+MAIN_OVPN2_PORT=21195
+MAIN_WG_PORT=25182
+MAIN_AWG_PORT=25183
+OFFICE_OVPN_PORT=21294
+OFFICE_WG_PORT=25192
+OFFICE_AWG_PORT=25193
+GUEST_OVPN_PORT=21394
+GUEST_WG_PORT=25202
+GUEST_AWG_PORT=25203
+ENV
+
+# api METHOD PATH [BODY]
+api() { curl -sS --fail-with-body -m 90 -X "$1" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" ${3:+-d "$3"} "$WEB/api/v1$2"; }
+# ask PATH PYTHON: an expression over the answer d
+ask() { api GET "$1" | python3 -c "import json,sys; d=json.load(sys.stdin); print($2)"; }
+until_ok() { # SECONDS COMMAND…
+	local end=$((SECONDS + $1))
+	shift
+	until "$@" >/dev/null 2>&1; do
+		((SECONDS < end)) || return 1
+		sleep 1
+	done
+}
+on() { [[ $(ask /servers/openvpn/sessions "' '.join(s.get('server') or 'openvpn' for s in d['sessions'] if s['name']=='$1')") == "$2" ]]; }
+member() { [[ $(ask /servers "[m for s in d if s.get('group') for m in s['group']['servers'] if m['id']=='$1'][0].get('$2')") == "$3" ]]; }
+client() { # NAME: (re)start it with its profile
+	docker rm -f "$P-$1" >/dev/null 2>&1 || true
+	api GET "/servers/openvpn/certs/$1/ovpn" >"$WORK/$1.ovpn"
+	docker run -d --name "$P-$1" --network ${P}_default -u root --cap-add NET_ADMIN --device /dev/net/tun \
+		-v "$WORK/$1.ovpn:/c.ovpn:ro" --entrypoint openvpn "$IMAGE" --config /c.ovpn >/dev/null
+}
+
+log "three nodes: main with the web UI, office and guest join"
+mkdir -p "$WORK"/{main,office,guest}/{openvpn,wireguard,amneziawg}
+dc up -d >/dev/null 2>&1 || fail "compose up"
+until_ok 90 curl -fsS "$WEB/healthz" || fail "web not healthy"
+nodes() { [[ $(ask /status "len([h for h in d['agent']['hosts'] if not h.get('error')])") == 2 ]]; }
+until_ok 90 nodes || fail "the nodes did not join: $(api GET /nodes)"
+
+log "the main server, two clients, alice with a fixed address"
+api POST /servers/openvpn/setup '{"public_host":"vpn-main","public_port":1194,"subnet":"10.71.0.0/24","dns":["10.71.0.1"]}' >/dev/null || fail "setup"
+for c in alice bob; do api POST /servers/openvpn/certs "{\"name\":\"$c\"}" >/dev/null || fail "issue $c"; done
+api PUT /servers/openvpn/certs/alice/network '{"static_ip":"10.71.0.50"}' >/dev/null || fail "fixed address"
+
+log "a group with office"
+G=$(api POST /groups '{"name":"Home VPN","main":"openvpn"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])') || fail "make a group"
+api POST "/groups/$G/servers" '{"server":"office.openvpn","public_host":"vpn-office","port":1194,"subnet":"10.72.0.0/24"}' >"$WORK/join.json" || fail "add office: $(cat "$WORK/join.json")"
+grep -q '"running":true' "$WORK/join.json" || fail "office does not run: $(cat "$WORK/join.json")"
+until_ok 40 member office.openvpn synced True || fail "office not in sync"
+[[ -z $(dc exec -T vpn-office sh -c 'grep -rl "PRIVATE KEY" /etc/openvpn | grep -v "group-server.key\|trapdoor-agent.key"') ]] || fail "private keys on office: $(dc exec -T vpn-office grep -rl 'PRIVATE KEY' /etc/openvpn)"
+
+log "one profile with both servers"
+for c in alice bob; do client $c; done
+grep -A1 "^remote vpn-main 1194" "$WORK/alice.ovpn" | has "^remote vpn-office 1194" || fail "profile: $(grep remote "$WORK/alice.ovpn")"
+until_ok 40 on alice openvpn || fail "alice not on main"
+until_ok 40 on bob openvpn || fail "bob not on main"
+until_ok 15 docker exec $P-alice ping -c 2 -W 2 10.71.0.1 || fail "no traffic to main"
+
+log "main stops: both move to office, alice keeps the last number of her address"
+T=$SECONDS
+api POST /servers/openvpn/stop >/dev/null || fail "stop main"
+until_ok 180 on alice office.openvpn || fail "alice did not move"
+echo "    alice was on office after $((SECONDS - T)) s"
+until_ok 60 on bob office.openvpn || fail "bob did not move"
+has_ip() { docker exec $P-alice ip -4 addr show tun0 | has "10.72.0.50/24"; } # the device is opened again after the session is there
+until_ok 15 has_ip || fail "alice's address: $(docker exec $P-alice ip -4 addr show tun0)"
+until_ok 15 docker exec $P-alice ping -c 2 -W 2 10.72.0.1 || fail "no traffic to office"
+api POST /servers/openvpn/start >/dev/null || fail "start main"
+until_ok 40 member openvpn stopped False || fail "main not back"
+
+log "office's machine goes away: both move to main"
+T=$SECONDS
+dc stop -t 2 agent-office vpn-office >/dev/null 2>&1
+until_ok 240 on alice openvpn || fail "alice did not come back"
+echo "    alice was on main after $((SECONDS - T)) s"
+until_ok 60 on bob openvpn || fail "bob did not come back"
+
+log "bob is revoked while office is away: said so, and refused there when it is back"
+api POST /servers/openvpn/certs/bob/revoke >/dev/null || fail "revoke bob"
+until_ok 60 member office.openvpn still_accepts "['bob']" || fail "no word about office: $(api GET /servers)"
+dc start vpn-office agent-office >/dev/null 2>&1
+until_ok 120 member office.openvpn synced True || fail "office not in sync again"
+member office.openvpn still_accepts None || fail "still said"
+# Straight to office: after main's refusal he would wait a minute before he tries it.
+grep -v "^remote vpn-main" "$WORK/bob.ovpn" >"$WORK/bob2.ovpn" && cat "$WORK/bob2.ovpn" >"$WORK/bob.ovpn"
+docker restart -t 1 $P-bob >/dev/null
+refused() { dc logs vpn-office 2>&1 | has "certificate revoked"; }
+until_ok 60 refused || fail "bob was not refused on office"
+on bob "" || fail "bob is connected"
+
+log "settings changed on main reach office, both restart"
+V=$(ask /servers/openvpn/server/config "json.dumps({'base_version': d['version'], 'settings': dict(d['settings'], dns=['9.9.9.9'])})")
+api PUT /servers/openvpn/server/config "$V" >/dev/null || fail "save settings"
+api POST /servers/openvpn/server/restart '{"rollback":true}' | has '"ok":true' || fail "restart"
+dns() { dc exec -T vpn-office grep -q 'dhcp-option DNS 9.9.9.9' /etc/openvpn/server.conf; }
+until_ok 60 dns || fail "office has the old settings: $(dc exec -T vpn-office cat /etc/openvpn/server.conf)"
+until_ok 90 member office.openvpn restart_pending None || fail "office did not restart"
+dc exec -T vpn-office grep -q '^server 10.72.0.0' /etc/openvpn/server.conf || fail "office lost its own network"
+
+log "office leaves the group"
+api DELETE "/groups/$G/servers/office.openvpn" >/dev/null || fail "remove office"
+gone() { dc exec -T vpn-office sh -c '! pidof openvpn && [ ! -e /etc/openvpn/server.conf ] && [ ! -e /etc/openvpn/group-server.key ]'; }
+until_ok 30 gone || fail "OpenVPN still runs on office"
+[[ $(api GET /servers/openvpn/certs/alice/ovpn | grep -c "^remote ") == 1 ]] || fail "office is still in the profile"
+until_ok 180 on alice openvpn || fail "alice is not on main"
+api DELETE "/groups/$G" || fail "undo the group"
+
+log "PASS"
