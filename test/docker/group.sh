@@ -68,7 +68,7 @@ until_ok() { # SECONDS COMMAND…
 		sleep 1
 	done
 }
-on() { [[ $(ask /servers/openvpn/sessions "' '.join(s['server'] for s in d['sessions'] if s['name']=='$1')") == "$2" ]]; }
+on() { [[ $(ask /servers/openvpn/sessions "' '.join(s.get('server') or 'openvpn' for s in d['sessions'] if s['name']=='$1')") == "$2" ]]; }
 member() { [[ $(ask /servers "[m for s in d if s.get('group') for m in s['group']['servers'] if m['id']=='$1'][0].get('$2')") == "$3" ]]; }
 client() { # NAME: (re)start it with its profile
 	docker rm -f "$P-$1" >/dev/null 2>&1 || true
