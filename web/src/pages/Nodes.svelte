@@ -1,6 +1,6 @@
 <script>
   import AdminNav from '../lib/AdminNav.svelte';
-  import { listenText } from '../lib/format.js';
+  import { listenText, relative } from '../lib/format.js';
   import { api, poll, reloadServers } from '../lib/api.js';
   import { navigate, readOnly, selectServer, servers, settings, toast } from '../lib/state.svelte.js';
   import SetupFiles from '../lib/SetupFiles.svelte';
@@ -39,9 +39,12 @@
     navigate('/overview');
   }
 
-  // Add a node: a join token (the node connects itself) or by hand. With a
+  // Add a node. out: it connects to this web UI, nothing to open there. in:
+  // this web UI connects to it, with a join token or added by hand. With a
   // token the page also writes the node's docker-compose.yml and .env.
-  let mode = $state('token');
+  let connect = $state('out');
+  let byHand = $state(false);
+  const hand = $derived(connect === 'in' && byHand);
   let t = $state({ name: '', hours: 24, machine: '', url: '', joinUrl: location.origin, vpn: vpnDefaults() });
   let made = $state(null); // { token, name, expires_at }
   let secrets = $state(newSecrets((b) => crypto.getRandomValues(b)));
@@ -51,7 +54,7 @@
 
   // The files, or what is missing: checked before the token exists with a stand-in token.
   const setup = $derived(
-    nodeFiles({ ...t, name: made ? made.name : t.name, token: made?.token ?? 'tdj_' + 'x'.repeat(32), version: settings.version, vpn: { ...t.vpn } }, remoteCompose, secrets),
+    nodeFiles({ ...t, connect, name: made ? made.name : t.name, token: made?.token ?? 'tdj_' + 'x'.repeat(32), version: settings.version, vpn: { ...t.vpn } }, remoteCompose, secrets),
   );
   const err = $derived({ ...setup.errors, url: setup.errors.nodeUrl ?? setup.errors.agentPort });
   const ready = $derived(Object.keys(setup.errors).length === 0);
@@ -101,6 +104,12 @@
     } finally {
       removing.busy = false;
     }
+  }
+
+  // "since 14:32" today, else with the date.
+  function since(iso) {
+    const d = new Date(iso);
+    return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
   }
 
   const typeLabel = (s) => typeNames[s.type] ?? s.type;
@@ -158,6 +167,10 @@
               {#if !readOnly()}<button class="why small" aria-label="Description of node {n.name}" onclick={() => purpose.editNode({ host: n.key, name: n.name, description: about[n.key] })}>{about[n.key] ? 'Change description' : 'What is it for?'}</button><button class="why small" aria-label="Location of node {n.name}" onclick={() => locate.edit('node', n.key, `node ${n.name}`)}>Location on the map</button>{/if}
               {#if n.own}
                 <span class="faint small">With this web UI</span>
+              {:else if n.connects && n.error}
+                <span class="bad small">Not connected{n.lastSeen ? `, last seen ${relative(n.lastSeen)}` : ''}. It connects to this web UI by itself; its VPN servers may still be running.</span>
+              {:else if n.connects}
+                <span class="faint small">Connects to this web UI{n.connectedSince ? ` · since ${since(n.connectedSince)}` : ''}{n.version ? ` · trapdoor ${n.version}` : ''}</span>
               {:else if n.error}
                 <span class="bad small">Not reachable: {n.error}</span>
               {:else}
@@ -203,17 +216,26 @@
 <section class="panel add admin-only">
   <div class="panel-head"><h2>Add a node</h2></div>
   <div class="panel-body grid-form">
-    <div class="seg" role="radiogroup" aria-label="How">
-      <button type="button" role="radio" aria-checked={mode === 'token'} class:on={mode === 'token'} onclick={() => ((mode = 'token'), (error = ''))}>With a join token</button>
-      <button type="button" role="radio" aria-checked={mode === 'hand'} class:on={mode === 'hand'} onclick={() => ((mode = 'hand'), (error = ''))}>By hand</button>
-    </div>
+    <fieldset class="how">
+      <legend>How is it connected?</legend>
+      <label><input type="radio" bind:group={connect} value="out" disabled={!!made} onchange={() => (error = '')} />
+        <span><strong>The node connects to this web UI</strong><span class="muted small">Recommended. Nothing but its VPN ports has to be open there. The node must reach this web UI over HTTPS.</span></span></label>
+      <label><input type="radio" bind:group={connect} value="in" disabled={!!made} onchange={() => (error = '')} />
+        <span><strong>This web UI connects to the node</strong><span class="muted small">For a web UI without an HTTPS address, or machines in one private network. The agent's port must be reachable from here, and only from here.</span></span></label>
+    </fieldset>
+    {#if connect === 'in'}
+      <div class="seg" role="radiogroup" aria-label="How to add it">
+        <button type="button" role="radio" aria-checked={!byHand} class:on={!byHand} onclick={() => ((byHand = false), (error = ''))}>With a join token</button>
+        <button type="button" role="radio" aria-checked={byHand} class:on={byHand} onclick={() => ((byHand = true), (error = ''))}>By hand</button>
+      </div>
+    {/if}
     {#if error}<div class="banner bad" role="alert">{error}</div>{/if}
 
-    {#if mode === 'token'}
+    {#if !hand}
       <p class="muted small">
         Describe the new node: this page makes a one-time join token and writes the node's <code>docker-compose.yml</code> and
-        <code>.env</code>, with fresh secrets made in this browser. Copy them to the other machine and start it: the node connects to
-        this web UI by itself. Nodes in this web UI's own compose file join with <code>TD_JOIN_SECRET</code> instead.
+        <code>.env</code>, with fresh secrets made in this browser. Copy them to the other machine and start it: the node shows up here
+        by itself. Nodes in this web UI's own compose file join with <code>TD_JOIN_SECRET</code> instead.
       </p>
       <form class="grid-form" onsubmit={makeToken}>
         <div class="grid">
@@ -227,15 +249,17 @@
             <input bind:value={t.machine} placeholder="e.g. vps-frankfurt" autocomplete="off" spellcheck="false" />
             <span class={{ hint: true, bad: err.machine }}>{err.machine ?? 'Nodes with the same machine name are shown together.'}</span>
           </label>
+          {#if connect === 'in'}
           <label class="field">
             <span>Node address</span>
             <input bind:value={t.url} placeholder="https://203.0.113.5:9443" class="mono" autocomplete="off" autocapitalize="none" spellcheck="false" />
             <span class={{ hint: true, bad: t.url && err.url }}>{t.url && err.url ? err.url : "How this web UI reaches the node's agent; its port is the agent's."}</span>
           </label>
+          {/if}
           <label class="field">
             <span>This web UI's address</span>
             <input bind:value={t.joinUrl} class="mono" autocomplete="off" autocapitalize="none" spellcheck="false" />
-            <span class={{ hint: true, bad: err.joinUrl }}>{err.joinUrl ?? 'How the node reaches this web UI (HTTPS).'}</span>
+            <span class={{ hint: true, bad: err.joinUrl }}>{err.joinUrl ?? (connect === 'out' ? 'The node connects here. A login page in front must let /api/v1/nodes/connect through.' : 'How the node reaches this web UI (HTTPS).')}</span>
           </label>
         </div>
         <fieldset class="vpn">
@@ -367,6 +391,12 @@
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); align-items: start; }
   .hint.bad { color: var(--bad); }
   .actions { display: flex; justify-content: flex-end; }
+  .how { margin: 0; padding: 0; border: 0; display: grid; gap: var(--space-2); }
+  .how legend { padding: 0; margin-bottom: var(--space-2); font-weight: 600; }
+  .how label { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .how label:has(input:checked) { border-color: var(--accent); }
+  .how input { flex: none; align-self: flex-start; width: 16px; height: 16px; min-height: 0; margin: 4px 0 0; }
+  .how label > span { display: grid; gap: 2px; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; justify-self: start; }
   .seg button { background: none; border: 0; padding: 6px 14px; border-radius: 999px; color: var(--ink-2); font: inherit; cursor: pointer; }
   .seg button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--accent); }

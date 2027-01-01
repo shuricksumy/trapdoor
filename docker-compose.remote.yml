@@ -2,13 +2,17 @@
 # The web UI on your main machine manages it (Nodes).
 #
 #   cp .env.example .env        # set TD_AGENT_TOKEN (openssl rand -hex 32)
-#   # Nodes → Add a node → With a join token: put the TD_JOIN_* / TD_NODE_* lines in .env
+#   # Nodes → Add a node makes a join token: put the TD_JOIN_* / TD_NODE_* lines in .env
 #   docker compose -f docker-compose.remote.yml up -d
 #
-# The node then joins by itself. Without a join token: add it by hand (Nodes → Add a
-# node → By hand) with https://<this machine>:${AGENT_PORT}, the token and the
+# Without TD_NODE_URL the node connects to the web UI and keeps the connection open:
+# nothing but the VPN ports has to be open here. Set TD_AGENT_LISTEN=127.0.0.1:9443
+# then, or remove the agent's line under ports.
+#
+# With TD_NODE_URL the web UI connects to this node. Without a join token: add it by
+# hand (Nodes → Add a node) with https://<this machine>:${AGENT_PORT}, the token and the
 # fingerprint of `docker compose -f docker-compose.remote.yml exec agent trapdoor
-# agent-cert`. The agent API is reachable
+# agent-cert`. The agent API is then reachable
 # from the network (TLS, token): allow AGENT_PORT only from the machine that
 # runs the web UI, in the cloud provider's firewall or router (ports published by
 # Docker usually bypass ufw), or set AGENT_BIND to a Tailscale or WireGuard address.
@@ -52,9 +56,10 @@ services:
     depends_on: [vpn]
     environment:
       TD_AGENT_TOKEN: ${TD_AGENT_TOKEN:?set TD_AGENT_TOKEN in .env}
-      TD_AGENT_LISTEN: ":9443"
+      TD_AGENT_LISTEN: ${TD_AGENT_LISTEN:-:9443}
       TD_AGENT_TLS: auto # self-signed certificate in OPENVPN_DIR, pinned by the web UI
-      # Join the web UI at start (Nodes → Add a node → With a join token); empty: add by hand
+      # Join the web UI at start (Nodes → Add a node); empty: add by hand. Without
+      # TD_NODE_URL the node connects to the web UI, otherwise the web UI to the node.
       TD_JOIN_URL: ${TD_JOIN_URL:-}
       TD_JOIN_TOKEN: ${TD_JOIN_TOKEN:-}
       TD_NODE_NAME: ${TD_NODE_NAME:-}

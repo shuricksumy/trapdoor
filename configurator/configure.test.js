@@ -99,7 +99,7 @@ test('validation', () => {
   assert.deepEqual(v({ web: 'traefik', hostname: 'vpn.example.com' }), {});
   assert.ok(v({ web: 'traefik', hostname: 'vpn.example.com', certResolver: 'a b' }).certResolver);
   assert.ok(v({ webBind: 'localhost' }).webBind);
-  const n = { layout: 'node', node: 'vps', joinUrl: 'https://vpn-admin.example.com', joinToken: 'tdj_0123456789abcdefghijklmnop', nodeUrl: 'https://203.0.113.5:9443' };
+  const n = { layout: 'node', connect: 'in', node: 'vps', joinUrl: 'https://vpn-admin.example.com', joinToken: 'tdj_0123456789abcdefghijklmnop', nodeUrl: 'https://203.0.113.5:9443' };
   assert.deepEqual(v(n), {});
   assert.ok(v({ ...n, joinUrl: 'http://vpn-admin.example.com' }).joinUrl);
   assert.ok(v({ ...n, joinUrl: 'https://x.example.com/$HOME' }).joinUrl);
@@ -254,4 +254,18 @@ test('the agent port: a provider firewall or a private address, never ufw', () =
   for (const ip of ['0.0.0.0', '203.0.113.5', '100.63.0.1', '100.128.0.1', '172.32.0.1']) assert.match(text(ip), /only from the web UI’s machine[^]*nc -vz -w 5 <this machine's address> 9443/, ip);
   for (const ip of ['100.64.0.2', '100.127.1.1', '10.0.0.5', '192.168.1.5', '172.20.0.1']) assert.ok(text(ip).includes(`listens only on ${ip}, TCP 9443`) && !text(ip).includes('nc -vz'), ip);
   assert.ok(!/ufw allow.*9443/.test(text('0.0.0.0') + text('10.0.0.5')));
+});
+
+test('a node that connects out: no agent port anywhere', () => {
+  const o = presets['node-out'];
+  const r = render(o, templates, secrets);
+  const e = envOf(r);
+  assert.ok(!file(r, 'docker-compose.yml').includes('AGENT_PORT:-') && !('AGENT_PORT' in e) && !('AGENT_BIND' in e) && !('TD_NODE_URL' in e));
+  assert.deepEqual([e.TD_AGENT_LISTEN, e.TD_JOIN_URL, e.TD_NODE_NAME], ['127.0.0.1:9443', 'https://vpn-admin.example.com', 'vps']);
+  const s = steps(o).flat().filter(Boolean).join('\n');
+  assert.ok(!/9443|nc -vz/.test(s) && /Nothing to open for the agent/.test(s));
+  assert.deepEqual(Object.keys(validate({ ...o, joinUrl: '', joinToken: '', node: '' })).sort(), ['joinToken', 'joinUrl', 'node']);
+  assert.match(validate({ ...o, tag: '0.24.0' }).tag, /0\.25/);
+  assert.deepEqual(validate({ ...o, tag: '0.25' }), {});
+  assert.equal(validate({ ...presets['node-join'], tag: '0.24.0' }).tag, undefined);
 });

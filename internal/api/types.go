@@ -100,6 +100,13 @@ type JoinRequest struct {
 	AgentToken  string `json:"agent_token"`
 }
 
+// ConnectAnswer answers a node that connects by itself
+// (GET /api/v1/nodes/connect, a WebSocket): 200, or why it is refused.
+type ConnectAnswer struct {
+	Status int    `json:"status"`
+	Error  string `json:"error,omitempty"`
+}
+
 // JoinToken is a one-time token for a new node (POST /api/v1/nodes/tokens);
 // Token is only in the answer that creates it.
 type JoinToken struct {
@@ -134,6 +141,12 @@ type HostStatus struct {
 	Version  string `json:"version,omitempty"`
 	Hostname string `json:"hostname,omitempty"`
 	Error    string `json:"error,omitempty"`
+	// Connects: the node connects to this web UI, so it has no URL. It is
+	// connected since ConnectedSince, or was last seen at LastSeen (not since
+	// the web UI started when both are missing).
+	Connects       bool       `json:"connects,omitempty"`
+	ConnectedSince *time.Time `json:"connected_since,omitempty"`
+	LastSeen       *time.Time `json:"last_seen,omitempty"`
 	// Containers and VPNSilentSince as in AgentInfo, for that host.
 	Containers     map[string]string `json:"containers,omitempty"`
 	VPNSilentSince *time.Time        `json:"vpn_silent_since,omitempty"`

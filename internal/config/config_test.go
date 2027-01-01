@@ -89,6 +89,9 @@ func TestLoadAgentJoin(t *testing.T) {
 	}
 	t.Setenv("TD_JOIN_TOKEN", "tdj_x")
 	t.Setenv("TD_NODE_NAME", "office")
+	if c, err := LoadAgent(); err != nil || c.NodeURL != "" {
+		t.Errorf("a node that connects by itself needs no address and no TLS listener: %v", err)
+	}
 	t.Setenv("TD_NODE_URL", "https://vpn-office:9443")
 	t.Setenv("TD_MACHINE", "docker-host")
 	if _, err := LoadAgent(); err == nil {

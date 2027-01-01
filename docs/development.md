@@ -40,6 +40,7 @@ export TD_AGENT_TOKEN=dev TD_OPENVPN_DIR=/tmp/td TD_CRL_COPIES=- TD_FIREWALL=off
 ```
 make test                # unit tests
 sudo test/e2e/run.sh     # real OpenVPN server and clients on this machine (needs openvpn, iproute2)
+test/docker/connect.sh <image> # a node that connects to the web UI through Traefik with HTTPS
 test/docker/smoke.sh <image>   # the compose setup from the configurator's files, with a real VPN client (needs node)
 test/docker/remove-race.sh <image>   # servers removed while the vpn container starts them
 node --test 'configurator/*.test.js'   # the configurator; node configurator/build.mjs /tmp/site to look at it

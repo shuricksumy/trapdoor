@@ -52,14 +52,14 @@ node's networks. *Add a server* asks for the node.
 ```
  machine A                                   machine B (VPS, office, …)
  browser ──▶ web ──▶ agent ──▶ vpn           agent ──▶ vpn
-              │                               ▲
-              └──── TLS (pinned certificate) ─┘  agent port only from machine A
-                    + token, port 9443           (or over a private network)
+              ▲                               │
+              └──── HTTPS, started by B ──────┘  nothing but VPN ports open on B
+                    inside: TLS (pinned certificate) + token
 ```
 
-Machine B runs a node: only `vpn` and `agent`. Its agent listens on TCP 9443 with TLS and a
-self-signed certificate that the web UI pins by fingerprint; with a join token from *Nodes →
-Add a node* it adds itself to the web UI at start. Its VPN clients connect to
+Machine B runs a node: only `vpn` and `agent`. With a join token from *Nodes → Add a node*
+its agent connects to the web UI and keeps the connection open, or the web UI connects to the agent on TCP
+9443. In both cases the web UI pins the agent's certificate by fingerprint. Its VPN clients connect to
 machine B directly; only management goes through machine A.
 
 ## Things that hold for every setup

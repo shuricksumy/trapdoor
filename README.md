@@ -79,7 +79,7 @@ each device may reach, and back it all up.
 
 - **OpenVPN, WireGuard and AmneziaWG** side by side, as many as you need (e.g. OpenVPN on UDP
   1194 and TCP 443, a WireGuard and an AmneziaWG server), on this machine and on other hosts
-  from one web UI: nodes join it by themselves ([how](docs/guide.md#nodes))
+  from one web UI: nodes connect to it by themselves and need no open port for it ([how](docs/guide.md#nodes))
 - **Server groups**: the same clients on OpenVPN servers on several nodes. One profile with every
   address, so a device connects to another server when one is down; create, change and revoke
   clients in one place ([how](docs/guide.md#server-groups))

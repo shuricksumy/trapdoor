@@ -106,7 +106,7 @@
   function update() {
     follow();
     const o = options();
-    const view = { ...o, several: o.plan !== 'one' };
+    const view = { ...o, several: o.plan !== 'one', joins: o.connect === 'out' || o.join };
     for (const n of document.querySelectorAll('[data-show]')) n.hidden = !shows(n.dataset.show, view);
     for (const n of document.querySelectorAll('[data-machine]')) n.classList.toggle('now', n.dataset.machine === machine);
     // New secrets would lock out what is running.

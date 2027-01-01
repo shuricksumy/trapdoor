@@ -183,6 +183,8 @@ type Server struct {
 	limitsMu sync.Mutex // the "limits" setting
 	updates  updateWatch
 	geo      geoWatch
+	// connecting: nodes that have not proved who they are yet (connect.go)
+	connecting chan struct{}
 }
 
 // New returns a web server.
@@ -207,7 +209,7 @@ func New(d Deps) *Server {
 		}
 		d.Agent = &GroupAgent{Agent: d.Agent, G: d.Groups}
 	}
-	return &Server{Deps: d}
+	return &Server{Deps: d, connecting: make(chan struct{}, maxConnecting)}
 }
 
 // Handler returns the web process HTTP handler.
@@ -252,7 +254,8 @@ func (s *Server) Handler() http.Handler {
 	})
 	s.registerAuthRoutes(mux, api)
 	s.registerOIDCRoutes(mux)
-	mux.HandleFunc("POST /api/v1/nodes/join", s.handleJoin) // a node, with its join token
+	mux.HandleFunc("POST /api/v1/nodes/join", s.handleJoin)      // a node, with its join token
+	mux.HandleFunc("GET /api/v1/nodes/connect", s.handleConnect) // a node that connects by itself
 	mux.Handle("/api/", s.requireAuth(s.kickGroups(api)))
 	ui := webui.Handler(s.FrameAncestors...)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

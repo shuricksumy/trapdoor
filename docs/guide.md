@@ -1035,36 +1035,66 @@ selected server runs (e.g. *vps › node vps · container vpn*).
 
 The node next to the web UI is the one in `docker-compose.yml` (unix socket). Its name and
 machine come from `TD_NODE_NAME` and `TD_MACHINE` (default *main* on *This machine*).
-Other nodes run an agent with TLS and join the web UI by themselves:
+Other nodes join the web UI by themselves:
 
 **A node on another machine** (`docker-compose.remote.yml`: the `vpn` container and the
 agent, no web UI):
 
-1. In the web UI: **Nodes → Add a node → With a join token**: a name (e.g. `vps`), the
-   machine, the node's address (how the web UI reaches its agent, e.g.
-   `https://203.0.113.5:9443`; its port is the agent's), this web UI's address as the node
+1. In the web UI: **Nodes → Add a node**: how it is connected (below), a name (e.g. `vps`), the
+   machine, this web UI's address as the node
    reaches it, the VPN servers on the node (OpenVPN port and protocol, WireGuard, AmneziaWG,
    NAT) and how long the token is valid. **Make the join token and files** gives the node's
    `docker-compose.yml` (the repository's `docker-compose.remote.yml`) and `.env` with
    everything filled in: a fresh `TD_AGENT_TOKEN` made in the browser, `TD_JOIN_URL`,
-   `TD_JOIN_TOKEN` (one-time, `tdj_…`), `TD_NODE_NAME`, `TD_NODE_URL`, `TD_MACHINE`, the
+   `TD_JOIN_TOKEN` (one-time, `tdj_…`), `TD_NODE_NAME`, `TD_MACHINE`, the
    ports and the image of this web UI's release; plus the next steps with the firewall ports.
    The same code writes the files as the [configurator](https://shuricksumy.github.io/trapdoor/).
 2. On the other machine: save both files in a folder, `chmod 600 .env`, `docker compose up -d`.
 
-At start the agent sends the token, its address, its certificate fingerprint and its agent
-token to `TD_JOIN_URL/api/v1/nodes/join`. The web UI connects back with that certificate
-pinned and adds the node (it retries every 10 seconds until the web UI answers). The token is
-used up then; later starts of the same node (same certificate and same `TD_AGENT_TOKEN`) join
-without one.
+The token is used up when the node has joined; later starts of the same node (same certificate and
+same `TD_AGENT_TOKEN`) join without one.
+
+There are two ways to connect it:
+
+| | The node connects to the web UI (recommended) | The web UI connects to the node |
+|---|---|---|
+| Open on the node, besides its VPN ports | nothing | the agent's port (`AGENT_PORT`, TCP 9443), for the web UI's machine only |
+| The web UI needs | an HTTPS address that the node can reach | nothing |
+| Node behind NAT, or with a changing address | works | needs a fixed address or a private network |
+| In the node's `.env` | `TD_JOIN_URL`, no `TD_NODE_URL` | `TD_NODE_URL`, e.g. `https://203.0.113.5:9443` |
+| Needs | 0.25 or newer on both | any version |
+
+**The node connects to the web UI.** The agent opens a WebSocket to
+`TD_JOIN_URL/api/v1/nodes/connect` and keeps it open; the web UI's requests come back through it.
+Inside is the same protection as for the other way: TLS 1.3 from the web UI to the agent with the
+agent's pinned certificate, and the agent's token with every request, so a proxy in between cannot
+read or change them. It carries only requests to this agent: it is not a network, and neither
+the web UI's other nodes nor the node's own network can be reached through it.
+
+- A lost connection is noticed within about 35 seconds and comes back by itself, after 2 seconds at
+  first and at most about a minute later. VPN clients do not notice. Meanwhile the node is shown as *Not connected*.
+- A login page in front of the web UI (Authelia, Cloudflare Access) must let
+  `/api/v1/nodes/connect` through: the node proves itself with its token. Traefik, Caddy and
+  Cloudflare pass WebSockets on by default; nginx needs the `Upgrade` and `Connection` headers set.
+- Removing the node in the web UI ends the connection, and the agent does not try again until it is
+  restarted. A node that is refused, e.g. for an expired token, tries again every 5 minutes.
+
+To change a node that is there already: in its `.env`, remove `TD_NODE_URL`, set
+`TD_AGENT_LISTEN=127.0.0.1:9443`, and run `docker compose up -d`. It keeps its name, servers and
+history and needs no new token. The agent's line under `ports` in its compose file can go then.
+
+**The web UI connects to the node.** At start the agent sends the token, its address, its
+certificate fingerprint and its agent token to `TD_JOIN_URL/api/v1/nodes/join`. The web UI
+connects back with that certificate pinned and adds the node (it retries every 10 seconds until
+the web UI answers).
 
 **Nodes in the web UI's own compose file** join with `TD_JOIN_SECRET` (set on the web
 service, at least 24 characters) as their `TD_JOIN_TOKEN`: see
 [examples/nodes](../examples/nodes/).
 
 **By hand** (an agent without join settings): `docker compose -f docker-compose.remote.yml
-exec agent trapdoor agent-cert` prints the fingerprint; then *Nodes → Add a node → By hand*
-with a name, `https://<address>:9443` (`AGENT_PORT`), its `TD_AGENT_TOKEN` and the
+exec agent trapdoor agent-cert` prints the fingerprint; then *Nodes → Add a node → This web UI
+connects to the node → By hand* with a name, `https://<address>:9443` (`AGENT_PORT`), its `TD_AGENT_TOKEN` and the
 fingerprint. trapdoor connects once before saving.
 
 A node's servers work like local ones: clients, sessions, traffic history, access rules,
@@ -1072,19 +1102,19 @@ setup.
 
 - A server on another node has the id `<node>.<id>` in the web API and in the traffic
   history (e.g. `vps.wg0`); the own node's servers keep their ids.
-- The node's agent listens on TCP with TLS 1.3 (`TD_AGENT_TLS=auto`) and a self-signed
+- The agent uses TLS 1.3 with a self-signed
   certificate it creates on first start (`trapdoor-agent.crt` / `.key` in its OpenVPN
   directory). The web UI trusts exactly that certificate (its SHA-256 fingerprint, like an SSH
-  host key) and sends the token with every request. Still, allow the agent port only from the
-  machine with the web UI: with `AGENT_BIND` set to a Tailscale or WireGuard address, or in the
+  host key) and sends the token with every request. Still, when the web UI connects to the node,
+  allow the agent port only from the machine with the web UI: with `AGENT_BIND` set to a Tailscale or WireGuard address, or in the
   cloud provider's firewall. `ufw` is not enough, because ports published by Docker usually bypass it.
-- The web UI connects to every agent; nodes never connect to each other. Nodes at different
+- Nodes never connect to each other. Nodes at different
   hosting providers need only their VPN ports open to everyone. While the web UI's machine is down,
   the VPN servers on other nodes keep working; they just cannot be managed.
 - A join token is shown once; only its hash is kept. A join with a different certificate
   or a changed `TD_AGENT_TOKEN` for an existing node name needs a new token (or the secret).
 - `TD_JOIN_URL` should be `https://` when the node is on another machine: the join request
-  carries the node's agent token.
+  and a connecting node's first message carry the node's agent token.
 - The node list (with tokens) is kept in the web database. Removing a node only forgets it:
   its servers keep running there, and their history stays. A node with join settings joins
   again at its next start; remove them from its `.env`.

@@ -423,12 +423,12 @@ func (s *Server) checkNodes(ctx context.Context) {
 			s.nodes.down[h.Name] = d
 			s.notify(ctx, func(n Notify) bool { return n.NodeDown }, "node "+h.Name+" is not reachable",
 				fmt.Sprintf("Node %s (%s) has not answered since %s:\n%s\n\nIts VPN servers may still be running; the web UI cannot manage them until it answers.",
-					h.Name, h.URL, d.since.In(s.Location).Format("2006-01-02 15:04"), h.Error))
+					h.Name, nodeAddress(h), d.since.In(s.Location).Format("2006-01-02 15:04"), h.Error))
 		case h.Error == "" && wasDown:
 			delete(s.nodes.down, h.Name)
 			if d.notified {
 				s.notify(ctx, func(n Notify) bool { return n.NodeDown }, "node "+h.Name+" is back",
-					fmt.Sprintf("Node %s (%s) answers again (unreachable for %s).", h.Name, h.URL, now.Sub(d.since).Round(time.Minute)))
+					fmt.Sprintf("Node %s (%s) answers again (unreachable for %s).", h.Name, nodeAddress(h), now.Sub(d.since).Round(time.Minute)))
 			}
 		}
 	}
@@ -477,4 +477,12 @@ func (s *Server) notifyExpiry(ctx context.Context, certs []expiringCert) {
 		subject = fresh[0].name + " stops working soon"
 	}
 	s.notify(ctx, func(n Notify) bool { return n.CertExpiry }, subject, b.String())
+}
+
+// nodeAddress is how a node is reached, for messages.
+func nodeAddress(h api.HostStatus) string {
+	if h.Connects {
+		return "it connects to this web UI by itself"
+	}
+	return h.URL
 }

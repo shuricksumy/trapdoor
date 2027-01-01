@@ -169,14 +169,21 @@ func runAgent(ctx context.Context, log *slog.Logger) error {
 	go host.WatchClientFiles(ctx)
 	go host.WatchEmergency(ctx)
 	if cfg.JoinURL != "" {
-		_, fp, err := agent.AgentCert(cfg.TLSCert, cfg.TLSKey)
+		cert, fp, err := agent.AgentCert(cfg.TLSCert, cfg.TLSKey)
 		if err != nil {
 			return err
 		}
-		go func() {
-			_ = agent.Join(ctx, log, cfg.JoinURL, api.JoinRequest{Token: cfg.JoinToken, Name: cfg.NodeName,
-				URL: cfg.NodeURL, Fingerprint: fp, AgentToken: cfg.Token})
-		}()
+		req := api.JoinRequest{Token: cfg.JoinToken, Name: cfg.NodeName, URL: cfg.NodeURL, Fingerprint: fp, AgentToken: cfg.Token}
+		if cfg.NodeURL == "" {
+			connected := make(chan struct{})
+			go func() {
+				defer close(connected)
+				agent.Connect(ctx, log, cfg.JoinURL, req, cert, host.Handler())
+			}()
+			defer func() { <-connected }() // answers what it has begun
+		} else {
+			go func() { _ = agent.Join(ctx, log, cfg.JoinURL, req) }()
+		}
 	}
 	return httpx.Serve(ctx, l, host.Handler())
 }
