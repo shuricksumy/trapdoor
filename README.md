@@ -33,6 +33,10 @@ each device may reach, and back it all up.
 | --- |
 | <img src="docs/screenshots/servers.png" width="800"> |
 
+| A server group: the same clients on two nodes |
+| --- |
+| <img src="docs/screenshots/group.png" width="800"> |
+
 | Network: who reaches what, with fixes |
 | --- |
 | <img src="docs/screenshots/network.png" width="800"> |
