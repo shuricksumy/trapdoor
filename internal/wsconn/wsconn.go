@@ -286,20 +286,21 @@ func (c *Conn) Write(p []byte) (int, error) {
 	return done, nil
 }
 
+// writeFrame sends one frame of at most maxChunk bytes.
 func (c *Conn) writeFrame(op byte, p []byte) error {
+	if len(p) > maxChunk {
+		return errors.New("websocket: frame too long")
+	}
 	b := make([]byte, 0, len(p)+14)
 	b = append(b, 0x80|op)
 	var m byte
 	if c.client {
 		m = 0x80
 	}
-	switch n := len(p); {
-	case n <= maxControl:
+	if n := len(p); n <= maxControl {
 		b = append(b, m|byte(n))
-	case n <= 0xffff:
+	} else {
 		b = binary.BigEndian.AppendUint16(append(b, m|126), uint16(n))
-	default:
-		b = binary.BigEndian.AppendUint64(append(b, m|127), uint64(n))
 	}
 	if c.client {
 		var mask [4]byte
