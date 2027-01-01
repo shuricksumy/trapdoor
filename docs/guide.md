@@ -1089,6 +1089,8 @@ closes the port.
 
 #### The web UI's key
 
+<img src="screenshots/nodes-key.png" width="800">
+
 The web UI has a key of its own, made once and shown under **Nodes → This web UI's key**. *Add a node* puts
 its fingerprint into the node's `.env` as `TD_JOIN_FINGERPRINT`. The node checks the key **before** it
 sends its token, in both ways of connecting. Someone with a false certificate, or a service that opens
