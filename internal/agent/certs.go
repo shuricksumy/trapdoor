@@ -143,7 +143,13 @@ func (s *Server) handleIssueCert(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleRevokeCert(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	if err := s.PKI().Revoke(r.Context(), name); err != nil {
+	s.filesMu.Lock()
+	err := s.PKI().Revoke(r.Context(), name)
+	if err == nil {
+		s.revokedHere(r.Context(), name)
+	}
+	s.filesMu.Unlock()
+	if err != nil {
 		s.pkiError(w, err)
 		return
 	}
@@ -184,7 +190,13 @@ func (s *Server) handleRenewCert(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleRemoveCert(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	if err := s.PKI().Remove(r.Context(), name); err != nil {
+	s.filesMu.Lock()
+	err := s.PKI().Remove(r.Context(), name)
+	if err == nil {
+		s.revokedHere(r.Context(), name)
+	}
+	s.filesMu.Unlock()
+	if err != nil {
 		s.pkiError(w, err)
 		return
 	}

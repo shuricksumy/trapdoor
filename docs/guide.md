@@ -10,6 +10,7 @@ for the HTTP API, [api.md](api.md).
 - [OpenVPN 2.7](#openvpn-27)
 - [Expiring certificates](#expiring-certificates)
 - [Certificate settings (easyrsa vars)](#certificate-settings-easyrsa-vars)
+- [Client files changed outside trapdoor](#client-files-changed-outside-trapdoor)
 - [Client network settings](#client-network-settings)
 - [Access rules](#access-rules)
 - [Clients and a client's page](#clients-and-a-clients-page)
@@ -515,6 +516,51 @@ and keeps the previous file as `vars.bak`; it is in every backup with the PKI.
 - Changes apply to certificates issued or renewed from then on, without a restart; existing
   certificates keep their dates and names.
 - `GET` / `PUT /api/v1/servers/{server}/pki/settings` ([api.md](api.md)).
+
+## Client files changed outside trapdoor
+
+The agent keeps no copy of the clients: it reads the PKI (`index.txt`, the certificates) and
+the `ccd` files from disk for every request. So they can be changed by something else, such as
+easyrsa on the same folder or a script that copies them from another node, and the web UI shows
+it without a restart. OpenVPN reads the CRL and the `ccd` files when a client connects.
+
+Every 20 seconds the agent also looks for such changes to its OpenVPN servers and acts on them:
+
+- **A new CRL** in the PKI (`pki/crl.pem`) is copied to where OpenVPN reads it
+  (`TD_CRL_COPIES`, by default `crl.pem` next to `server.conf`). Only a complete CRL of
+  trapdoor's own CA is copied, and only over another one of that CA: a company CA's CRL or a
+  bundle is never replaced.
+- **A client that was revoked** is disconnected, once its certificate is in the CRL. One that
+  was revoked while the agent was not running is refused at its next key renegotiation (after an
+  hour by default).
+- **Access rules and speed limits** follow a changed fixed address, when two looks in a row see
+  the same (up to 40 seconds), so files still being copied do no harm.
+
+### The same clients on two nodes
+
+Two nodes with the same CA can serve the same clients: their profile has a `remote` line for
+each node, and a device goes to the second when the first does not answer. trapdoor does not
+copy the clients itself; a cron job can:
+
+- Copy one way, and create, change and revoke clients only on the first node: changes made on
+  the second are overwritten.
+- Copy the PKI folder and the `ccd` files. Leave `server.conf` and the `trapdoor*` files of the second
+  node alone. The PKI includes the CA's private key (the agent needs it), so protect the second
+  node like the first.
+- With another subnet on the second node, change the fixed addresses *before* the files go to
+  their place, for example in a folder of their own:
+
+```bash
+# on node 2; rsync replaces each file in one step
+rsync -a --delete node1:/path/to/openvpn/ccd/ /path/to/staging/ccd/
+sed -i '/^ifconfig-push /s/10\.8\.0\./10.9.0./g' /path/to/staging/ccd/*
+rsync -rc --delete /path/to/staging/ccd/ /path/to/openvpn/ccd/
+rsync -a --delete --exclude .trapdoor.lock \
+  node1:/path/to/openvpn/easy-rsa/pki/ /path/to/openvpn/easy-rsa/pki/
+```
+
+Try it first with a client that is not important: revoke it on the first node, run the job, and
+check that the second one disconnects it.
 
 ## Client network settings
 
