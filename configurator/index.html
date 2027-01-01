@@ -160,7 +160,7 @@
           <label>Agent API listens on <input name="agentBind" value="0.0.0.0" spellcheck="false"></label>
           <label>Port <input name="agentPort" inputmode="numeric" value="9443"></label>
         </div>
-        <p class="hint">0.0.0.0 is every address; a Tailscale or WireGuard address keeps it off the internet. Either way, allow the port only from the web UI’s machine.</p>
+        <p class="hint">Best: this machine’s Tailscale or WireGuard address, which keeps the port off the internet. 0.0.0.0 is every address: then allow the port only from the web UI’s machine in your provider’s firewall, because Docker’s ports usually bypass ufw.</p>
         <small class="err" data-err="agentBind"></small><small class="err" data-err="agentPort"></small>
         <label class="check"><input type="checkbox" name="join" checked> Join the web UI by itself <small>Otherwise you add it by hand in Nodes</small></label>
         <div class="sub" data-show="join">

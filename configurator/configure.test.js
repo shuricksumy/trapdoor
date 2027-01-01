@@ -71,7 +71,6 @@ test('a node joins by itself', () => {
   assert.equal(e.VPN2_PROTO, 'udp');
   assert.ok(!('TD_TZ' in e) && !('WEB_BIND' in e));
   const s = steps(presets['node-join']).map(([, cmd]) => cmd).join('\n');
-  assert.ok(s.includes("sudo ufw allow from <web UI's address> to any port 9443 proto tcp"));
   assert.ok(!s.includes('user add'));
 });
 
@@ -248,4 +247,11 @@ test('a server group needs 0.24', () => {
 test('opening a .env tells one machine from several', () => {
   const plan = (o) => readEnv(file(render(o, templates, secrets), '.env'), fresh).options.plan;
   assert.deepEqual([presets['all-default'], presets['all-full'], presets['node-join']].map(plan), ['one', 'many', 'many']);
+});
+
+test('the agent port: a provider firewall or a private address, never ufw', () => {
+  const text = (agentBind) => steps({ ...presets['node-join'], agentBind }).flat().filter(Boolean).join('\n');
+  for (const ip of ['0.0.0.0', '203.0.113.5', '100.63.0.1', '100.128.0.1', '172.32.0.1']) assert.match(text(ip), /only from the web UI’s machine[^]*nc -vz -w 5 <this machine's address> 9443/, ip);
+  for (const ip of ['100.64.0.2', '100.127.1.1', '10.0.0.5', '192.168.1.5', '172.20.0.1']) assert.ok(text(ip).includes(`listens only on ${ip}, TCP 9443`) && !text(ip).includes('nc -vz'), ip);
+  assert.ok(!/ufw allow.*9443/.test(text('0.0.0.0') + text('10.0.0.5')));
 });

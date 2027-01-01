@@ -89,6 +89,9 @@ const re = {
   groups: /^[A-Za-z0-9_.@:-]+( *, *[A-Za-z0-9_.@:-]+)*$/,
 };
 
+// Private networks, with Tailscale's 100.64.0.0/10.
+const privateIP = /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/;
+
 const port = (v) => Number.isInteger(+v) && +v >= 1 && +v <= 65535 && String(v).trim() !== '';
 
 function httpsURL(v, needPort) {
@@ -340,10 +343,13 @@ export function steps(o) {
     s.push(['Add it by hand in the web UI (Nodes → Add a node → By hand) with this fingerprint and TD_AGENT_TOKEN from .env', 'docker compose exec agent trapdoor agent-cert']);
   }
   const p = ports(o);
-  if (!all) p.unshift([+o.agentPort, 'tcp', 'agent API, only from the web UI’s machine']);
   s.push([`Open in the firewall (and the cloud provider’s security group): ${p.map(([n, pr, w]) => `${pr.toUpperCase()} ${n} (${w})`).join(', ')}`]);
-  for (const [n, pr, w] of p) {
-    s.push([null, w.startsWith('agent') ? `sudo ufw allow from <web UI's address> to any port ${n} proto ${pr}` : `sudo ufw allow ${n}/${pr}`]);
+  for (const [n, pr] of p) s.push([null, `sudo ufw allow ${n}/${pr}`]);
+  // No ufw command for the agent port: Docker's published ports bypass ufw.
+  if (!all && privateIP.test(o.agentBind)) {
+    s.push([`The agent API listens only on ${o.agentBind}, TCP ${o.agentPort}: do not forward this port from the internet. The web UI’s machine must be in the same private network`]);
+  } else if (!all) {
+    s.push([`Agent API, TCP ${o.agentPort}: allow it only from the web UI’s machine, in the cloud provider’s firewall or your router. ufw is not enough, because ports published by Docker usually bypass it. No such firewall? Use a Tailscale or WireGuard address for “Agent API listens on” (AGENT_BIND). To check, run this on a machine that is not the web UI’s; it must not connect`, `nc -vz -w 5 <this machine's address> ${o.agentPort}`]);
   }
   if (all && o.plan !== 'one') {
     s.push(['In the web UI: set up the OpenVPN server if it is new, then get a join token in Nodes → Add a node']);

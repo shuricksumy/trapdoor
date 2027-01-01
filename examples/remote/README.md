@@ -82,17 +82,6 @@ on machine B and use **Nodes → Add a node → By hand** with the name, the add
 The agent can change every VPN server on machine B, so its port should be reachable only
 from machine A. Pick one:
 
-**Public address, firewalled to machine A**
-
-```bash
-# on machine B
-sudo ufw allow from 203.0.113.10 to any port 9443 proto tcp   # machine A's address
-sudo ufw deny 9443/tcp
-```
-
-(With Docker, published ports bypass `ufw`'s default chains on many systems: check with an
-outside `nc -vz <machine B> 9443`, or use the next option.)
-
 **A private network between the machines (recommended)**
 
 Put both machines on Tailscale, a WireGuard tunnel or a VPC, and publish the agent port only
@@ -106,6 +95,18 @@ AGENT_PORT=9443
 
 Use `https://100.101.102.103:9443` as the node address. The port is then not on the public address at
 all.
+
+**A public address, with the provider's firewall**
+
+In machine B's cloud firewall (security group) or router, allow TCP 9443 only from machine A's public
+address. This needs an address of machine A that does not change.
+
+`ufw` on machine B is not enough: ports published by Docker usually bypass its rules. Check from a
+machine that is not machine A; it must not connect:
+
+```bash
+nc -vz -w 5 <machine B> 9443
+```
 
 ## Ports on machine B
 
