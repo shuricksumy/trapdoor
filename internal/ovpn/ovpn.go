@@ -184,23 +184,34 @@ const pollTimeout = 10
 // and TCP on the same port: every "remote host port" becomes a UDP and then
 // a TCP remote, the "proto" line goes (each remote names its own), and a
 // short server-poll-timeout makes the client fall back to TCP quickly where
-// UDP is blocked. A template that already has TCP remotes or <connection>
+// UDP is blocked. A server-poll-timeout that is there already stays (a server
+// group adds one). A template that already has TCP remotes or <connection>
 // blocks was written for this by hand and is kept.
 func UDPThenTCP(tmpl []byte) []byte {
 	lines := strings.Split(strings.TrimRight(string(tmpl), "\n"), "\n")
-	port := ""
+	port, poll := "", false
 	for _, l := range lines {
 		f := strings.Fields(l)
 		if len(f) >= 2 && f[0] == "port" {
 			port = f[1]
 		}
-		if len(f) > 0 && (f[0] == "<connection>" || f[0] == "server-poll-timeout") ||
+		if len(f) > 0 && f[0] == "server-poll-timeout" {
+			poll = true
+		}
+		if len(f) > 0 && f[0] == "<connection>" ||
 			len(f) >= 4 && f[0] == "remote" && strings.HasPrefix(f[3], "tcp") {
 			return tmpl
 		}
 	}
 	var out, tcp []string
 	placed := false
+	place := func() {
+		out = append(out, tcp...)
+		if !poll {
+			out = append(out, fmt.Sprintf("server-poll-timeout %d", pollTimeout))
+		}
+		placed = true
+	}
 	for _, l := range lines {
 		f := strings.Fields(l)
 		switch {
@@ -217,15 +228,12 @@ func UDPThenTCP(tmpl []byte) []byte {
 			continue
 		}
 		if len(tcp) > 0 && !placed {
-			out = append(out, tcp...)
-			out = append(out, fmt.Sprintf("server-poll-timeout %d", pollTimeout))
-			placed = true
+			place()
 		}
 		out = append(out, l)
 	}
 	if len(tcp) > 0 && !placed {
-		out = append(out, tcp...)
-		out = append(out, fmt.Sprintf("server-poll-timeout %d", pollTimeout))
+		place()
 	}
 	return []byte(strings.Join(out, "\n") + "\n")
 }

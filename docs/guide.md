@@ -555,7 +555,8 @@ connects to the next. In the web UI the group is one server with one list of cli
 3. **Add a server**: the node, and the public address and port where clients reach it. trapdoor sets
    OpenVPN up there. It is always a new server: one that has clients of its own cannot join.
 4. Open the port: published by the node's VPN container in its compose file, and allowed by the
-   firewall or router. A group has one protocol, the main server's.
+   firewall or router. A group has one protocol setting, the main server's: with
+   [UDP + TCP](#udp-and-tcp-on-one-port), every server listens on both, so open and publish both.
 5. Give the clients their new profile. The **Clients** page says who still has the old one. Old
    profiles keep working, with the servers they know.
 

@@ -195,6 +195,12 @@ func TestUDPThenTCP(t *testing.T) {
 	if want := "remote a.example.com 443 udp\nremote b.example.com 443 udp\nremote a.example.com 443 tcp-client\nremote b.example.com 443 tcp-client\nserver-poll-timeout 10\nnobind"; !strings.Contains(two, want) {
 		t.Errorf("two remotes:\n%s", two)
 	}
+	// A group made while the server was on UDP only added the timeout: TCP
+	// still comes, and the timeout stays as it is.
+	group := string(UDPThenTCP([]byte("client\nproto udp\nremote a.example.com 443\nremote b.example.com 444\nserver-poll-timeout 15\nnobind\n")))
+	if want := "client\nremote a.example.com 443 udp\nremote b.example.com 444 udp\nremote a.example.com 443 tcp-client\nremote b.example.com 444 tcp-client\nserver-poll-timeout 15\nnobind\n"; group != want {
+		t.Errorf("with a timeout:\n%s", group)
+	}
 	// Written by hand for both: kept.
 	for _, own := range []string{
 		"client\nremote vpn.example.com 443 udp\nremote vpn.example.com 443 tcp-client\n",
