@@ -122,7 +122,7 @@
           <label>Port <input name="webPort" inputmode="numeric" value="8080"></label>
         </div>
         <p class="hint" data-show="web=local">127.0.0.1 is only this machine, 0.0.0.0 every address.</p>
-        <p class="hint" data-show="several&web=local">A machine can join by itself only if it reaches the web UI over HTTPS. Without that, turn off “Join the web UI by itself” for it and add it by hand in Nodes.</p>
+        <p class="hint" data-show="several&web=local">Other machines connect to the web UI over HTTPS: put an HTTPS proxy in front, or choose “The web UI connects to the node” for them.</p>
         <small class="err" data-err="webBind"></small><small class="err" data-err="webPort"></small>
         <div class="sub" data-show="web=traefik">
           <label>Host name <input name="hostname" placeholder="vpn-admin.example.com" spellcheck="false"></label>
@@ -156,6 +156,9 @@
 
       <fieldset data-show="layout=node">
         <legend>The web UI that manages it</legend>
+        <label class="choice"><input type="radio" name="connect" value="out" checked> <span><strong>The node connects to the web UI</strong><small>Nothing but the VPN ports has to be open on this machine. The web UI needs an HTTPS address, and both need trapdoor 0.25 or newer.</small></span></label>
+        <label class="choice"><input type="radio" name="connect" value="in"> <span><strong>The web UI connects to the node</strong><small>For a web UI without an HTTPS address, or machines in one private network</small></span></label>
+        <div class="sub" data-show="connect=in">
         <div class="row">
           <label>Agent API listens on <input name="agentBind" value="0.0.0.0" spellcheck="false"></label>
           <label>Port <input name="agentPort" inputmode="numeric" value="9443"></label>
@@ -163,13 +166,16 @@
         <p class="hint">Best: this machine’s Tailscale or WireGuard address, which keeps the port off the internet. 0.0.0.0 is every address: then allow the port only from the web UI’s machine in your provider’s firewall, because Docker’s ports usually bypass ufw.</p>
         <small class="err" data-err="agentBind"></small><small class="err" data-err="agentPort"></small>
         <label class="check"><input type="checkbox" name="join" checked> Join the web UI by itself <small>Otherwise you add it by hand in Nodes</small></label>
-        <div class="sub" data-show="join">
+        </div>
+        <div class="sub" data-show="joins">
           <label>Web UI address <input name="joinUrl" placeholder="https://vpn-admin.example.com" spellcheck="false"></label>
           <small class="err" data-err="joinUrl"></small>
           <label>Join token <input name="joinToken" placeholder="tdj_… from Nodes → Add a node, or the web UI’s TD_JOIN_SECRET" spellcheck="false"></label>
           <small class="err" data-err="joinToken"></small>
+          <div data-show="connect=in">
           <label>This machine’s agent address, as the web UI reaches it <input name="nodeUrl" placeholder="https://203.0.113.5:9443" spellcheck="false"></label>
           <small class="err" data-err="nodeUrl"></small>
+          </div>
         </div>
       </fieldset>
 

@@ -460,7 +460,7 @@ remote_files() { # <more options as JSON members>
 		"ovpn2":true,"ovpn2Port":12195,"wg":true,"wgPort":15282,"awg":true,"awgPort":15283,'"$1"'}'
 	echo "TD_IMAGE=$IMAGE" >>"$WORK/remote/.env"
 }
-remote_files '"join":false'
+remote_files '"connect":"in","join":false'
 dr up -d
 for _ in $(seq 30); do dr exec -T agent trapdoor health https://127.0.0.1:9443 >/dev/null 2>&1 && break; sleep 1; done
 dr exec -T agent trapdoor health https://127.0.0.1:9443 || fail "remote agent not healthy: $(dr logs --tail 20 agent)"
@@ -479,7 +479,7 @@ log "node added by hand (pinned certificate; a wrong one refused) and removed"
 
 # The node joins by itself: a one-time token from the web API in its .env.
 JT=$(api -H "Content-Type: application/json" -d '{"name":"remote","hours":1}' "$WEB/api/v1/nodes/tokens" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])') || fail "join token"
-remote_files '"join":true,"node":"remote","machine":"machine-b","joinUrl":"https://vpn-admin.example.com","nodeUrl":"https://tdremote-vpn-1:9443","joinToken":"'"$JT"'"'
+remote_files '"connect":"in","join":true,"node":"remote","machine":"machine-b","joinUrl":"https://vpn-admin.example.com","nodeUrl":"https://tdremote-vpn-1:9443","joinToken":"'"$JT"'"'
 echo "TD_JOIN_URL=http://tdsmoke-web-1:8080" >>"$WORK/remote/.env" # no HTTPS proxy in the test
 dr up -d agent
 joined() { api "$WEB/api/v1/nodes" | has '"name":"remote","machine":"machine-b"'; }

@@ -53,9 +53,9 @@ fails when a setting is missing here.
 | `TD_NODE_NAME` | — | This node's name in the web UI |
 | `TD_MACHINE` | — | The computer it runs on, as shown in the web UI |
 | `TD_CONTAINER_OPENVPN`, `TD_CONTAINER_WIREGUARD`, `TD_CONTAINER_AMNEZIAWG` | — | Containers the servers run in, as shown in the web UI |
-| `TD_JOIN_URL` | — | Web UI this node adds itself to at start; needs the two below, `TD_NODE_NAME` and `TD_AGENT_TLS=auto` |
+| `TD_JOIN_URL` | — | Web UI this node adds itself to at start; needs `TD_JOIN_TOKEN` and `TD_NODE_NAME` |
 | `TD_JOIN_TOKEN` | — | Token from *Nodes → Add a node*, or the web UI's `TD_JOIN_SECRET` |
-| `TD_NODE_URL` | — | Address at which the web UI reaches this node, e.g. `https://198.51.100.7:9443` |
+| `TD_NODE_URL` | — | Address at which the web UI reaches this node, e.g. `https://198.51.100.7:9443`; needs `TD_AGENT_TLS=auto`. Empty: the node connects to the web UI and keeps the connection open, so its agent needs no open port |
 
 ## Web UI
 

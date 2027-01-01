@@ -63,7 +63,7 @@ export function attention(list, { hosts = [], own = null, backups = null, warnDa
   if (own?.silentSince) add('bad', '', vpnSilentText(own.name, own.silentSince), '/nodes');
   for (const h of hosts) {
     if (h.vpn_silent_since) add('bad', '', vpnSilentText(h.name, h.vpn_silent_since), '/nodes');
-    if (h.error) add('bad', '', `Node ${h.name} does not answer: ${h.error}`, '/nodes');
+    if (h.error) add('bad', '', h.connects ? `Node ${h.name} is not connected to this web UI. Its VPN servers may still be running.` : `Node ${h.name} does not answer: ${h.error}`, '/nodes');
   }
   if (backups?.last && !backups.last.ok) add('bad', '', `The last backup failed: ${backups.last.error}`, '/backups');
   for (const s of list ?? []) {

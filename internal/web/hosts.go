@@ -38,6 +38,8 @@ type HostManager interface {
 	RemoveHost(ctx context.Context, name string) error
 	// IsKnownHost: a node with this name, pinned fingerprint and agent token.
 	IsKnownHost(name, fingerprint, token string) bool
+	// ConnectHost uses the connection a node made by itself.
+	ConnectHost(ctx context.Context, h api.Host, link *agent.Link, known bool) (api.HostStatus, *agent.Tunnel, error)
 }
 
 // IsKnownHost reports whether name is a node with this fingerprint and agent
@@ -55,13 +57,33 @@ type MultiAgent struct {
 	timeout time.Duration
 	now     func() time.Time
 
-	mu     sync.RWMutex
-	remote map[string]remoteHost
+	changeMu sync.Mutex // one add, connect or remove at a time
+	mu       sync.RWMutex
+	remote   map[string]remoteHost
 }
 
+// remoteHost: url is empty for a node that connects by itself, which has a
+// tunnel instead.
 type remoteHost struct {
 	url, fingerprint, token string
+	tunnel                  *agent.Tunnel
 	c                       *agent.Client
+}
+
+func newRemoteHost(url, token, fingerprint string, t *agent.Tunnel, timeout time.Duration) remoteHost {
+	r := remoteHost{url: url, token: token, fingerprint: fingerprint, tunnel: t}
+	if t != nil {
+		r.c = t.Client(token, timeout)
+	} else {
+		r.c = agent.NewPinnedClient(url, token, fingerprint, timeout)
+	}
+	return r
+}
+
+func (m *MultiAgent) setHost(name string, r remoteHost) {
+	m.mu.Lock()
+	m.remote[name] = r
+	m.mu.Unlock()
 }
 
 // NewMultiAgent loads the other hosts from db.
@@ -72,7 +94,11 @@ func NewMultiAgent(ctx context.Context, local *agent.Client, db *store.DB, timeo
 		return nil, err
 	}
 	for _, h := range hosts {
-		m.remote[h.Name] = remoteHost{url: h.URL, fingerprint: h.Fingerprint, token: h.Token, c: agent.NewPinnedClient(h.URL, h.Token, h.Fingerprint, timeout)}
+		var t *agent.Tunnel
+		if h.URL == "" {
+			t = &agent.Tunnel{}
+		}
+		m.remote[h.Name] = newRemoteHost(h.URL, h.Token, h.Fingerprint, t, timeout)
 	}
 	return m, nil
 }
@@ -112,9 +138,16 @@ func (m *MultiAgent) remoteInfo(ctx context.Context) ([]api.HostStatus, []api.Se
 			ctx, cancel := context.WithTimeout(ctx, hostInfoTimeout)
 			defer cancel()
 			st := api.HostStatus{Name: n, URL: r.url}
+			if r.tunnel != nil {
+				since, last := r.tunnel.State()
+				st.Connects, st.ConnectedSince, st.LastSeen = true, timePtr(since), timePtr(last)
+			}
 			info, err := r.c.Info(ctx)
 			if err != nil {
 				st.Error = err.Error()
+				if errors.Is(err, agent.ErrNotConnected) {
+					st.Error = agent.ErrNotConnected.Error()
+				}
 				res[i] = result{st: st}
 				return
 			}
@@ -211,18 +244,23 @@ func (m *MultiAgent) AddHost(ctx context.Context, h api.Host) (api.HostStatus, e
 	if err != nil {
 		return api.HostStatus{}, fmt.Errorf("the agent at %s did not answer: %w", h.URL, err)
 	}
+	m.changeMu.Lock()
+	defer m.changeMu.Unlock()
 	if err := m.db.SaveHost(ctx, store.Host{Name: h.Name, URL: h.URL, Token: h.Token, Fingerprint: h.Fingerprint}, m.now().Unix()); err != nil {
 		return api.HostStatus{}, err
 	}
-	m.mu.Lock()
-	m.remote[h.Name] = remoteHost{url: h.URL, fingerprint: h.Fingerprint, token: h.Token, c: c}
-	m.mu.Unlock()
+	if old, ok := m.host(h.Name); ok && old.tunnel != nil {
+		old.tunnel.Remove() // from now on this web UI connects to it
+	}
+	m.setHost(h.Name, remoteHost{url: h.URL, fingerprint: h.Fingerprint, token: h.Token, c: c})
 	return api.HostStatus{Name: h.Name, Machine: info.Machine, URL: h.URL, Version: info.Version, Hostname: info.Hostname, Containers: info.Containers}, nil
 }
 
 // RemoveHost forgets a host; its servers keep running there and their
 // history stays.
 func (m *MultiAgent) RemoveHost(ctx context.Context, name string) error {
+	m.changeMu.Lock()
+	defer m.changeMu.Unlock()
 	ok, err := m.db.RemoveHost(ctx, name)
 	if err != nil {
 		return err
@@ -230,10 +268,21 @@ func (m *MultiAgent) RemoveHost(ctx context.Context, name string) error {
 	if !ok {
 		return &agent.APIError{Status: http.StatusNotFound, Message: "no host " + name}
 	}
+	r, _ := m.host(name)
 	m.mu.Lock()
 	delete(m.remote, name)
 	m.mu.Unlock()
+	if r.tunnel != nil {
+		r.tunnel.Remove()
+	}
 	return nil
+}
+
+func timePtr(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }
 
 func (s *Server) registerHostRoutes(mux *http.ServeMux) {

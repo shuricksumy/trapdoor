@@ -49,7 +49,8 @@ export const defaults = () => ({
   // node
   agentBind: '0.0.0.0',
   agentPort: 9443,
-  join: true,
+  connect: 'out', // out: the node connects to the web UI, no open agent port (0.25) | in: the web UI connects to the node
+  join: true, // for in: with a join token; false: added by hand
   joinUrl: '',
   joinToken: '',
   nodeUrl: '',
@@ -92,6 +93,9 @@ const re = {
 // Private networks, with Tailscale's 100.64.0.0/10.
 const privateIP = /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/;
 
+/** A node that connects to the web UI by itself. */
+const dialsOut = (o) => o.layout === 'node' && o.connect === 'out';
+
 const port = (v) => Number.isInteger(+v) && +v >= 1 && +v <= 65535 && String(v).trim() !== '';
 
 function httpsURL(v, needPort) {
@@ -123,6 +127,7 @@ export function validate(o) {
   if (!re.tz.test(o.tz)) e.tz = 'A time zone like Europe/Berlin or UTC.';
   if (!re.tag.test(o.tag)) e.tag = 'latest, or a release like 0.16 or 0.16.1.';
   else if (o.plan === 'group' && !o.image && /^0\.(\d|1\d|2[0-3])(\.|$)/.test(o.tag)) e.tag = 'A server group needs 0.24 or newer.';
+  else if (dialsOut(o) && !o.image && /^0\.(\d|1\d|2[0-4])(\.|$)/.test(o.tag)) e.tag = 'A node that connects to the web UI needs 0.25 or newer.';
   if (!port(o.ovpnPort)) e.ovpnPort = 'A port from 1 to 65535.';
   if (o.ovpn2 && !port(o.ovpn2Port)) e.ovpn2Port = 'A port from 1 to 65535.';
   if (o.wg && !port(o.wgPort)) e.wgPort = 'A port from 1 to 65535.';
@@ -164,13 +169,15 @@ export function validate(o) {
       if (o.ssoViewerGroups && !re.groups.test(o.ssoViewerGroups)) e.ssoViewerGroups = 'Group names separated by commas, or empty.';
     }
   } else {
-    if (!re.ipv4.test(o.agentBind)) e.agentBind = 'An IPv4 address, or 0.0.0.0 for every address.';
-    if (!port(o.agentPort)) e.agentPort = 'A port from 1 to 65535.';
-    else add(+o.agentPort, 'tcp', 'agentPort');
-    if (o.join) {
+    if (!dialsOut(o)) {
+      if (!re.ipv4.test(o.agentBind)) e.agentBind = 'An IPv4 address, or 0.0.0.0 for every address.';
+      if (!port(o.agentPort)) e.agentPort = 'A port from 1 to 65535.';
+      else add(+o.agentPort, 'tcp', 'agentPort');
+    }
+    if (dialsOut(o) || o.join) {
       if (!httpsURL(o.joinUrl, false)) e.joinUrl = 'The web UI’s address, like https://vpn-admin.example.com.';
       if (!re.token.test(o.joinToken)) e.joinToken = 'Paste the join token (tdj_…) or the web UI’s TD_JOIN_SECRET.';
-      if (!httpsURL(o.nodeUrl, true)) e.nodeUrl = 'How the web UI reaches this machine, like https://203.0.113.5:9443.';
+      if (!dialsOut(o) && !httpsURL(o.nodeUrl, true)) e.nodeUrl = 'How the web UI reaches this machine, like https://203.0.113.5:9443.';
       if (!o.node) e.node = 'A node that joins by itself needs a name.';
     }
   }
@@ -215,6 +222,9 @@ export const L = {
   awgNote: '      # AmneziaWG: the same, for the first AmneziaWG server',
   awg: '      - "${AWG_PORT:-51830}:${AWG_PORT:-51830}/udp"',
   backups: '      # - ./backups:/data/backups   # scheduled backups in a host folder (sudo chown 10001 ./backups)',
+  agentNote: '      # The agent API for the web UI on the other machine (TLS). AGENT_BIND limits it',
+  agentNote2: '      # to one address, e.g. this machine\'s Tailscale / WireGuard IP.',
+  agent: '      - "${AGENT_BIND:-0.0.0.0}:${AGENT_PORT:-9443}:9443/tcp"',
   resolver: '      # - traefik.http.routers.trapdoor.tls.certresolver=letsencrypt',
 };
 
@@ -237,6 +247,7 @@ function compose(o, t) {
   if (!o.ovpn2) c = dropLine(all ? dropLine(c, L.ovpn2Note) : c, L.ovpn2);
   if (!o.wg) c = dropLine(all ? dropLine(c, L.wgNote) : c, L.wg);
   if (!o.awg) c = dropLine(all ? dropLine(c, L.awgNote) : c, L.awg);
+  if (dialsOut(o)) c = dropLine(dropLine(dropLine(c, L.agentNote), L.agentNote2), L.agent);
   if (all && o.backupFolder) c = replaceLine(c, L.backups, '      - ./backups:/data/backups # scheduled backups in a host folder (owned by uid 10001)');
   return head(o, all ? 'docker-compose.yml' : 'docker-compose.remote.yml') + c;
 }
@@ -301,12 +312,16 @@ function env(o, s) {
     if (o.passphrase) kv('TD_BACKUP_PASSPHRASE', s.passphrase, 'Encrypts backups; keep a copy somewhere else than the backups');
     if (o.joinSecret) kv('TD_JOIN_SECRET', s.joinSecret, 'Nodes started with this as TD_JOIN_TOKEN join by themselves');
   } else {
-    kv('AGENT_BIND', o.agentBind, 'The agent API for the web UI on the other machine (TLS, token)');
-    kv('AGENT_PORT', o.agentPort);
-    if (o.join) {
-      kv('TD_JOIN_URL', o.joinUrl, 'Join the web UI at start');
+    if (dialsOut(o)) {
+      kv('TD_AGENT_LISTEN', '127.0.0.1:9443', 'The agent connects to the web UI by itself: no port is open for it here');
+    } else {
+      kv('AGENT_BIND', o.agentBind, 'The agent API for the web UI on the other machine (TLS, token)');
+      kv('AGENT_PORT', o.agentPort);
+    }
+    if (dialsOut(o) || o.join) {
+      kv('TD_JOIN_URL', o.joinUrl, dialsOut(o) ? 'The web UI it connects to' : 'Join the web UI at start');
       kv('TD_JOIN_TOKEN', o.joinToken);
-      kv('TD_NODE_URL', o.nodeUrl);
+      if (!dialsOut(o)) kv('TD_NODE_URL', o.nodeUrl);
     }
   }
   if (o.machine) kv('TD_MACHINE', o.machine, 'Shown in the web UI as machine › node');
@@ -337,6 +352,8 @@ export function steps(o) {
     if (o.web === 'traefik') s.push([`Open https://${o.hostname} and follow the setup`]);
     else if (o.webBind === '127.0.0.1') s.push([`From your computer: an SSH tunnel, then open http://127.0.0.1:${o.webPort}`, `ssh -L ${o.webPort}:127.0.0.1:${o.webPort} you@your-server`]);
     else s.push([`Open http://<this machine>:${o.webPort}, or better, put an HTTPS proxy in front`]);
+  } else if (dialsOut(o)) {
+    s.push(['The node connects to the web UI by itself; check Nodes there', 'docker compose logs agent | grep -i "web UI"']);
   } else if (o.join) {
     s.push(['The node joins the web UI by itself; check Nodes there', 'docker compose logs agent | grep -i join']);
   } else {
@@ -346,7 +363,9 @@ export function steps(o) {
   s.push([`Open in the firewall (and the cloud provider’s security group): ${p.map(([n, pr, w]) => `${pr.toUpperCase()} ${n} (${w})`).join(', ')}`]);
   for (const [n, pr] of p) s.push([null, `sudo ufw allow ${n}/${pr}`]);
   // No ufw command for the agent port: Docker's published ports bypass ufw.
-  if (!all && privateIP.test(o.agentBind)) {
+  if (dialsOut(o)) {
+    s.push(['Nothing to open for the agent: it connects to the web UI itself. Outgoing HTTPS has to work, and a login page or proxy in front of the web UI must let /api/v1/nodes/connect through']);
+  } else if (!all && privateIP.test(o.agentBind)) {
     s.push([`The agent API listens only on ${o.agentBind}, TCP ${o.agentPort}: do not forward this port from the internet. The web UI’s machine must be in the same private network`]);
   } else if (!all) {
     s.push([`Agent API, TCP ${o.agentPort}: allow it only from the web UI’s machine, in the cloud provider’s firewall or your router. ufw is not enough, because ports published by Docker usually bypass it. No such firewall? Use a Tailscale or WireGuard address for “Agent API listens on” (AGENT_BIND). To check, run this on a machine that is not the web UI’s; it must not connect`, `nc -vz -w 5 <this machine's address> ${o.agentPort}`]);
@@ -491,12 +510,14 @@ export function readEnv(text, fresh) {
     o.ssoGroups = take('TD_OIDC_GROUPS') || o.ssoGroups;
     o.ssoViewerGroups = take('TD_OIDC_VIEWER_GROUPS');
   } else {
+    o.connect = has('TD_JOIN_URL') && !has('TD_NODE_URL') ? 'out' : 'in';
+    if (o.connect === 'out' && vars.TD_AGENT_LISTEN?.value === '127.0.0.1:9443') take('TD_AGENT_LISTEN');
     o.agentBind = take('AGENT_BIND') || o.agentBind;
     o.agentPort = take('AGENT_PORT') || o.agentPort;
     o.joinUrl = take('TD_JOIN_URL');
     o.joinToken = take('TD_JOIN_TOKEN');
     o.nodeUrl = take('TD_NODE_URL');
-    o.join = o.joinUrl !== '';
+    o.join = o.connect === 'out' || o.joinUrl !== '';
   }
   // Secrets as they are written, quotes included.
   const secret = (k, d) => {

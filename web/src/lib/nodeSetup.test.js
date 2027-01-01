@@ -55,3 +55,12 @@ test('what is missing is reported, nothing rendered', () => {
   assert.ok(r.errors.node && r.errors.nodeUrl && r.errors.joinUrl);
   assert.deepEqual(r.files, []);
 });
+
+test('a node that connects to this web UI: no address, no agent port', () => {
+  const r = nodeFiles({ ...base, connect: 'out', url: '', version: '0.25.0' }, remote, secrets);
+  assert.deepEqual(r.errors, {});
+  const e = env(r);
+  assert.ok(!('TD_NODE_URL' in e) && !('AGENT_PORT' in e) && !r.files[0].text.includes(':9443/tcp'));
+  assert.equal(e.TD_AGENT_LISTEN, '127.0.0.1:9443');
+  assert.ok(nodeFiles({ ...base, connect: 'out', url: '', version: '0.25.0', joinUrl: 'http://127.0.0.1:8080' }, remote, secrets).errors.joinUrl);
+});

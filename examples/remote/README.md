@@ -17,27 +17,34 @@ usual [`docker-compose.yml`](../../docker-compose.yml) (or any example here).
                                                       ▲ VPN clients connect to machine B
 ```
 
-Only management goes from A to B. VPN clients of machine B's servers connect to machine B
+This is the picture when the web UI connects to the node. **Recommended since 0.25:** the node
+connects to the web UI instead. Then the arrow between the machines starts at machine B's agent and
+ends at machine A's HTTPS address, and nothing but the VPN ports is open on machine B. What runs
+inside is the same: TLS with the pinned certificate, and the token.
+
+Only management goes between A and B. VPN clients of machine B's servers connect to machine B
 directly; if machine A is down, they keep working (only the UI and the traffic history pause).
 
 ## Setup
 
-The easy way: in the web UI on **machine A**, **Nodes → Add a node → With a join token** asks
-for the node's name, address and VPN servers and gives machine B's `docker-compose.yml` and
+The easy way: in the web UI on **machine A**, **Nodes → Add a node** asks
+for the node's name and VPN servers and gives machine B's `docker-compose.yml` and
 `.env`, filled in (join token, a fresh agent token, ports), with the commands to run. Save both
 on machine B, then `chmod 600 .env && docker compose up -d`. By hand, step by step:
 
-1. In the web UI on **machine A**: **Nodes → Add a node → With a join token**. Give the node a
-   name (e.g. `vps`), the machine name and its address as machine A reaches it
-   (`https://<machine B>:9443`). Its `.env` tab has, among the rest, these lines:
+1. In the web UI on **machine A**: **Nodes → Add a node**. Choose *The node connects to
+   this web UI* and give the node a name (e.g. `vps`) and the machine name. Its `.env` tab has, among the rest, these lines:
 
    ```bash
    TD_JOIN_URL=https://vpn-admin.example.com   # this web UI, as machine B reaches it
    TD_JOIN_TOKEN=tdj_…                        # one-time, valid for 1 hour to 7 days
    TD_NODE_NAME=vps
-   TD_NODE_URL=https://203.0.113.5:9443
    TD_MACHINE=vps
+   TD_AGENT_LISTEN=127.0.0.1:9443             # no port for the agent
    ```
+
+   With *This web UI connects to the node* there is `TD_NODE_URL=https://203.0.113.5:9443`
+   (machine B's address as machine A reaches it) instead of the last line.
 
 2. On **machine B**:
 
@@ -52,10 +59,8 @@ on machine B, then `chmod 600 .env && docker compose up -d`. By hand, step by st
    docker compose -f docker-compose.remote.yml up -d
    ```
 
-At start the agent sends the token, its address, its certificate fingerprint and its agent
-token to machine A. The web UI connects back with that certificate pinned and lists the node
-under **Nodes** (the agent retries every 10 seconds until machine A answers). Then **Add a
-server**, node `vps`.
+The node appears under **Nodes** and keeps trying until machine A answers. Then **Add a
+server**, node `vps`. How each way works: [guide](../../docs/guide.md#nodes).
 
 The token works once; later restarts of machine B join with the same certificate and
 agent token and need none. `TD_JOIN_URL` must be reachable from machine B and should be HTTPS (the join request
@@ -63,7 +68,7 @@ carries the agent token): your reverse proxy in front of the web UI.
 
 **Without a join token** (e.g. machine A is not reachable from machine B): leave the join
 lines out, run `docker compose -f docker-compose.remote.yml exec agent trapdoor agent-cert`
-on machine B and use **Nodes → Add a node → By hand** with the name, the address, machine B's
+on machine B and use **Nodes → Add a node → This web UI connects to the node → By hand** with the name, the address, machine B's
 `TD_AGENT_TOKEN` and the fingerprint. trapdoor connects once before it saves the node.
 
 ## How the connection is protected
@@ -78,6 +83,8 @@ on machine B and use **Nodes → Add a node → By hand** with the name, the add
   node does not need to be added again.
 
 ## Who can reach the agent port
+
+Nobody has to when the node connects to the web UI. This is for the other way.
 
 The agent can change every VPN server on machine B, so its port should be reachable only
 from machine A. Pick one:

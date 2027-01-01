@@ -66,6 +66,9 @@ jobs:
       - name: Server group on three nodes
         run: test/docker/group.sh trapdoor:smoke
 
+      - name: A node that connects to the web UI through an HTTPS proxy
+        run: test/docker/connect.sh trapdoor:smoke
+
   build-and-push:
     needs: smoke
     # Pull requests only need to prove the image builds and works (smoke).

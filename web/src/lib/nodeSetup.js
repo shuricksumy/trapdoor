@@ -28,7 +28,8 @@ export const vpnDefaults = () => {
 };
 
 /**
- * n: { name, machine, url, joinUrl, token, version, vpn }; returns render()'s
+ * n: { name, machine, connect, url, joinUrl, token, version, vpn }; connect
+ * 'out': the node connects to this web UI and has no url. Returns render()'s
  * { errors, files, steps }. Errors use the configurator's field names
  * (node, nodeUrl, joinUrl, ovpnPort, …).
  */
@@ -37,6 +38,7 @@ export function nodeFiles(n, remoteCompose, secrets) {
     ...defaults(),
     ...n.vpn,
     layout: 'node',
+    connect: n.connect || 'in',
     join: true,
     tag: imageTag(n.version),
     node: (n.name || '').trim(),

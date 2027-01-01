@@ -47,7 +47,8 @@ type Agent struct {
 	Machine, NodeName string
 	// JoinURL, JoinToken: the web UI this node adds itself to at start, with a
 	// join token (from the UI, or the web UI's TD_JOIN_SECRET); NodeURL is how
-	// the web UI reaches this agent (https://…:9443).
+	// the web UI reaches this agent (https://…:9443). Without NodeURL the
+	// agent connects to the web UI and keeps the connection open.
 	// TD_JOIN_URL, TD_JOIN_TOKEN, TD_NODE_URL
 	JoinURL, JoinToken, NodeURL string
 	// OpenVPN: "off" runs no OpenVPN server on this agent (e.g. one that
@@ -251,8 +252,11 @@ func LoadAgent() (Agent, error) {
 	if c.RestartSignal != "SIGHUP" && c.RestartSignal != "SIGTERM" {
 		return c, fmt.Errorf("TD_OPENVPN_RESTART must be SIGHUP or SIGTERM")
 	}
-	if c.JoinURL != "" && (c.JoinToken == "" || c.NodeURL == "" || c.NodeName == "" || c.TLS != "auto") {
-		return c, fmt.Errorf("TD_JOIN_URL needs TD_JOIN_TOKEN, TD_NODE_URL, TD_NODE_NAME and TD_AGENT_TLS=auto")
+	if c.JoinURL != "" && (c.JoinToken == "" || c.NodeName == "") {
+		return c, fmt.Errorf("TD_JOIN_URL needs TD_JOIN_TOKEN and TD_NODE_NAME")
+	}
+	if c.JoinURL != "" && c.NodeURL != "" && c.TLS != "auto" {
+		return c, fmt.Errorf("TD_NODE_URL needs TD_AGENT_TLS=auto; without TD_NODE_URL the node connects to the web UI by itself")
 	}
 	if c.Token == "" {
 		return c, ErrNoToken

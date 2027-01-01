@@ -1,10 +1,12 @@
 package web
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -61,6 +63,54 @@ func (s *Server) handleJoinToken(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, api.JoinToken{Token: tok, Name: req.Name, ExpiresAt: now.Add(ttl).UTC()})
 }
 
+// admission is how a node was let in.
+type admission struct {
+	known    bool // a node that is there already
+	useToken bool // with a one-time token, used up when it worked
+}
+
+// admitNode checks a node's name, fingerprint and proof, and tidies req. On
+// an error the status says what to answer.
+func (s *Server) admitNode(ctx context.Context, req *api.JoinRequest, ip string) (admission, int, error) {
+	req.Name = strings.TrimSpace(req.Name)
+	if !hostPattern.MatchString(req.Name) {
+		return admission{}, http.StatusBadRequest, errors.New("name: lower-case letters, digits and dashes, starting with a letter, at most 31")
+	}
+	fp, err := agent.NormalizeFingerprint(req.Fingerprint)
+	if err != nil {
+		return admission{}, http.StatusBadRequest, err
+	}
+	req.Fingerprint = fp
+	if strings.TrimSpace(req.AgentToken) == "" {
+		return admission{}, http.StatusUnauthorized, errors.New("the node's agent token is missing")
+	}
+	// Allowed: the same node again (its pinned certificate and its agent
+	// token), the shared secret, or an unused token. Checked before anything
+	// connects to the address in the request.
+	if s.Hosts.IsKnownHost(req.Name, fp, req.AgentToken) {
+		return admission{known: true}, 0, nil // a restart of a known node
+	}
+	if s.JoinSecret != "" && subtle.ConstantTimeCompare([]byte(req.Token), []byte(s.JoinSecret)) == 1 {
+		return admission{}, 0, nil // started with this web UI's TD_JOIN_SECRET
+	}
+	ok, err := s.Stats.DB.JoinTokenFor(ctx, joinHash(req.Token), req.Name, s.Now().Unix())
+	if err != nil {
+		// Not the node's fault: it tries again.
+		return admission{}, http.StatusInternalServerError, err
+	}
+	if !ok {
+		s.Log.Warn("node join refused", "node", req.Name, "ip", ip)
+		return admission{}, http.StatusUnauthorized, errors.New("invalid, used or expired join token")
+	}
+	return admission{useToken: true}, 0, nil
+}
+
+func (s *Server) useJoinToken(ctx context.Context, a admission, token string) {
+	if a.useToken {
+		_, _ = s.Stats.DB.UseJoinToken(ctx, joinHash(token), s.Now().Unix())
+	}
+}
+
 // handleJoin is called by a node (no login: the join token is the proof).
 func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 	if s.Hosts == nil {
@@ -71,40 +121,18 @@ func (s *Server) handleJoin(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	req.Name = strings.TrimSpace(req.Name)
-	if !hostPattern.MatchString(req.Name) {
-		httpx.WriteError(w, http.StatusBadRequest, "name: lower-case letters, digits and dashes, starting with a letter, at most 31")
-		return
-	}
-	fp, err := agent.NormalizeFingerprint(req.Fingerprint)
-	if err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, err.Error())
-		return
-	}
 	ctx := r.Context()
-	// Allowed: the same node again (its pinned certificate and its agent
-	// token), the shared secret, or an unused token. Checked before anything
-	// connects to the address in the request.
-	useToken := false
-	if s.Hosts.IsKnownHost(req.Name, fp, req.AgentToken) {
-		// a restart of a known node
-	} else if s.JoinSecret != "" && subtle.ConstantTimeCompare([]byte(req.Token), []byte(s.JoinSecret)) == 1 {
-		// started with this web UI's TD_JOIN_SECRET
-	} else if ok, err := s.Stats.DB.JoinTokenFor(ctx, joinHash(req.Token), req.Name, s.Now().Unix()); err == nil && ok {
-		useToken = true
-	} else {
-		s.Log.Warn("node join refused", "node", req.Name, "ip", s.clientIP(r))
-		httpx.WriteError(w, http.StatusUnauthorized, "invalid, used or expired join token")
+	adm, status, err := s.admitNode(ctx, &req, s.clientIP(r))
+	if err != nil {
+		httpx.WriteError(w, status, err.Error())
 		return
 	}
-	st, err := s.Hosts.AddHost(ctx, api.Host{Name: req.Name, URL: req.URL, Token: req.AgentToken, Fingerprint: fp})
+	st, err := s.Hosts.AddHost(ctx, api.Host{Name: req.Name, URL: req.URL, Token: req.AgentToken, Fingerprint: req.Fingerprint})
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if useToken {
-		_, _ = s.Stats.DB.UseJoinToken(ctx, joinHash(req.Token), s.Now().Unix())
-	}
+	s.useJoinToken(ctx, adm, req.Token)
 	s.Log.Info("node joined", "node", st.Name, "url", st.URL, "machine", st.Machine)
 	httpx.WriteJSON(w, http.StatusCreated, st)
 }
