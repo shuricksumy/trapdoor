@@ -225,3 +225,27 @@ test('parseEnv reads values as compose does', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.value])), { A: '3', C: 'x y', D: 'q # \\" z', E: '$x', F: 'two\nlines', G: 'a#b', H: '', I: '' });
   assert.equal(v.F.line, 'F="two\nlines"');
 });
+
+test('the plan changes only the steps', () => {
+  for (const [name, o] of Object.entries(presets)) {
+    const files = render(o, templates, secrets).files;
+    for (const plan of ['many', 'group']) assert.deepEqual(render({ ...o, plan, tag: o.tag === '0.16' ? '0.24' : o.tag }, templates, secrets).files.map((f) => f.text.replaceAll('trapdoor:0.24', 'trapdoor:0.16')), files.map((f) => f.text), `${name} ${plan}`);
+  }
+  const text = (o) => steps(o).map(([what]) => what ?? '').join('\n');
+  assert.ok(!/Another machine|Make a group/.test(text(presets['all-default'])));
+  assert.match(text({ ...presets['all-default'], plan: 'many' }), /Another machine/);
+  assert.ok(!text({ ...presets['node-join'], plan: 'many' }).includes('Make a group'));
+  assert.match(text({ ...presets['node-join'], plan: 'group', ovpnPort: 1200 }), /Make a group.*port 1200/);
+});
+
+test('a server group needs 0.24', () => {
+  const tag = (t, plan = 'group') => validate({ ...defaults(), plan, tag: t }).tag;
+  for (const t of ['0.9', '0.16.1', '0.23', '0.23.7']) assert.match(tag(t), /0\.24/, t);
+  for (const t of ['latest', '0.24', '0.24.0', '0.30', '1.0', 'a1b2c3d']) assert.equal(tag(t), undefined, t);
+  assert.equal(tag('0.23.7', 'many'), undefined);
+});
+
+test('opening a .env tells one machine from several', () => {
+  const plan = (o) => readEnv(file(render(o, templates, secrets), '.env'), fresh).options.plan;
+  assert.deepEqual([presets['all-default'], presets['all-full'], presets['node-join']].map(plan), ['one', 'many', 'many']);
+});

@@ -13,6 +13,7 @@
 export const IMAGE = 'ghcr.io/shuricksumy/trapdoor';
 
 export const defaults = () => ({
+  plan: 'one', // one machine | many: several with one web UI | group: several with the same OpenVPN clients; only changes the steps
   layout: 'all', // all: web UI + agent + vpn on one machine; node: agent + vpn, managed by a web UI elsewhere
   tz: 'UTC',
   tag: 'latest',
@@ -118,6 +119,7 @@ export function validate(o) {
   const e = {};
   if (!re.tz.test(o.tz)) e.tz = 'A time zone like Europe/Berlin or UTC.';
   if (!re.tag.test(o.tag)) e.tag = 'latest, or a release like 0.16 or 0.16.1.';
+  else if (o.plan === 'group' && !o.image && /^0\.(\d|1\d|2[0-3])(\.|$)/.test(o.tag)) e.tag = 'A server group needs 0.24 or newer.';
   if (!port(o.ovpnPort)) e.ovpnPort = 'A port from 1 to 65535.';
   if (o.ovpn2 && !port(o.ovpn2Port)) e.ovpn2Port = 'A port from 1 to 65535.';
   if (o.wg && !port(o.wgPort)) e.wgPort = 'A port from 1 to 65535.';
@@ -343,6 +345,14 @@ export function steps(o) {
   for (const [n, pr, w] of p) {
     s.push([null, w.startsWith('agent') ? `sudo ufw allow from <web UI's address> to any port ${n} proto ${pr}` : `sudo ufw allow ${n}/${pr}`]);
   }
+  if (all && o.plan !== 'one') {
+    s.push(['In the web UI: set up the OpenVPN server if it is new, then get a join token in Nodes → Add a node']);
+    s.push(['For the next machine: choose “Another machine” on this page and take its files']);
+  }
+  if (!all && o.plan === 'group') {
+    s.push([`When the node is in Nodes: open the Server page of the first machine’s OpenVPN server, press Make a group (the first time), then Add a server with this node, its public address and port ${o.ovpnPort}`]);
+    s.push(['Give the clients their new profile: the Clients page shows who still has the old one']);
+  }
   return s;
 }
 
@@ -416,6 +426,7 @@ export function readEnv(text, fresh) {
   const ours = Boolean(mark) || text.includes('# trapdoor settings, made with the configurator.');
 
   o.layout = ['AGENT_PORT', 'AGENT_BIND', 'TD_JOIN_URL', 'TD_NODE_URL'].some(has) ? 'node' : 'all';
+  if (o.layout === 'node' || has('TD_JOIN_SECRET')) o.plan = 'many';
   const all = o.layout === 'all';
   const image = take('TD_IMAGE');
   if (image.startsWith(`${IMAGE}:`)) o.tag = image.slice(IMAGE.length + 1);

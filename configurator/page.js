@@ -1,15 +1,22 @@
 // The page: reads the form, shows render()'s files and steps. build.mjs puts
 // configure.js (defaults, render, newSecrets) and this file into app.js.
-/* global TD_TEMPLATES, TD_BUILT, defaults, render, newSecrets, readEnv */
+/* global TD_TEMPLATES, TD_BUILT, defaults, render, newSecrets, readEnv, publicURL */
 
 (() => {
+  const byId = (id) => document.getElementById(id);
   const form = document.getElementById('form');
   const tabs = document.getElementById('tabs');
   const panel = document.getElementById('panel');
   const problems = document.getElementById('problems');
   const rand = (b) => crypto.getRandomValues(b);
-  let secrets = newSecrets(rand);
-  let opened = {}; // options from an opened .env that have no field
+  // The first machine (all) and another one (node) have their own secrets,
+  // ports and names; what both share (protocol, image tag) stays in the form.
+  const OWN = ['ovpnPort', 'ovpn2', 'ovpn2Port', 'ovpn2Proto', 'wg', 'wgPort', 'awg', 'awgPort', 'nat', 'machine', 'node'];
+  const fresh = () => ({ all: newSecrets(rand), node: newSecrets(rand) });
+  let secrets = fresh();
+  let machine = 'all'; // whose values are in the form
+  let kept = {}; // the other one's
+  let opened = null; // an opened .env: { layout, options }
   let current = 'docker-compose.yml';
   const shown = { tabs: null, panel: null };
 
@@ -22,7 +29,7 @@
   if (typeof TD_BUILT === 'string') document.getElementById('built').textContent = TD_BUILT;
 
   function options() {
-    const o = { ...defaults(), ...opened };
+    const o = { ...defaults(), ...(opened?.layout === machine ? opened.options : {}) };
     for (const k of Object.keys(o)) {
       const el = form.elements[k];
       if (!el) continue;
@@ -31,6 +38,28 @@
       else o[k] = el.value.trim();
     }
     return o;
+  }
+
+  function fill(values) {
+    for (const [k, v] of Object.entries(values)) {
+      const input = form.elements[k];
+      if (!input) continue;
+      if (input.type === 'checkbox') input.checked = v;
+      else input.value = v;
+    }
+  }
+
+  // Another card or machine was chosen: bring that machine's values into the form.
+  function follow() {
+    if (form.elements.plan.value === 'one') form.elements.layout.value = 'all';
+    const next = form.elements.layout.value;
+    if (next === machine) return;
+    const now = options();
+    const d = defaults();
+    kept[machine] = Object.fromEntries(OWN.map((k) => [k, now[k]]));
+    fill(kept[next] ?? Object.fromEntries(OWN.map((k) => [k, d[k]])));
+    if (next === 'node' && !now.joinUrl) fill({ joinUrl: now.web === 'traefik' && !now.hostname ? now.publicUrl : publicURL(now) });
+    machine = next;
   }
 
   // data-show="key" (checked) or "key=value"; several joined with &.
@@ -75,9 +104,16 @@
   }
 
   function update() {
+    follow();
     const o = options();
-    for (const n of document.querySelectorAll('[data-show]')) n.hidden = !shows(n.dataset.show, o);
-    const r = render(o, TD_TEMPLATES, secrets);
+    const view = { ...o, several: o.plan !== 'one' };
+    for (const n of document.querySelectorAll('[data-show]')) n.hidden = !shows(n.dataset.show, view);
+    for (const n of document.querySelectorAll('[data-machine]')) n.classList.toggle('now', n.dataset.machine === machine);
+    // New secrets would lock out what is running.
+    const isOpened = opened?.layout === machine;
+    byId('opened').hidden = !isOpened;
+    byId('renew').hidden = isOpened;
+    const r = render(o, TD_TEMPLATES, secrets[machine]);
     for (const n of document.querySelectorAll('[data-err]')) {
       const msg = r.errors[n.dataset.err];
       n.textContent = msg ?? '';
@@ -132,30 +168,28 @@
     );
   }
 
+  for (const p of form.elements.plan) p.addEventListener('change', update); // outside the form element
   form.addEventListener('input', update);
   form.addEventListener('change', update);
   form.addEventListener('submit', (e) => e.preventDefault());
 
   // An existing .env: fills the form, keeps its secrets.
-  const byId = (id) => document.getElementById(id);
   function openEnv(text) {
     const r = readEnv(text, newSecrets(rand));
     byId('env-err').textContent = r.error ?? '';
     if (r.error) return;
-    opened = r.options;
-    secrets = r.secrets;
-    for (const [k, v] of Object.entries(r.options)) {
-      const input = form.elements[k];
-      if (!input) continue;
-      if (input.type === 'checkbox') input.checked = v;
-      else input.value = v;
-    }
+    const { plan, layout } = r.options;
+    // A group or several machines chosen before opening the file stays chosen.
+    if (plan === 'one' || form.elements.plan.value === 'group') r.options.plan = form.elements.plan.value;
+    opened = { layout, options: r.options };
+    secrets = { ...fresh(), [layout]: r.secrets };
+    machine = layout;
+    kept = {};
+    fill(r.options);
     byId('env-text').value = '';
     byId('env-file').value = '';
     byId('env-notes').replaceChildren(...r.notes.map((n) => el('li', { textContent: n })));
     byId('open').hidden = true;
-    byId('opened').hidden = false;
-    byId('renew').hidden = true; // new secrets would lock out what is running
     update();
   }
   byId('env-read').onclick = () => openEnv(byId('env-text').value);
@@ -166,16 +200,16 @@
     else openEnv(await f.text());
   };
   byId('env-reset').onclick = () => {
-    opened = {};
-    secrets = newSecrets(rand);
+    opened = null;
+    secrets = fresh();
+    kept = {};
+    machine = 'all';
     form.reset();
     if (zone) form.elements.tz.value = zone;
     byId('open').hidden = false;
-    byId('opened').hidden = true;
-    byId('renew').hidden = false;
     update();
   };
 
-  document.getElementById('renew').onclick = () => { secrets = newSecrets(rand); update(); };
+  document.getElementById('renew').onclick = () => { secrets[machine] = newSecrets(rand); update(); };
   update();
 })();

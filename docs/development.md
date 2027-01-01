@@ -33,7 +33,7 @@ export TD_AGENT_TOKEN=dev TD_OPENVPN_DIR=/tmp/td TD_CRL_COPIES=- TD_FIREWALL=off
 | `internal/mgmt`, `internal/ovpn` | OpenVPN management interface, `.ovpn` profiles |
 | `web/` | Svelte 5 UI. Pages are listed in `src/lib/pages.js`, API paths that belong to no server in `src/lib/paths.js` |
 | `docker/`, `Dockerfile`, `docker-compose*.yml` | image and compose files |
-| `configurator/` | the compose configurator on GitHub Pages: `configure.js` (options → files, tested), `page.js`, `build.mjs` |
+| `configurator/` | the compose configurator on GitHub Pages: `configure.js` (options → files, tested), `page.js`, `build.mjs`; `diagrams/` are the three setups, also shown in the README |
 
 ## Tests
 

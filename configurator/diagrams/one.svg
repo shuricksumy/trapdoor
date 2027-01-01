@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 190" width="340" height="190" role="img">
+<title>One machine runs the web UI and the VPN servers; every device connects to it</title>
+<style>
+  text { font: 500 13px 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #1c2a2e; text-anchor: middle; }
+  .bg { fill: #f6f8f7; } .box { fill: #fff; stroke: #b9c6c3; } .t { font-weight: 600; fill: #4f6066; font-size: 12px; }
+  .web { fill: #0e6e78; } .on { fill: #fff; } .vpn { fill: #d5ebec; stroke: #0e6e78; } .dev { fill: #fff; stroke: #7c8b90; }
+  .line { stroke: #0e6e78; stroke-width: 2; fill: none; } .dash { stroke-dasharray: 5 4; } .s { font-size: 11px; fill: #4f6066; }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #e2e9e8; } .bg { fill: #0e1416; } .box { fill: #1a2226; stroke: #3b4a4f; } .t, .s { fill: #a5b3b6; }
+    .web { fill: #4fb9c3; } .on { fill: #0b1d20; } .vpn { fill: #173539; stroke: #4fb9c3; } .dev { fill: #1a2226; stroke: #74858a; } .line { stroke: #4fb9c3; }
+  }
+</style>
+<rect class="bg" x="0" y="0" width="340" height="190" rx="6"/>
+<rect class="box" x="60" y="12" width="220" height="84" rx="6"/>
+<text class="t" x="170" y="31">Your server</text>
+<path class="line" d="M130 80 70 142M130 80 170 142M130 80 270 142"/>
+<rect class="vpn" x="76" y="44" width="108" height="36" rx="6"/><text class="" x="130" y="66.5">VPN servers</text>
+<rect class="web" x="194" y="44" width="76" height="36" rx="6"/><text class="on" x="232" y="66.5">Web UI</text>
+<rect class="dev" x="30" y="142" width="80" height="32" rx="6"/><text class="" x="70" y="162.5">Phone</text>
+<rect class="dev" x="130" y="142" width="80" height="32" rx="6"/><text class="" x="170" y="162.5">Laptop</text>
+<rect class="dev" x="230" y="142" width="80" height="32" rx="6"/><text class="" x="270" y="162.5">TV</text>
+</svg>
