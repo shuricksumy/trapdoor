@@ -152,4 +152,22 @@ until_ok 30 gone || fail "OpenVPN still runs on office"
 until_ok 180 on alice openvpn || fail "alice is not on main"
 api DELETE "/groups/$G" || fail "undo the group"
 
+log "a main server on UDP and TCP: the one added listens on both, a client reaches it over TCP"
+V=$(ask /servers/openvpn/server/config "json.dumps({'base_version': d['version'], 'settings': dict(d['settings'], proto='udp+tcp')})")
+api PUT /servers/openvpn/server/config "$V" >/dev/null || fail "save UDP + TCP"
+api POST /servers/openvpn/server/restart '{"rollback":true}' | has '"ok":true' || fail "restart with UDP + TCP"
+G=$(api POST /groups '{"name":"Both","main":"openvpn"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])') || fail "make the second group"
+api POST "/groups/$G/servers" '{"server":"office.openvpn","public_host":"vpn-office","port":1194,"subnet":"10.72.0.0/24"}' >"$WORK/join.json" || fail "add office: $(cat "$WORK/join.json")"
+until_ok 40 member office.openvpn synced True || fail "office not in sync"
+for l in "local \* 1194 udp" "local \* 1194 tcp-server"; do
+	dc exec -T vpn-office grep -q "^$l" /etc/openvpn/server.conf || fail "office lacks $l: $(dc exec -T vpn-office cat /etc/openvpn/server.conf)"
+done
+client alice
+grep "^remote " "$WORK/alice.ovpn" | sed 's/^/    /'
+grep -v "^remote vpn-main\|^remote vpn-office 1194 udp" "$WORK/alice.ovpn" >"$WORK/tcp.ovpn" && cat "$WORK/tcp.ovpn" >"$WORK/alice.ovpn"
+[[ $(grep -c "^remote " "$WORK/alice.ovpn") == 1 ]] || fail "no TCP address of office: $(grep "^remote " "$WORK/alice.ovpn")"
+docker restart -t 1 $P-alice >/dev/null
+until_ok 60 on alice office.openvpn || fail "alice is not on office over TCP"
+docker logs $P-alice 2>&1 | has "TCPv4_CLIENT link remote" || fail "alice did not use TCP"
+
 log "PASS"
