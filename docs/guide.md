@@ -542,6 +542,8 @@ files.
 
 ## Server groups
 
+<img src="screenshots/group.png" width="800">
+
 A server group is several OpenVPN servers on different nodes with the same clients. Each client has
 one profile with the addresses of all of them. It connects to one; when that one stops, it
 connects to the next. In the web UI the group is one server with one list of clients.
