@@ -190,6 +190,16 @@ each device may reach, and back it all up.
 - Secure by design: the web UI has no privileges, admin passwords are hashed, login attempts
   are throttled, no external scripts or CDNs
 
+## Which setup fits you
+
+| One machine | Several machines, one web UI | A server group |
+| --- | --- | --- |
+| <img src="configurator/diagrams/one.svg" width="270" alt="One machine with the VPN servers and the web UI"> | <img src="configurator/diagrams/many.svg" width="270" alt="Two machines, one web UI, each with its own clients"> | <img src="configurator/diagrams/group.svg" width="270" alt="Two machines with the same clients"> |
+| The web UI and the VPN servers together. Right for most people. | For example home and office, each with its own clients ([nodes](docs/guide.md#nodes)). | The same OpenVPN clients on several machines: if one stops, they connect to another ([server groups](docs/guide.md#server-groups)). |
+
+Start with one machine: the others can be added later. The [configurator](https://shuricksumy.github.io/trapdoor/) has the steps and
+the files for all three.
+
 ## Quick start (Docker)
 
 You need a Linux server with Docker and a UDP port reachable from the internet (one per VPN

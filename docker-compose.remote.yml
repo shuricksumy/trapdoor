@@ -10,7 +10,8 @@
 # fingerprint of `docker compose -f docker-compose.remote.yml exec agent trapdoor
 # agent-cert`. The agent API is reachable
 # from the network (TLS, token): allow AGENT_PORT only from the machine that
-# runs the web UI, e.g. ufw allow from 203.0.113.10 to any port 9443 proto tcp.
+# runs the web UI, in the cloud provider's firewall or router (ports published by
+# Docker usually bypass ufw), or set AGENT_BIND to a Tailscale or WireGuard address.
 
 x-image: &image
   image: ${TD_IMAGE:-ghcr.io/shuricksumy/trapdoor:latest}

@@ -71,7 +71,6 @@ test('a node joins by itself', () => {
   assert.equal(e.VPN2_PROTO, 'udp');
   assert.ok(!('TD_TZ' in e) && !('WEB_BIND' in e));
   const s = steps(presets['node-join']).map(([, cmd]) => cmd).join('\n');
-  assert.ok(s.includes("sudo ufw allow from <web UI's address> to any port 9443 proto tcp"));
   assert.ok(!s.includes('user add'));
 });
 
@@ -224,4 +223,35 @@ test('parseEnv reads values as compose does', () => {
   const v = parseEnv('A=1\r\n# B=2\nexport C = x y # note\nD="q # \\" z" # c\nE=\'$x\'\nF="two\nlines"\nG=a#b\nA=3\nH=\nI= # nothing');
   assert.deepEqual(Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x.value])), { A: '3', C: 'x y', D: 'q # \\" z', E: '$x', F: 'two\nlines', G: 'a#b', H: '', I: '' });
   assert.equal(v.F.line, 'F="two\nlines"');
+});
+
+test('the plan changes only the steps', () => {
+  for (const [name, o] of Object.entries(presets)) {
+    const files = render(o, templates, secrets).files;
+    for (const plan of ['many', 'group']) assert.deepEqual(render({ ...o, plan, tag: o.tag === '0.16' ? '0.24' : o.tag }, templates, secrets).files.map((f) => f.text.replaceAll('trapdoor:0.24', 'trapdoor:0.16')), files.map((f) => f.text), `${name} ${plan}`);
+  }
+  const text = (o) => steps(o).map(([what]) => what ?? '').join('\n');
+  assert.ok(!/Another machine|Make a group/.test(text(presets['all-default'])));
+  assert.match(text({ ...presets['all-default'], plan: 'many' }), /Another machine/);
+  assert.ok(!text({ ...presets['node-join'], plan: 'many' }).includes('Make a group'));
+  assert.match(text({ ...presets['node-join'], plan: 'group', ovpnPort: 1200 }), /Make a group.*port 1200/);
+});
+
+test('a server group needs 0.24', () => {
+  const tag = (t, plan = 'group') => validate({ ...defaults(), plan, tag: t }).tag;
+  for (const t of ['0.9', '0.16.1', '0.23', '0.23.7']) assert.match(tag(t), /0\.24/, t);
+  for (const t of ['latest', '0.24', '0.24.0', '0.30', '1.0', 'a1b2c3d']) assert.equal(tag(t), undefined, t);
+  assert.equal(tag('0.23.7', 'many'), undefined);
+});
+
+test('opening a .env tells one machine from several', () => {
+  const plan = (o) => readEnv(file(render(o, templates, secrets), '.env'), fresh).options.plan;
+  assert.deepEqual([presets['all-default'], presets['all-full'], presets['node-join']].map(plan), ['one', 'many', 'many']);
+});
+
+test('the agent port: a provider firewall or a private address, never ufw', () => {
+  const text = (agentBind) => steps({ ...presets['node-join'], agentBind }).flat().filter(Boolean).join('\n');
+  for (const ip of ['0.0.0.0', '203.0.113.5', '100.63.0.1', '100.128.0.1', '172.32.0.1']) assert.match(text(ip), /only from the web UI’s machine[^]*nc -vz -w 5 <this machine's address> 9443/, ip);
+  for (const ip of ['100.64.0.2', '100.127.1.1', '10.0.0.5', '192.168.1.5', '172.20.0.1']) assert.ok(text(ip).includes(`listens only on ${ip}, TCP 9443`) && !text(ip).includes('nc -vz'), ip);
+  assert.ok(!/ufw allow.*9443/.test(text('0.0.0.0') + text('10.0.0.5')));
 });

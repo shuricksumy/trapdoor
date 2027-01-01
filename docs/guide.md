@@ -1076,7 +1076,11 @@ setup.
   certificate it creates on first start (`trapdoor-agent.crt` / `.key` in its OpenVPN
   directory). The web UI trusts exactly that certificate (its SHA-256 fingerprint, like an SSH
   host key) and sends the token with every request. Still, allow the agent port only from the
-  machine with the web UI.
+  machine with the web UI: with `AGENT_BIND` set to a Tailscale or WireGuard address, or in the
+  cloud provider's firewall. `ufw` is not enough, because ports published by Docker usually bypass it.
+- The web UI connects to every agent; nodes never connect to each other. Nodes at different
+  hosting providers need only their VPN ports open to everyone. While the web UI's machine is down,
+  the VPN servers on other nodes keep working; they just cannot be managed.
 - A join token is shown once; only its hash is kept. A join with a different certificate
   or a changed `TD_AGENT_TOKEN` for an existing node name needs a new token (or the secret).
 - `TD_JOIN_URL` should be `https://` when the node is on another machine: the join request

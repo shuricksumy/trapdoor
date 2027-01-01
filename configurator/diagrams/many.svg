@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 190" width="340" height="190" role="img">
+<title>Two machines, one web UI; each machine has its own clients</title>
+<style>
+  text { font: 500 13px 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #1c2a2e; text-anchor: middle; }
+  .bg { fill: #f6f8f7; } .box { fill: #fff; stroke: #b9c6c3; } .t { font-weight: 600; fill: #4f6066; font-size: 12px; }
+  .web { fill: #0e6e78; } .on { fill: #fff; } .vpn { fill: #d5ebec; stroke: #0e6e78; } .dev { fill: #fff; stroke: #7c8b90; }
+  .line { stroke: #0e6e78; stroke-width: 2; fill: none; } .dash { stroke-dasharray: 5 4; } .s { font-size: 11px; fill: #4f6066; }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #e2e9e8; } .bg { fill: #0e1416; } .box { fill: #1a2226; stroke: #3b4a4f; } .t, .s { fill: #a5b3b6; }
+    .web { fill: #4fb9c3; } .on { fill: #0b1d20; } .vpn { fill: #173539; stroke: #4fb9c3; } .dev { fill: #1a2226; stroke: #74858a; } .line { stroke: #4fb9c3; }
+  }
+</style>
+<rect class="bg" x="0" y="0" width="340" height="190" rx="6"/>
+<rect class="box" x="12" y="12" width="182" height="84" rx="6"/>
+<text class="t" x="103" y="31">Home</text>
+<rect class="box" x="222" y="12" width="106" height="84" rx="6"/>
+<text class="t" x="275" y="31">Office</text>
+<path class="line" d="M53 80V142M275 80V142"/>
+<path class="line dash" d="M108 62H232"/>
+<rect class="vpn" x="22" y="44" width="62" height="36" rx="6"/><text class="" x="53" y="66.5">VPN</text>
+<rect class="web" x="104" y="44" width="80" height="36" rx="6"/><text class="on" x="144" y="66.5">Web UI</text>
+<rect class="vpn" x="238" y="44" width="74" height="36" rx="6"/><text class="" x="275" y="66.5">VPN</text>
+<rect class="dev" x="12" y="142" width="140" height="32" rx="6"/><text class="" x="82" y="162.5">Clients of Home</text>
+<rect class="dev" x="192" y="142" width="136" height="32" rx="6"/><text class="" x="260" y="162.5">Clients of Office</text>
+</svg>

@@ -26,6 +26,40 @@
     <p class="safe"><strong>Made in this browser.</strong> Nothing is sent anywhere and nothing is stored: reload the page and the secrets are gone. You can also save the page and open it offline.</p>
   </section>
 
+  <section class="build" aria-labelledby="build-h">
+    <h2 id="build-h">What do you want to build?</h2>
+    <div class="plans" role="radiogroup" aria-labelledby="build-h">
+      <label class="plan"><input type="radio" name="plan" value="one" form="form" checked>
+        <span class="plan-t"><strong>One machine</strong><small>The web UI and the VPN servers together. Right for most people.</small></span>
+        <img src="diagrams/one.svg" width="340" height="190" alt="One machine with the VPN servers and the web UI; a phone, a laptop and a TV connect to it"></label>
+      <label class="plan"><input type="radio" name="plan" value="many" form="form">
+        <span class="plan-t"><strong>Several machines, one web UI</strong><small>For example home and office, each with its own clients.</small></span>
+        <img src="diagrams/many.svg" width="340" height="190" alt="Home with VPN and the web UI, Office with VPN only; each has its own clients"></label>
+      <label class="plan"><input type="radio" name="plan" value="group" form="form">
+        <span class="plan-t"><strong>A server group</strong><small>The same clients on several machines: if one stops, they connect to another. OpenVPN only.</small></span>
+        <img src="diagrams/group.svg" width="340" height="190" alt="Two machines with VPN and the same clients, which connect to the second when the first stops"></label>
+    </div>
+    <div class="path" data-show="several" hidden>
+      <ol>
+        <li data-machine="all"><strong>First machine.</strong> Take its files below, start it and create the admin.</li>
+        <li><strong>In the web UI.</strong> Set up the OpenVPN server, then get a join token in <em>Nodes → Add a node</em>.</li>
+        <li data-machine="node"><strong>Another machine.</strong> Choose it below, paste the token, start it. It appears in <em>Nodes</em>. Repeat with a new token for each further machine.</li>
+        <li data-show="plan=group"><strong>Make the group.</strong> On the <em>Server</em> page of the first machine’s OpenVPN server: <em>Make a group</em>, then <em>Add a server</em> on the new node.</li>
+        <li data-show="plan=group"><strong>Give clients their profile.</strong> It has the addresses of every server in the group.</li>
+      </ol>
+      <div data-show="plan=group">
+        <p><strong>What a group needs</strong></p>
+        <ul>
+          <li>trapdoor 0.24.0 or newer on every machine.</li>
+          <li>OpenVPN with the same protocol everywhere. The port may differ.</li>
+          <li>An address and an open OpenVPN port on each machine that clients can reach from the internet.</li>
+          <li>A new OpenVPN server on each added machine: one that has clients of its own cannot join.</li>
+        </ul>
+      </div>
+      <p class="more"><a data-show="plan=many" href="https://github.com/shuricksumy/trapdoor/blob/main/docs/guide.md#nodes" target="_blank" rel="noopener noreferrer">More about nodes</a><a data-show="plan=group" href="https://github.com/shuricksumy/trapdoor/blob/main/docs/guide.md#server-groups" target="_blank" rel="noopener noreferrer">How server groups work</a></p>
+    </div>
+  </section>
+
   <details class="open-env" id="open">
     <summary>Already running trapdoor? Open your .env to change the setup</summary>
     <p>Your secrets and settings stay; you get updated files. The file is read in this browser only.</p>
@@ -43,10 +77,10 @@
 
   <div class="cols">
     <form id="form" autocomplete="off" novalidate>
-      <fieldset>
-        <legend>This machine runs</legend>
-        <label class="choice"><input type="radio" name="layout" value="all" checked> <span><strong>Everything</strong><small>The web UI and the VPN servers</small></span></label>
-        <label class="choice"><input type="radio" name="layout" value="node"> <span><strong>A node</strong><small>VPN servers managed from a web UI on another machine</small></span></label>
+      <fieldset data-show="several">
+        <legend>Files for</legend>
+        <label class="choice"><input type="radio" name="layout" value="all" checked> <span><strong>The first machine</strong><small>The web UI and VPN servers</small></span></label>
+        <label class="choice"><input type="radio" name="layout" value="node"> <span><strong>Another machine</strong><small>A node: VPN servers, managed from the web UI on the first machine</small></span></label>
       </fieldset>
 
       <fieldset>
@@ -58,6 +92,7 @@
           </label>
         </div>
         <small class="err" data-err="ovpnPort"></small>
+        <p class="hint" data-show="plan=group">Every server in a group uses the same protocol. Other VPN servers here keep their own clients.</p>
         <p class="hint" data-show="ovpnProto=both">UDP + TCP needs OpenVPN 2.7 (in the image); turn it on after the setup in Server → Protocol.</p>
 
         <label class="check"><input type="checkbox" name="ovpn2"> A second OpenVPN server <small>e.g. TCP 443 for networks that block everything else</small></label>
@@ -87,6 +122,7 @@
           <label>Port <input name="webPort" inputmode="numeric" value="8080"></label>
         </div>
         <p class="hint" data-show="web=local">127.0.0.1 is only this machine, 0.0.0.0 every address.</p>
+        <p class="hint" data-show="several&web=local">A machine can join by itself only if it reaches the web UI over HTTPS. Without that, turn off “Join the web UI by itself” for it and add it by hand in Nodes.</p>
         <small class="err" data-err="webBind"></small><small class="err" data-err="webPort"></small>
         <div class="sub" data-show="web=traefik">
           <label>Host name <input name="hostname" placeholder="vpn-admin.example.com" spellcheck="false"></label>
@@ -124,7 +160,7 @@
           <label>Agent API listens on <input name="agentBind" value="0.0.0.0" spellcheck="false"></label>
           <label>Port <input name="agentPort" inputmode="numeric" value="9443"></label>
         </div>
-        <p class="hint">0.0.0.0 is every address; a Tailscale or WireGuard address keeps it off the internet. Either way, allow the port only from the web UI’s machine.</p>
+        <p class="hint">Best: this machine’s Tailscale or WireGuard address, which keeps the port off the internet. 0.0.0.0 is every address: then allow the port only from the web UI’s machine in your provider’s firewall, because Docker’s ports usually bypass ufw.</p>
         <small class="err" data-err="agentBind"></small><small class="err" data-err="agentPort"></small>
         <label class="check"><input type="checkbox" name="join" checked> Join the web UI by itself <small>Otherwise you add it by hand in Nodes</small></label>
         <div class="sub" data-show="join">
@@ -162,7 +198,7 @@
         <div class="tabs" role="tablist" id="tabs"></div>
         <button type="button" class="btn" id="renew" title="Make new random secrets">New secrets</button>
       </div>
-      <div class="problems" id="problems" hidden>Fix the fields marked in red to get the files.</div>
+      <div class="problems" id="problems" hidden>Fill in or correct the fields marked in red to get the files.</div>
       <div id="panel"></div>
     </section>
   </div>
