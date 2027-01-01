@@ -1079,9 +1079,11 @@ the web UI's other nodes nor the node's own network can be reached through it.
 - Removing the node in the web UI ends the connection, and the agent does not try again until it is
   restarted. A node that is refused, e.g. for an expired token, tries again every 5 minutes.
 
-To change a node that is there already: in its `.env`, remove `TD_NODE_URL`, set
-`TD_AGENT_LISTEN=127.0.0.1:9443`, and run `docker compose up -d`. It keeps its name, servers and
-history and needs no new token. The agent's line under `ports` in its compose file can go then.
+To change a node that is there already: update both sides to 0.25, then on the node remove
+`TD_NODE_URL` from `.env` and the agent's line (`…:9443/tcp`) under `ports` in its compose file, and
+run `docker compose up -d`. It keeps its name, servers and history and needs no new token. In a
+compose file from before 0.25, `TD_AGENT_LISTEN` in `.env` has no effect: only removing that line
+closes the port.
 
 **The web UI connects to the node.** At start the agent sends the token, its address, its
 certificate fingerprint and its agent token to `TD_JOIN_URL/api/v1/nodes/join`. The web UI
