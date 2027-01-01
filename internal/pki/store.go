@@ -65,10 +65,17 @@ var _ PKI = (*Store)(nil)
 // Open opens an existing PKI directory (the easyrsa "pki" dir).
 func Open(dir string, opts Options) (*Store, error) {
 	s := newStore(dir, opts)
-	for _, f := range []string{"ca.crt", "private/ca.key", "index.txt"} {
+	need := []string{"ca.crt", "index.txt", "private/ca.key"}
+	if s.IsMember() {
+		need = need[:2] // the CA's key stays on the group's main server
+	}
+	for _, f := range need {
 		if _, err := os.Stat(s.path(f)); err != nil {
 			return nil, fmt.Errorf("%w: %s: %v", ErrNotInitialized, dir, err)
 		}
+	}
+	if s.IsMember() {
+		return s, nil
 	}
 	if _, _, err := s.loadCA(); err != nil {
 		return nil, err
@@ -807,6 +814,9 @@ func (s *Store) writeIndex(entries []indexEntry) error {
 }
 
 func (s *Store) withLock(exclusive bool, fn func() error) error {
+	if exclusive && s.IsMember() {
+		return ErrMember // every change needs the CA's key, or is overwritten
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	l, err := lockFile(s.dir, exclusive)
