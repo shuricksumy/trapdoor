@@ -2,7 +2,7 @@
   // Adds a server to a group: where, and the address clients reach it at.
   import { api, reloadServers } from './api.js';
   import { canRun, machines, nodeOf } from './location.js';
-  import { newMember, nextSubnet } from './group.js';
+  import { leftOutText, newMember, nextSubnet } from './group.js';
   import { servers, toast } from './state.svelte.js';
   import Dialog from './Dialog.svelte';
   import GroupNeeds from './GroupNeeds.svelte';
@@ -150,7 +150,7 @@
           {/if}
         </div>
       </details>
-      <p class="summary">Sets up OpenVPN on <strong>node {node.name}</strong> with the clients, settings and access rules of {sv?.group?.name}. The key that signs certificates stays on the main server.</p>
+      <p class="summary">Sets up OpenVPN on <strong>node {node.name}</strong> with the clients, settings and access rules of {sv?.group?.name}. The key that signs certificates stays on the main server.{#if leftOutText(needs)}<br /><span class="small">{leftOutText(needs)}</span>{/if}</p>
     </form>
   {/if}
   {#snippet actions()}

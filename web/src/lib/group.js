@@ -89,6 +89,7 @@ const uses = {
   'crl-verify': 'The clients your CA has blocked (CRL)',
   plugin: 'A plugin',
   config: 'More OpenVPN settings',
+  'ifconfig-pool-persist': 'Where OpenVPN writes the clients’ addresses: only the folder is needed',
   'auth-user-pass-verify': 'Checks the user name and password',
   'tls-verify': 'Checks the client’s certificate',
   'client-connect': 'Runs when a client connects',
@@ -110,7 +111,7 @@ function withoutPath(problem, path) {
  * null: an ordinary group, nothing to show.
  */
 export function needsView(n) {
-  if (!n || (!n.custom && !n.outside_ca && !n.problem)) return null;
+  if (!n || (!n.custom && !n.outside_ca && !n.problem && n.ready)) return null;
   const files = [];
   const other = [];
   for (const f of n.files) {
@@ -142,6 +143,14 @@ export function needsView(n) {
     relative: files.some((f) => !f.path.startsWith('/')),
     inFolder: files.some((f) => !f.path.startsWith('/') || f.path.startsWith('/etc/openvpn/')),
   };
+}
+
+/** The main server's lines that a node leaves out, as a sentence ('' = none). */
+export function leftOutText(n) {
+  const names = n?.left_out ?? [];
+  if (!names.length) return '';
+  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+  return `Not copied from server.conf: ${list}. trapdoor takes care of ${names.length > 1 ? 'these' : 'this'} on each node.`;
 }
 
 /** Clients whose profile lacks a server of the group, as a sentence ('' = none). */

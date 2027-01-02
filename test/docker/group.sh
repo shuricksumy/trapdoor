@@ -179,11 +179,12 @@ log "an own client-connect script on main: office says that the file is missing"
 # own NODE EXIT-CODE: the admin puts the script there
 own() { dc exec -T "vpn-$1" sh -c "mkdir -p /etc/openvpn/own && printf '#!/bin/sh\nexit $2\n' >/etc/openvpn/own/check.sh && chmod 755 /etc/openvpn/own /etc/openvpn/own/check.sh"; }
 own main 0
-V=$(ask /servers/openvpn/server/config "json.dumps({'base_version': d['version'], 'raw': d['raw'].rstrip() + chr(10) + 'script-security 2' + chr(10) + 'setenv opt client-connect /etc/openvpn/own/check.sh' + chr(10)})")
+V=$(ask /servers/openvpn/server/config "json.dumps({'base_version': d['version'], 'raw': d['raw'].rstrip() + chr(10) + 'script-security 2' + chr(10) + 'setenv opt client-connect /etc/openvpn/own/check.sh' + chr(10) + 'ifconfig-pool-persist ipp.txt' + chr(10) + 'writepid /tmp/vpn.pid' + chr(10)})")
 api PUT /servers/openvpn/server/config "$V" >/dev/null || fail "save the script line"
 says() { ask /servers "[m.get('config_error') or '' for s in d if s.get('group') for m in s['group']['servers'] if m['id']=='office.openvpn'][0]" | has "$1"; }
 # needs NODE: what the web UI shows the admin: allowed, ready, problems with the files
 needs() { ask "/groups/$G/needs?server=$1.openvpn" "(d['allowed'], d['ready'], sorted(f['directive'] for f in d['files'] if f.get('problem')))"; }
+[[ $(ask "/groups/$G/needs?server=office.openvpn" "[x for x in d['left_out'] if x in ('writepid', 'ifconfig-pool-persist')]") == "['writepid']" ]] || fail "left out on office: $(api GET "/groups/$G/needs?server=office.openvpn")"
 [[ $(needs guest) == "(False, False, ['client-connect'])" ]] || fail "what guest needs: $(needs guest)"
 until_ok 60 says "client-connect: /etc/openvpn/own/check.sh is missing" || fail "nothing about the missing script: $(api GET /servers)"
 ! dc exec -T vpn-office grep -q client-connect /etc/openvpn/server.conf || fail "office took the line over without the script"
@@ -199,6 +200,7 @@ until_ok 60 member office.openvpn config_error None || fail "office still refuse
 api POST /servers/openvpn/server/restart '{"rollback":true}' | has '"ok":true' || fail "restart with the script"
 until_ok 90 member office.openvpn restart_pending None || fail "office did not restart"
 dc exec -T vpn-office grep -q 'client-connect /etc/openvpn/own/check.sh' /etc/openvpn/server.conf || fail "no script line on office"
+dc exec -T vpn-office sh -c 'grep -q "^ifconfig-pool-persist ipp.txt" /etc/openvpn/server.conf && [ -e /etc/openvpn/ipp.txt ]' || fail "office does not remember addresses"
 docker restart -t 1 $P-alice >/dev/null
 # Traffic, not the list of sessions: that has a client before the script answered.
 until_ok 60 docker exec $P-alice ping -c 1 -W 1 10.72.0.1 || fail "alice is not let in with exit 0"
@@ -250,6 +252,19 @@ docker run -d --name "$P-carol" --network ${P}_default -u root --cap-add NET_ADM
 	-v "$WORK/carol.ovpn:/c.ovpn:ro" --entrypoint openvpn "$IMAGE" --config /c.ovpn >/dev/null
 until_ok 60 docker exec $P-carol ping -c 1 -W 1 10.72.0.1 || fail "carol is not let in on office"
 on carol office.openvpn || fail "carol is not in the list"
+
+log "\"disable\" in carol's client file on main: refused on office without a new CRL"
+on_office() { dc exec -T vpn-office sh -c "$1"; }
+dc exec -T vpn-main sh -c 'echo disable >/etc/openvpn/ccd/carol && chmod 644 /etc/openvpn/ccd/carol'
+until_ok 60 on_office 'grep -q disable /etc/openvpn/ccd/carol' || fail "office did not get carol's file"
+docker restart -t 1 $P-carol >/dev/null
+disabled() { dc logs --since 60s vpn-office 2>&1 | has "'disable' directive"; }
+until_ok 60 disabled || fail "carol was not refused: $(dc logs --since 60s vpn-office 2>&1 | tail -20)"
+! docker exec $P-carol ping -c 3 -W 1 10.72.0.1 >/dev/null 2>&1 || fail "carol is still let in with disable"
+dc exec -T vpn-main rm /etc/openvpn/ccd/carol
+until_ok 60 on_office '[ ! -e /etc/openvpn/ccd/carol ]' || fail "carol's file is still on office"
+docker restart -t 1 $P-carol >/dev/null
+until_ok 60 docker exec $P-carol ping -c 1 -W 1 10.72.0.1 || fail "carol is not let in again"
 
 log "the company revokes carol: refused on office once the admin put the new CRL there"
 api POST $COMPANY/certs/carol/revoke >/dev/null || fail "revoke carol"

@@ -39,7 +39,7 @@
     {:else}
       <h3>{v.filesDone || v.allowed ? `One thing is left on ${node}` : `${node} needs two things from you`}</h3>
       <p>
-        {v.outsideCA && v.custom ? 'The main server trusts your own CA and runs scripts or plugins of yours.' : v.outsideCA ? 'The main server trusts your own CA.' : 'The main server runs scripts or plugins of yours.'}
+        {v.outsideCA && v.custom ? 'The main server trusts your own CA and runs scripts or plugins of yours.' : v.outsideCA ? 'The main server trusts your own CA.' : v.custom ? 'The main server runs scripts or plugins of yours.' : 'The settings of the main server name files of yours.'}
         trapdoor copies the settings, but it never sends these files.
       </p>
       <ol>

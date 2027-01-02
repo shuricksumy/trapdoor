@@ -234,6 +234,9 @@ type ServerInfo struct {
 	// CRLs that server.conf's crl-verify lines point to (OpenVPN). When one
 	// expires, OpenVPN rejects every client.
 	CRLs []CRLInfo `json:"crls,omitempty"`
+	// OutsideCA: clients need a certificate of a CA that is not trapdoor's,
+	// so those made here cannot connect (OpenVPN).
+	OutsideCA bool `json:"outside_ca,omitempty"`
 
 	// WireGuard: the server's public key, port and subnet, the endpoint
 	// clients use, and whether the interface is up.
@@ -1195,6 +1198,9 @@ type GroupNeeds struct {
 	// Allowed: TD_GROUP_CUSTOM_CONFIG=on on the node.
 	Allowed bool        `json:"allowed"`
 	Files   []GroupFile `json:"files"`
+	// LeftOut are the main server's lines that the node does not take over,
+	// because trapdoor runs OpenVPN there in its own way.
+	LeftOut []string `json:"left_out,omitempty"`
 	// Problem: why the server cannot be copied at all, whatever the node has.
 	Problem string `json:"problem,omitempty"`
 	// Outdated: the node's trapdoor is too old to say what is missing.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupNotes, groupState, isGroup, memberName, needsView, newMember, nextSubnet, oldProfilesText, remoteText } from './group.js';
+import { groupNotes, groupState, isGroup, leftOutText, memberName, needsView, newMember, nextSubnet, oldProfilesText, remoteText } from './group.js';
 
 const main = { id: 'openvpn', type: 'openvpn', main: true, synced: true, pki_ready: true, openvpn_version: '2.7', subnet: '10.8.0.0/24' };
 const two = { id: 'vps.openvpn', type: 'openvpn', host: 'vps', synced: true, pki_ready: true, openvpn_version: '2.7', subnet: '10.9.0.0/24' };
@@ -78,6 +78,10 @@ test('what a node needs for files of the admin’s own', () => {
   assert.equal(v.files[0].problem, 'It is not executable (chmod 755)');
   assert.equal(v.other.length, 1);
   assert.deepEqual([v.filesDone, v.allowed, v.ready, v.inFolder], [false, false, false, false]);
+  assert.ok(needsView(needs({ ready: false, allowed: true, files: [{ directive: 'ifconfig-pool-persist', path: 'x/ipp.txt', problem: 'the folder of x/ipp.txt is missing on this node' }] })));
+  assert.equal(leftOutText(needs()), '');
+  assert.match(leftOutText(needs({ left_out: ['status'] })), /: status\. trapdoor takes care of this/);
+  assert.match(leftOutText(needs({ left_out: ['status', 'log', 'local'] })), /: status, log and local\. .* these /);
   const ca = needsView(needs({ outside_ca: true, allowed: true, files: [{ directive: 'ca', path: 'company.crt' }, { directive: 'crl-verify', path: 'company.pem' }] }));
   assert.deepEqual([ca.filesDone, ca.ready, ca.inFolder], [true, true, true]);
   assert.equal(needsView(needs({ problem: 'server.conf has a <ca> block', ready: false })).problem, 'server.conf has a <ca> block');

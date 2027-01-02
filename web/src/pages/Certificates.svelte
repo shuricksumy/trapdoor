@@ -179,6 +179,9 @@
 </header>
 
 {#if loadError}<div class="banner bad" role="alert">Could not load clients: {loadError}</div>{/if}
+{#if currentServer()?.outside_ca}
+  <div class="banner outside"><strong>This server trusts your own CA, not trapdoor's.</strong> Create and block clients in that CA. Clients created here cannot connect, and blocking them here changes nothing.</div>
+{/if}
 <GroupNotes label={(c) => labels.get(c) ?? c} />
 
 <ForDevice target={forDevice} />
@@ -228,6 +231,7 @@
 <Dialog bind:open={createOpen} title="New client">
   <form id="create" class="form" onsubmit={create}>
     {#if formError}<div class="banner bad" role="alert">{formError}</div>{/if}
+    {#if currentServer()?.outside_ca}<div class="banner warn">This server only accepts certificates of your own CA. A client created here cannot connect to it.</div>{/if}
     <label class="field">
       <span>Name</span>
       <input bind:value={form.name} placeholder="e.g. alice-phone" autocomplete="off" autocapitalize="none" spellcheck="false" required />
@@ -288,6 +292,7 @@
   .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--space-4); margin-bottom: var(--space-5); }
   .head p { margin-top: var(--space-1); }
   .banner { margin-bottom: var(--space-3); }
+  .outside { background: var(--accent-soft); color: var(--ink); }
   .attention { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
   .bulkbar {
     position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: var(--space-3);
