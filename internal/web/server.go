@@ -119,6 +119,8 @@ type Deps struct {
 	Groups *Groups
 	// Hosts manages other hosts (nil: none can be added).
 	Hosts HostManager
+	// Scripts reaches each node's client scripts (nil: none).
+	Scripts ScriptNodes
 	// Backup gives the agents' parts of a backup (nil: no backups).
 	Backup BackupSource
 	// JoinSecret lets nodes started with it join without a one-time token
@@ -179,6 +181,7 @@ type Server struct {
 	nodes    nodeWatch
 	mailWG   sync.WaitGroup // emails being sent (tests wait for them)
 	presence presenceWatch
+	scripts  scriptRunner
 	attempts attemptWatch
 	limitsMu sync.Mutex // the "limits" setting
 	updates  updateWatch
@@ -237,6 +240,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerEmailRoutes(api)
 	s.registerTelegramRoutes(api)
 	s.registerPresenceRoutes(api)
+	s.registerClientScriptRoutes(api)
 	s.registerAttemptRoutes(api)
 	s.registerEmergencyRoutes(api)
 	s.registerCheckRoutes(api)

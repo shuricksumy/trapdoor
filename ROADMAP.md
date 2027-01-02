@@ -169,6 +169,8 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
       put in use, revoked clients are disconnected, access rules follow changed addresses (#249, step 1)
 - [x] Server groups: OpenVPN servers on several nodes with one list of clients and one profile per
       client with every address; changes reach a server that was away as soon as it is back (#249)
+- [x] Client scripts: an own bash script when a client goes online or offline, on every VPN type; written
+      in the web UI (`TD_SCRIPTS=on`) or as files on the host (#183)
 - [ ] easyrsa `vars`, the rest: key type and size (`EASYRSA_ALGO`, `_CURVE`, `_KEY_SIZE`) and
       digest (`EASYRSA_DIGEST`) for new keys; a `vars` file outside the PKI folder
       (`TD_EASYRSA_VARS`, openvpn-ui keeps it next to easyrsa)

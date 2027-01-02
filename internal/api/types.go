@@ -1182,3 +1182,47 @@ type GroupInfo struct {
 	// RestartPending: new settings are saved and used after a restart.
 	RestartPending bool `json:"restart_pending,omitempty"`
 }
+
+// ClientScripts are a node's scripts for clients going online and offline
+// (GET /v1/client-scripts).
+type ClientScripts struct {
+	Dir string `json:"dir"` // on the node, as its agent sees it
+	// Editable: the web UI may change them (TD_SCRIPTS=on).
+	Editable bool `json:"editable"`
+	// User they run as; empty: the agent's own (it is not root).
+	User    string         `json:"user"`
+	Scripts []ClientScript `json:"scripts"`
+}
+
+// ClientScript is one of them.
+type ClientScript struct {
+	Name     string    `json:"name"`
+	Content  string    `json:"content"`
+	Version  string    `json:"version"`
+	Modified time.Time `json:"modified"`
+	// Problem is why it cannot run (a syntax error, its permissions).
+	Problem string `json:"problem,omitempty"`
+}
+
+// ClientScriptSave is the body of PUT /v1/client-scripts/{name}; Version is
+// the one that was edited, empty for a new script.
+type ClientScriptSave struct {
+	Content string `json:"content"`
+	Version string `json:"version"`
+}
+
+// ClientScriptRun is the body of POST /v1/client-scripts/{name}/run: the
+// script's variables (TD_…).
+type ClientScriptRun struct {
+	Env map[string]string `json:"env"`
+}
+
+// ClientScriptResult is how it went. Output is stdout and stderr together.
+type ClientScriptResult struct {
+	OK        bool   `json:"ok"`
+	ExitCode  int    `json:"exit_code"`
+	Error     string `json:"error,omitempty"`
+	Output    string `json:"output"`
+	Truncated bool   `json:"truncated,omitempty"`
+	Millis    int64  `json:"millis"`
+}

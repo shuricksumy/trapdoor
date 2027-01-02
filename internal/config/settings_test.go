@@ -23,7 +23,8 @@ func TestSettingsAreDocumented(t *testing.T) {
 	literal, read := regexp.MustCompile(`"(TD_[A-Z0-9_]+)"`), map[string]bool{}
 	for _, dir := range []string{"../../cmd", "../../internal"} {
 		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") ||
+				strings.HasSuffix(path, "web/clientscripts.go") { // variables of scripts, not settings
 				return err
 			}
 			b, err := os.ReadFile(path)

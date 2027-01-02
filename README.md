@@ -94,6 +94,10 @@ each device may reach, and back it all up.
 - **Scripts and extra rules** per server: presets (DNS redirect to your AdGuard / Pi-hole,
   block DNS-over-TLS, isolate clients) and own start / stop scripts, run by the vpn
   container while the server is up ([how](docs/guide.md#scripts-and-extra-rules))
+- **Client scripts**: your own bash script runs when a client goes online or offline (home
+  automation, a push message, a ticket), for every client or the ones you choose; written in
+  the web UI or as files on the host, tested with one click, with a history of its runs
+  ([how](docs/guide.md#client-scripts))
 - **Client lifetimes**: OpenVPN certificates from 30 days to 10 years or until a date, a
   default per server; WireGuard / AmneziaWG clients with an end date (e.g. guests), taken
   off the server when it passes
@@ -334,7 +338,7 @@ Set in `.env` next to `docker-compose.yml`:
 | `TD_TRUSTED_PROXIES` | — | Reverse proxy addresses (CIDRs) allowed to pass the client IP |
 | `TD_FRAME_ANCESTORS` | — | Sites that may show the web UI in an iframe, e.g. `https://admin.example.com` (a dashboard); empty = none |
 | `TD_BACKUP_PASSPHRASE` | — | Encrypts scheduled backups (Account → Scheduled backups) |
-| `TD_SCRIPTS` | `off` | `on` for an agent: own start / stop scripts editable in the web UI |
+| `TD_SCRIPTS` | `off` | `on` for an agent: client scripts and own start / stop scripts editable in the web UI |
 | `TD_WEB_API_TOKEN` | — | Optional token for scripts: `Authorization: Bearer …` ([API](docs/api.md)) |
 | `TD_EXPIRY_WARN_DAYS` | `30` | Warn this many days before a client certificate expires |
 | `TD_UPDATE_CHECK` | `on` | Ask GitHub once a day for a newer release and show it in the Admin area; `off` = never ([details](docs/guide.md#new-releases)) |

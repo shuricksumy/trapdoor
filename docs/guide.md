@@ -1574,11 +1574,73 @@ A message when a client connects or disconnects, by email and / or Telegram:
 - Messages use the client's display name and the server's name, e.g. *🟢 Anna's phone (anna) is
   online on OpenVPN since Nov 20 14:02 from 203.0.113.45.*
 
+## Client scripts
+
+<img src="screenshots/scripts-list.png" width="720">
+
+<img src="screenshots/scripts.png" width="720">
+
+**Admin → Scripts**: your own bash script runs when a client goes online or offline, on OpenVPN,
+WireGuard and AmneziaWG servers alike. For example: switch on the lights when a phone connects,
+send a push message, open and close a ticket.
+
+- **Writing them**: on a node with `TD_SCRIPTS=on` in its `.env` (then `docker compose up -d`) in
+  the web UI, starting from an example. On other nodes they are shown read-only: put them into the
+  folder `client-scripts` of the node's OpenVPN directory (`./openvpn/client-scripts/` in the compose
+  setup; `TD_CLIENT_SCRIPTS_DIR` changes it). A new file does nothing until it is switched on.
+- **Only files ending in `.sh` are scripts.** Helper files and tokens can be next to them: the script
+  starts in that folder, so `$(cat token)` works. They must be readable for everyone (`chmod 644`).
+- **When it runs**: online, offline or both; for every client, all clients of some servers, or
+  chosen clients. A script runs on the node it is on, for clients of any node.
+- **Test** really runs it, with an example client or a real one, also while it is switched off.
+- The last 50 runs of each script are kept, with what it printed. They name clients, so they also
+  follow [how long the connection history is kept](#traffic-history).
+
+A script gets its values as variables. All of them are always set; what is not known is empty:
+
+| Variable | |
+|---|---|
+| `$TD_EVENT` | `online` or `offline` |
+| `$TD_CLIENT`, `$TD_DISPLAY_NAME`, `$TD_CLIENT_EMAIL` | the client's name, its display name (else its name), its email address |
+| `$TD_OWNER`, `$TD_DEVICE` | the person or place, and the device, it belongs to |
+| `$TD_SERVER_ID`, `$TD_SERVER_NAME`, `$TD_SERVER_TYPE` | the server; the type is `openvpn`, `wireguard` or `amneziawg` |
+| `$TD_VPN_ADDRESS`, `$TD_REAL_ADDRESS` | its address in the VPN, and the one it connects from |
+| `$TD_CONNECTED_AT` | when it came online, like `2027-01-15T08:00:00Z` |
+| `$TD_SESSION` | the same text for "online" and the "offline" after it, e.g. to close the right ticket |
+| `$TD_DISCONNECTED_AT`, `$TD_DURATION_SECONDS`, `$TD_BYTES_UPLOADED`, `$TD_BYTES_DOWNLOADED` | offline only; upload and download as the client sees them |
+| `$TD_TEST` | `1` when it was started with *Test* |
+
+```bash
+#!/bin/bash
+if [ "$TD_CLIENT" = "my-phone" ] && [ "$TD_EVENT" = "online" ]; then
+  curl -fsS -m 10 -X POST http://192.168.1.10:8123/api/webhook/vpn-client
+fi
+```
+
+Put variables in double quotes: a display name can have spaces and other characters in it.
+
+**Good to know**
+
+- Online and offline mean the same as for the [messages](#client-online--offline): a quick reconnect
+  stays quiet (*Offline after*), WireGuard's "offline" comes some minutes late, and the first check
+  after the web process starts only learns who is connected.
+- A script informs; it cannot refuse a client. When it fails, the client stays connected, and the
+  Scripts page shows the error.
+- Its runs come one after the other, so "offline" cannot overtake "online". It is stopped after 30 seconds.
+- **What it may do**: it runs in the agent's container as `nobody`, without root rights and without
+  the agent's settings, so it cannot read the keys or change the VPN. It does share the VPN's network:
+  it reaches what the vpn container reaches.
+- **Who may write it**: with `TD_SCRIPTS=on`, whoever gets into an admin account can run commands as
+  that user. Leave it `off` if you do not need it; switching scripts on and off works without it.
+  Viewers do not see scripts. Every change is in the audit log.
+- Do not mount the Docker socket or the host's root folder into these containers.
+- The scripts are in the node's part of a [backup](#backup-and-restore) when they are in the default folder.
+
 ## Admin area
 
 **Admin** at the bottom of the menu (or at the top of a server's pages; under *More* on a phone)
 opens the Admin area: **Admins**, **Servers** (*Add a server*), **Nodes**, **Backups**,
-**Notifications** (email, Telegram, online / offline messages) and the **Audit log**. Your name
+**Notifications** (email, Telegram, online / offline messages), **[Scripts](#client-scripts)** and the **Audit log**. Your name
 just below it opens **My account** (password, theme, log out).
 
 ### New releases

@@ -84,6 +84,10 @@ type Agent struct {
 	// (they run as root in the vpn container). Off: they are files on the
 	// host, shown read-only.                                TD_SCRIPTS=on
 	Scripts bool
+	// ClientScriptsDir holds the scripts for clients going online and
+	// offline; Scripts lets the web UI edit them too. TD_CLIENT_SCRIPTS_DIR
+	// (default <openvpn dir>/client-scripts; with TD_OPENVPN=off <wireguard dir>/client-scripts)
+	ClientScriptsDir string
 	// IPTablesDir holds iptables/iptables-restore if not in PATH. TD_IPTABLES_DIR
 	IPTablesDir string
 	// WireGuard: how WireGuard servers are run: direct (wg / wg-quick in
@@ -240,6 +244,11 @@ func LoadAgent() (Agent, error) {
 	c.WireGuardDir = env("TD_WIREGUARD_DIR", "/etc/wireguard")
 	c.AmneziaWGDir = env("TD_AMNEZIAWG_DIR", "/etc/amnezia/amneziawg")
 	c.WGToolsDir = os.Getenv("TD_WG_TOOLS_DIR")
+	scriptsIn := openvpnDir // a folder that is in the backup
+	if c.OpenVPN == "off" {
+		scriptsIn = c.WireGuardDir
+	}
+	c.ClientScriptsDir = env("TD_CLIENT_SCRIPTS_DIR", scriptsIn+"/client-scripts")
 	c.TLS = env("TD_AGENT_TLS", "off")
 	if c.TLS != "off" && c.TLS != "auto" {
 		return c, fmt.Errorf("TD_AGENT_TLS must be off or auto")

@@ -50,5 +50,9 @@ func (db *DB) DeleteHistory(ctx context.Context, before time.Time) (HistoryCount
 			return HistoryCount{}, err
 		}
 	}
+	// They name clients too; at most maxScriptRuns per script, so not counted.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM script_runs WHERE time < ?`, before.Unix()); err != nil {
+		return HistoryCount{}, err
+	}
 	return HistoryCount{Sessions: n[0], Hours: n[1], Attempts: n[2]}, tx.Commit()
 }

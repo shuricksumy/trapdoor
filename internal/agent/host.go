@@ -46,8 +46,9 @@ type Host struct {
 	cfg           config.Agent  // WireGuard settings for new servers
 	ovpn          *config.Agent // settings for new OpenVPN servers (nil: none can be added)
 
-	mu      sync.RWMutex
-	servers []mounted
+	mu            sync.RWMutex
+	servers       []mounted
+	clientScripts *clientScripts // nil: none
 }
 
 // NewHost returns the API for servers; token is the shared secret the web
@@ -186,6 +187,7 @@ func (h *Host) Handler() http.Handler {
 	v1.HandleFunc("GET /v1/info", h.handleInfo)
 	v1.HandleFunc("PUT /v1/web-key", h.handleWebKey)
 	v1.HandleFunc("GET /v1/backup", h.handleBackup)
+	h.registerClientScripts(v1)
 	v1.HandleFunc("POST /v1/servers", h.handleCreate)
 	v1.HandleFunc("DELETE /v1/servers/{server}", h.handleRemove)
 	v1.HandleFunc("POST /v1/servers/restore", h.handleRestoreServer)

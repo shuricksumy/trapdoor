@@ -15,6 +15,9 @@ func (s *Server) forgetClient(ctx context.Context, server, name string) {
 	if err == nil {
 		err = s.forgetLimits(ctx, server, name)
 	}
+	if err == nil {
+		err = s.forgetInScripts(ctx, server, name)
+	}
 	if err != nil {
 		s.Log.Error("settings of a deleted client not removed", "server", server, "name", name, "err", err)
 	}
@@ -26,6 +29,9 @@ func (s *Server) forgetServer(ctx context.Context, server string) {
 	err := s.Stats.DB.ForgetServer(ctx, server)
 	if err == nil {
 		err = s.forgetLimits(ctx, server, "")
+	}
+	if err == nil {
+		err = s.forgetInScripts(ctx, server, "")
 	}
 	if err != nil {
 		s.Log.Error("settings of a removed server not removed", "server", server, "err", err)
