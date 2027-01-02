@@ -29,6 +29,19 @@ test('the revoked client comes before everything else', () => {
   assert.deepEqual(groupNotes(group(main, gone), name).map((n) => n.text), ['vps does not answer. Clients connected there are shown as offline, and it gets changes when it is back.']);
 });
 
+test('the lists of an outside CA on the other servers', () => {
+  const now = new Date('2027-01-10T12:00:00Z');
+  const crl = (from, to, more = {}) => ({ path: 'company.pem', issuer: 'Company CA', this_update: `2027-01-${from}T00:00:00Z`, next_update: `2027-01-${to}T00:00:00Z`, ...more });
+  const notes = (a, b) => groupNotes(group({ ...main, crls: [a] }, { ...two, crls: [b] }), name, undefined, now).map((n) => `${n.tone} ${n.text}`);
+  assert.deepEqual(notes(crl('08', '29'), crl('08', '29')), []);
+  assert.deepEqual(notes(crl('10', '30'), crl('08', '29')), []); // half a day is no reason to worry
+  assert.match(notes(crl('08', '29'), crl('03', '25'))[0], /^warn The list of revoked clients on vps \(company.pem\) is older/);
+  assert.match(notes(crl('08', '29'), crl('08', '11'))[0], /^bad .* ends soon\. /);
+  assert.match(notes(crl('08', '29'), crl('01', '09'))[0], /^bad .* has ended\. /);
+  assert.match(notes(crl('08', '29'), { path: 'company.pem', error: 'not a CRL', own: false })[0], /cannot be read: not a CRL/);
+  assert.deepEqual(notes(crl('08', '29', { own: true }), crl('01', '09', { own: true })), []); // trapdoor's own
+});
+
 test('old profiles', () => {
   assert.equal(oldProfilesText(group(main, two)), '');
   assert.match(oldProfilesText({ ...group(main, two), old_profiles: ['a'] }), /^1 client needs a new profile/);

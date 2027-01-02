@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -142,7 +143,7 @@ func (s *Server) groupState(ctx context.Context) (api.GroupState, error) {
 	if st.Seed, err = s.groupSeed(); err != nil {
 		return st, err
 	}
-	st.Seed.OutsideCA = s.outsideCA(st.Seed.ServerConf, st.PKI.CA)
+	s.seedCA(&st.Seed, st.PKI.CA)
 	data, err := json.Marshal(st)
 	if err != nil {
 		return st, err
@@ -152,31 +153,105 @@ func (s *Server) groupState(ctx context.Context) (api.GroupState, error) {
 	return st, nil
 }
 
-// outsideCA reports whether server.conf trusts anything but trapdoor's CA.
-func (s *Server) outsideCA(raw string, own []byte) bool {
-	known := map[string]bool{}
-	for _, c := range pemBlocks(own) {
-		known[string(c)] = true
-	}
-	outside := false
+// caPrints are the fingerprints of the certificates server.conf's ca file
+// has; none when it cannot be read or "capath" names a folder of them.
+func (s *Server) caPrints(raw string) []string {
+	file, capath := "", false
 	serverconf.Directives(raw, func(name string, args []string) {
-		switch {
-		case name == "capath":
-			outside = true
-		case name == "ca" && len(args) > 0:
-			p := args[0]
-			if !filepath.IsAbs(p) {
-				p = filepath.Join(s.cfg.OpenVPNDir, p)
-			}
-			data, err := os.ReadFile(p)
-			certs := pemBlocks(data)
-			outside = err != nil || len(certs) == 0
-			for _, c := range certs {
-				outside = outside || !known[string(c)]
-			}
+		capath = capath || name == "capath"
+		if name == "ca" && len(args) > 0 {
+			file = args[0] // the last one counts
 		}
 	})
-	return outside
+	if file == "" || capath {
+		return nil
+	}
+	if !filepath.IsAbs(file) {
+		file = filepath.Join(s.cfg.OpenVPNDir, file)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil
+	}
+	return certPrints(data)
+}
+
+// certPrints are the fingerprints of the certificates in data, sorted.
+func certPrints(data []byte) []string {
+	var out []string
+	for _, c := range pemBlocks(data) {
+		sum := sha256.Sum256(c)
+		out = append(out, hex.EncodeToString(sum[:]))
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// seedCA notes in the seed when clients need a certificate that is not from
+// trapdoor's CA.
+func (s *Server) seedCA(seed *api.GroupSeed, own []byte) {
+	have := s.caPrints(seed.ServerConf)
+	if len(have) > 0 && slices.Equal(have, certPrints(own)) {
+		return
+	}
+	seed.OutsideCA, seed.TrustedCAs = true, have
+	serverconf.Directives(seed.ServerConf, func(name string, args []string) {
+		if name == "crl-verify" && len(args) > 1 && args[1] == "dir" {
+			seed.OutsideCRL = true
+		}
+	})
+	for _, c := range s.crls() {
+		seed.OutsideCRL = seed.OutsideCRL || !c.Own
+	}
+}
+
+// outsideCA checks the main server's outside CA on this node, whose admin
+// keeps the files of that CA here. set loses the lines that stay as they are.
+func (s *Server) outsideCA(st api.GroupState, set map[string][]string) error {
+	seed := st.Seed
+	switch {
+	case !s.cfg.GroupCustom:
+		return errors.New("the main server trusts a CA that is not trapdoor's, and this node does not allow that. " +
+			"Put the files of that CA on the node, then set TD_GROUP_CUSTOM_CONFIG=on for the node's agent")
+	case len(seed.TrustedCAs) == 0:
+		return errors.New("the certificates of the main server's CA are not known: it needs one \"ca\" file that its agent can read (not \"capath\"), and its node needs the same version of trapdoor as this one")
+	}
+	for _, c := range certPrints(st.PKI.CA) {
+		if slices.Contains(seed.TrustedCAs, c) {
+			return errors.New("the main server's \"ca\" file has trapdoor's CA and others: a group needs either only trapdoor's or only outside ones, or it is not clear who is revoked")
+		}
+	}
+	delete(set, "ca")
+	if seed.OutsideCRL {
+		delete(set, "crl-verify")
+	}
+	return nil
+}
+
+// checkOutsideCA: the files of the outside CA are here, too, and the same.
+func (s *Server) checkOutsideCA(conf string, seed api.GroupSeed) error {
+	have := s.caPrints(conf)
+	if len(have) == 0 {
+		return errors.New("the file of the \"ca\" line is missing on this node, or has no certificate")
+	}
+	if !slices.Equal(have, seed.TrustedCAs) {
+		return errors.New("the file of the \"ca\" line has other certificates on this node than on the main server")
+	}
+	if !seed.OutsideCRL {
+		return nil
+	}
+	_, files := serverconf.CRLFiles(conf, s.cfg.OpenVPNDir)
+	for _, f := range files {
+		for _, c := range append([]string{filepath.Join(s.cfg.PKIDir, "crl.pem")}, s.cfg.CRLCopies...) {
+			if filepath.Clean(f) == filepath.Clean(c) {
+				return fmt.Errorf("crl-verify: trapdoor writes its own list of revoked clients to %s here; keep the one of your CA in another file", f)
+			}
+		}
+	}
+	if bad := serverconf.CheckCRLs(conf, s.cfg.OpenVPNDir); len(bad) > 0 {
+		return errors.New(strings.Join(bad, "; "))
+	}
+	return nil
 }
 
 // pemBlocks are the certificates in data.
@@ -643,7 +718,9 @@ func (s *Server) memberConf(req api.GroupJoin, from, to netip.Prefix) (string, e
 		set["dh"] = []string{"dh group-dh.pem"}
 	}
 	if req.State.Seed.OutsideCA {
-		return "", errors.New("the main server trusts a CA that is not trapdoor's: such a server cannot be in a group")
+		if err := s.outsideCA(req.State, set); err != nil {
+			return "", err
+		}
 	}
 	// Only for trapdoor's own two-factor check; a check of the admin's is a custom line.
 	set["auth-user-pass-verify"] = []string{fmt.Sprintf(`auth-user-pass-verify "%s" via-file`, p.AuthVerify)}
@@ -656,6 +733,11 @@ func (s *Server) memberConf(req api.GroupJoin, from, to netip.Prefix) (string, e
 	}
 	if bad := serverconf.CheckCustom(conf, s.cfg.OpenVPNDir); len(bad) > 0 {
 		return "", fmt.Errorf("the main server's own scripts and plugins do not work here: %s", strings.Join(bad, "; "))
+	}
+	if req.State.Seed.OutsideCA {
+		if err := s.checkOutsideCA(conf, req.State.Seed); err != nil {
+			return "", err
+		}
 	}
 	sc := serverconf.ParseDefault(conf, req.State.Seed.Topology)
 	sc.Port, sc.Proto, sc.Subnet = req.Port, req.Proto, to.String()

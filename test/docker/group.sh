@@ -20,13 +20,13 @@ has() { grep "$@" | cat >/dev/null; }
 dc() { docker compose -f "$WORK/docker-compose.yml" -f "$WORK/custom.yml" --project-directory "$WORK" -p $P "$@"; }
 fail() {
 	echo "FAIL: $*" >&2
-	for c in alice bob; do docker logs --tail 25 "$P-$c" 2>&1 | sed "s/^/$c: /" >&2 || true; done
+	for c in alice bob carol; do docker logs --tail 25 "$P-$c" 2>&1 | sed "s/^/$c: /" >&2 || true; done
 	dc logs --tail 12 vpn-main vpn-office web >&2 || true
 	exit 1
 }
 cleanup() {
 	[[ -n ${KEEP:-} ]] && { echo "kept: $WORK"; return; }
-	docker rm -f $P-alice $P-bob >/dev/null 2>&1 || true
+	docker rm -f $P-alice $P-bob $P-carol >/dev/null 2>&1 || true
 	# The containers wrote these files as root.
 	dc run --rm -T --no-deps --entrypoint sh -v "$WORK:/w" vpn-main -c 'rm -rf /w/main /w/office /w/guest' >/dev/null 2>&1 || true
 	dc down -v --remove-orphans >/dev/null 2>&1 || true
@@ -206,5 +206,51 @@ until_ok 60 denied || fail "the script did not refuse alice"
 own office 0
 docker restart -t 1 $P-alice >/dev/null # a refused client quits
 until_ok 60 docker exec $P-alice ping -c 1 -W 1 10.72.0.1 || fail "alice is not let in again"
+
+log "an outside CA: guest plays the company whose CA the clients come from"
+COMPANY=/servers/guest.openvpn
+api POST $COMPANY/setup '{"public_host":"vpn-guest","public_port":1194,"subnet":"10.73.0.0/24"}' >/dev/null || fail "setup of guest"
+api POST $COMPANY/certs '{"name":"carol"}' >/dev/null || fail "issue carol"
+# company NODE FILE…: the admin copies the company's files to a node
+company() {
+	local node=$1 f
+	shift
+	for f in "$@"; do dc exec -T vpn-guest cat "/etc/openvpn/easy-rsa/pki/$f" | dc exec -T "vpn-$node" sh -c "cat >/etc/openvpn/own/company-$f && chmod 644 /etc/openvpn/own/company-$f"; done
+}
+company main ca.crt crl.pem
+V=$(ask /servers/openvpn/server/config "json.dumps({'base_version': d['version'], 'raw': chr(10).join('ca own/company-ca.crt' if l.startswith('ca ') else 'crl-verify own/company-crl.pem' if l.startswith('crl-verify ') else l for l in d['raw'].split(chr(10)))})")
+api PUT /servers/openvpn/server/config "$V" >/dev/null || fail "save the outside CA"
+until_ok 60 says 'file of the "ca" line is missing' || fail "nothing about the missing CA: $(api GET /servers)"
+company office ca.crt
+until_ok 60 says "crl-verify: own/company-crl.pem is missing" || fail "nothing about the missing CRL: $(api GET /servers)"
+company office crl.pem
+until_ok 60 member office.openvpn config_error None || fail "office still refuses: $(api GET /servers)"
+api POST /servers/openvpn/server/restart '{"rollback":true}' | has '"ok":true' || fail "restart with the outside CA"
+until_ok 90 member office.openvpn restart_pending None || fail "office did not restart"
+# Carol's certificate is the company's; the servers' is trapdoor's, as in alice's profile.
+api GET /servers/openvpn/certs/alice/ovpn >"$WORK/a.ovpn"
+api GET $COMPANY/certs/carol/ovpn >"$WORK/c.ovpn"
+python3 - "$WORK" <<'PY'
+import re, sys
+w = sys.argv[1]
+a, c = open(w + '/a.ovpn').read(), open(w + '/c.ovpn').read()
+for b in ('cert', 'key'):
+    block = re.search(f'<{b}>.*?</{b}>', c, re.S).group(0)
+    a = re.sub(f'<{b}>.*?</{b}>', lambda _: block, a, flags=re.S)
+a = '\n'.join(l for l in a.split('\n') if not l.startswith('remote vpn-main'))
+open(w + '/carol.ovpn', 'w').write(a)
+PY
+docker run -d --name "$P-carol" --network ${P}_default -u root --cap-add NET_ADMIN --device /dev/net/tun \
+	-v "$WORK/carol.ovpn:/c.ovpn:ro" --entrypoint openvpn "$IMAGE" --config /c.ovpn >/dev/null
+until_ok 60 docker exec $P-carol ping -c 1 -W 1 10.72.0.1 || fail "carol is not let in on office"
+on carol office.openvpn || fail "carol is not in the list"
+
+log "the company revokes carol: refused on office once the admin put the new CRL there"
+api POST $COMPANY/certs/carol/revoke >/dev/null || fail "revoke carol"
+company office crl.pem
+docker restart -t 1 $P-carol >/dev/null
+lost() { dc logs --since 60s vpn-office 2>&1 | has "certificate revoked: CN=carol"; }
+until_ok 60 lost || fail "carol was not refused"
+! docker exec $P-carol ping -c 3 -W 1 10.72.0.1 >/dev/null 2>&1 || fail "carol is still let in"
 
 log "PASS"

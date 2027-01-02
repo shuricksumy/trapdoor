@@ -600,8 +600,37 @@ Scripts also need the line `script-security 2` in `server.conf`; without it Open
   in `server.conf`.
 - **With `on`, whoever controls the main server decides what runs on this node**, some of it as root.
   Leave it `off` if you do not need it.
-- Not possible: `pkcs12`, blocks such as `<ca>` inside `server.conf`, own scripts together with
-  `chroot`, and a CA that is not trapdoor's.
+- Not possible: `pkcs12`, blocks such as `<ca>` inside `server.conf`, and own scripts together with
+  `chroot`.
+
+### A group with an outside CA
+
+The clients' certificates can come from another CA, such as a company's: `ca` in `server.conf` names its
+certificates, and `crl-verify` its list of revoked clients (CRL). A group with such a server works like
+this:
+
+1. Put both files on every node, at the same path and readable for everyone (`chmod 644`), then set
+   `TD_GROUP_CUSTOM_CONFIG=on` there, as above. trapdoor leaves these two lines as they are.
+2. Add the server to the group. The node checks that its `ca` file has the same certificates as the main
+   server's, and that OpenVPN can read the CRL.
+3. Give the clients a profile with the addresses of all servers. trapdoor only makes profiles for its own
+   certificates; the addresses are in the client profile template on the **Server** page.
+
+| | |
+|---|---|
+| Creating and revoking clients | in the outside CA. What is created or revoked in trapdoor has no effect on who can connect |
+| The CRL | up to you, **on every node**: a revoked client is refused on a node once its new CRL is there. Somebody who is connected stays until the next reconnect or *Disconnect* |
+| Fixed addresses, routes, two-factor login, access rules | trapdoor gives them to every server, as in any group |
+| The server certificate and its key | trapdoor copies the main server's |
+
+- The web UI warns when the CRL on a node ends soon, cannot be read, or has been older than the main
+  server's for more than a day. Without a valid CRL OpenVPN refuses every client.
+- Replace a CRL in one step (write a new file, then `mv`), or OpenVPN may read half of it.
+- To renew the CA, put the new `ca` file on all nodes first. While they differ, a node keeps the settings
+  it has.
+- Use another file name than `crl.pem` in OpenVPN's folder: that one is trapdoor's own list.
+- The `ca` file must have only the outside CA's certificates, not trapdoor's as well. `capath` does not
+  work in a group.
 
 ### When a server is away
 

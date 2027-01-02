@@ -33,4 +33,15 @@ func TestCRLExpiry(t *testing.T) {
 		!got[1].notAfter.Equal(now.Add(12*time.Hour)) {
 		t.Errorf("company: %+v", got[1])
 	}
+
+	// A member of a group keeps an outside CA's list by itself; trapdoor's own is the main server's.
+	member := api.GroupServer{ServerInfo: api.ServerInfo{ID: "node2.openvpn", CRLs: []api.CRLInfo{
+		{Path: "crl.pem", Issuer: "Own CA", Own: true, ThisUpdate: now.Add(-3600 * day), NextUpdate: now.Add(5 * day)},
+		{Path: "company.pem", Issuer: "Issuing CA", ThisUpdate: now.Add(-6 * day), NextUpdate: now.Add(12 * time.Hour)},
+	}}}
+	got = s.checkServerExpiry(context.Background(), api.ServerInfo{ID: "openvpn", Name: "Office", Type: api.TypeOpenVPN,
+		Group: &api.Group{Servers: []api.GroupServer{{ServerInfo: api.ServerInfo{ID: "openvpn"}, Main: true}, member}}})
+	if len(got) != 1 || got[0].server != "Office (node2.openvpn)" || !strings.Contains(got[0].name, "company.pem") {
+		t.Errorf("member: %+v", got)
+	}
 }

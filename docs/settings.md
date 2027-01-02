@@ -17,7 +17,7 @@ fails when a setting is missing here.
 | `TD_TOTP_ISSUER` | `trapdoor` | Name shown in authenticator apps |
 | `TD_SCRIPTS` | `off` | `on`: servers' own start / stop scripts can be edited in the web UI ([guide](guide.md#scripts-and-extra-rules)), and so can the [client scripts](guide.md#client-scripts) |
 | `TD_CLIENT_SCRIPTS_DIR` | `<openvpn dir>/client-scripts` | Folder of the scripts that run when a client goes online or offline ([guide](guide.md#client-scripts)); with `TD_OPENVPN=off`: `<wireguard dir>/client-scripts` |
-| `TD_GROUP_CUSTOM_CONFIG` | `off` | `on`: as a member of a server group, this node takes over the main server's own scripts, plugins and included files too ([guide](guide.md#own-scripts-and-plugins-in-a-group)) |
+| `TD_GROUP_CUSTOM_CONFIG` | `off` | `on`: as a member of a server group, this node takes over the main server's own scripts, plugins and included files, and an outside CA, too ([guide](guide.md#own-scripts-and-plugins-in-a-group)) |
 | `TD_FIREWALL` | `direct` | How access rules are applied: `direct`, `file`, `off` ([guide](guide.md#access-rules)) |
 | `TD_IPTABLES_DIR` | — | Folder of `iptables` and `iptables-restore` when they are not in `PATH` |
 

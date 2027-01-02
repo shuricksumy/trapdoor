@@ -1163,7 +1163,11 @@ type GroupSeed struct {
 	TLSKey     []byte `json:"tls_key,omitempty"`
 	DH         []byte `json:"dh,omitempty"`
 	// OutsideCA: clients need a certificate of a CA that is not trapdoor's.
-	OutsideCA bool `json:"outside_ca,omitempty"`
+	// TrustedCAs are the SHA-256 fingerprints of the certificates in its ca
+	// file; OutsideCRL: the crl-verify file is not trapdoor's either.
+	OutsideCA  bool     `json:"outside_ca,omitempty"`
+	TrustedCAs []string `json:"trusted_cas,omitempty"`
+	OutsideCRL bool     `json:"outside_crl,omitempty"`
 }
 
 // GroupJoin makes a server that is not set up yet a member.

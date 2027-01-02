@@ -119,7 +119,8 @@ func (g *Groups) syncGroup(ctx context.Context, gr store.Group) {
 		return
 	}
 	revoked := map[string]string{} // serial → client, still refused by the main server
-	if certs, err := main.ListCerts(ctx); err == nil {
+	// With an outside CA nobody gets in with a certificate of trapdoor's.
+	if certs, err := main.ListCerts(ctx); err == nil && !st.Seed.OutsideCA {
 		for _, c := range certs {
 			if c.Current && c.Status == api.CertRevoked && g.Now().Before(c.NotAfter) {
 				revoked[c.Serial] = c.Name

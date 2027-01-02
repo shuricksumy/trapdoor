@@ -292,9 +292,14 @@ func (a account) cannotRun(p string) string {
 	if !a.may(fi, 1) || !a.may(fi, 4) && isScript(p) {
 		return fmt.Sprintf("OpenVPN runs %s as %s, who may not (chmod 755)", p, a.name)
 	}
+	return a.cannotEnter(p)
+}
+
+// cannotEnter names the first folder above p that the account cannot enter.
+func (a account) cannotEnter(p string) string {
 	for d := filepath.Dir(p); ; d = filepath.Dir(d) {
 		if fi, err := os.Stat(d); err == nil && !a.may(fi, 1) {
-			return fmt.Sprintf("OpenVPN runs %s as %s, who cannot enter the folder %s (chmod 755)", p, a.name, d)
+			return fmt.Sprintf("OpenVPN opens %s as %s, who cannot enter the folder %s (chmod 755)", p, a.name, d)
 		}
 		if d == filepath.Dir(d) {
 			return ""
@@ -312,4 +317,47 @@ func isScript(p string) bool {
 	b := make([]byte, 2)
 	n, _ := f.Read(b)
 	return n == 2 && string(b) == "#!"
+}
+
+// CheckCRLs says which "crl-verify" files or folders of raw OpenVPN could not
+// use on this machine. It reads them again at every connection, as the user
+// it changed to; without one it lets nobody in.
+func CheckCRLs(raw, dir string) []string {
+	var out []string
+	who := runsAs(raw)
+	Directives(raw, func(name string, args []string) {
+		if name != "crl-verify" || len(args) == 0 {
+			return
+		}
+		p := args[0]
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(dir, p)
+		}
+		fi, err := os.Stat(p)
+		folder := len(args) > 1 && args[1] == "dir"
+		switch {
+		case err != nil:
+			out = append(out, fmt.Sprintf("crl-verify: %s is missing on this node", args[0]))
+			return
+		case folder != fi.IsDir():
+			out = append(out, fmt.Sprintf("crl-verify: %s is not what the line says", args[0]))
+			return
+		case !folder:
+			if _, err := ReadCRLFile(p); err != nil {
+				out = append(out, fmt.Sprintf("crl-verify: %v", err))
+				return
+			}
+		}
+		if why := who.cannotOpen(p, fi, folder); why != "" {
+			out = append(out, "crl-verify: "+why)
+		}
+	})
+	return out
+}
+
+func (a account) cannotOpen(p string, fi os.FileInfo, folder bool) string {
+	if !a.may(fi, 4) && !folder || folder && !a.may(fi, 1) {
+		return fmt.Sprintf("OpenVPN reads %s as %s, who may not", p, a.name)
+	}
+	return a.cannotEnter(p)
 }

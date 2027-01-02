@@ -2,6 +2,8 @@
 // server (api.Group in GET /servers and /status). Plain functions, so they
 // can be tested.
 
+import { crlAttention } from './crl.js';
+
 /** A group with more than one server. */
 export const isGroup = (s) => (s?.group?.servers?.length ?? 0) > 1;
 
@@ -23,6 +25,27 @@ export function groupState(g) {
   return g.servers.every((m) => m.stopped) ? { key: 'off', label: 'Stopped' } : { key: 'bad', label: 'Not running' };
 }
 
+/**
+ * The revocation lists (CRLs) of an outside CA, which the admin keeps on every
+ * node: about to end, or older than the main server's for more than a day.
+ */
+function outsideLists(m, main, at, now) {
+  const out = [];
+  const lists = (m.crls ?? []).filter((c) => !c.own);
+  for (const c of crlAttention(lists, now)) {
+    const why = c.error ? `cannot be read: ${c.error}` : new Date(c.next_update) < now ? 'has ended' : 'ends soon';
+    out.push({ tone: 'bad', text: `The list of revoked clients on ${at} (${c.path}) ${why}. Without a valid one it refuses every client.` });
+  }
+  for (const c of lists) {
+    const theirs = main?.crls?.find((x) => !x.own && x.issuer === c.issuer && x.path === c.path);
+    const newer = theirs && !c.error && new Date(theirs.this_update) > new Date(c.this_update);
+    if (newer && now - new Date(theirs.this_update) > 86400000) {
+      out.push({ tone: 'warn', text: `The list of revoked clients on ${at} (${c.path}) is older than the main server's: a client revoked since may still connect there.` });
+    }
+  }
+  return out;
+}
+
 /** A server's short name in its group: its node, with the id when the node has two of them. */
 export function memberName(g, id, nodeName) {
   const m = g?.servers.find((x) => x.id === id);
@@ -38,8 +61,9 @@ const few = (names, max = 3) => (names.length > max ? `${names.slice(0, max).joi
  * What to know about a group, worst first: [{ tone, text }].
  * name: a server's id → its short name; label: a client → its display name.
  */
-export function groupNotes(g, name, label = (c) => c) {
+export function groupNotes(g, name, label = (c) => c, now = new Date()) {
   const out = [];
+  const main = g.servers.find((m) => m.main);
   for (const m of g.servers) {
     const at = name(m.id);
     const still = (m.still_accepts ?? []).map(label);
@@ -52,6 +76,7 @@ export function groupNotes(g, name, label = (c) => c) {
       out.push({ tone: 'warn', text: `${at} does not have the latest changes: ${m.sync_error}. It gets them as soon as it answers.` });
     }
     if (m.config_error) out.push({ tone: 'warn', text: `${at} keeps its old settings: ${m.config_error}.` });
+    if (!m.main) out.push(...outsideLists(m, main, at, now));
     if (m.restart_error) out.push({ tone: 'bad', text: `${at} could not restart with the new settings: ${m.restart_error}` });
     else if (m.restart_pending) out.push({ tone: 'warn', text: `${at} has new settings; they are used after its restart.` });
   }

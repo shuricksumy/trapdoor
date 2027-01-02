@@ -383,27 +383,113 @@ func TestGroupCustomLines(t *testing.T) {
 	}
 }
 
-// A server that trusts another CA is not copied: the member would not know
-// who is revoked there.
+// An outside CA: its lines stay, and the node's admin keeps its files there.
 func TestGroupOutsideCA(t *testing.T) {
 	ctx := context.Background()
-	other, err := pki.Init(filepath.Join(t.TempDir(), "pki"), pki.InitOptions{}, pki.Options{})
-	if err != nil {
-		t.Fatal(err)
+	outside := func() pki.Snapshot {
+		t.Helper()
+		p, err := pki.Init(filepath.Join(t.TempDir(), "pki"), pki.InitOptions{}, pki.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := p.GenCRL(ctx); err != nil {
+			t.Fatal(err)
+		}
+		snap, err := p.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return snap
 	}
-	snap, err := other.Snapshot(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	company, other := outside(), outside()
+	allow := func(c *config.Agent) { c.GroupCustom = true }
 	main, mainDir, _ := groupServer(t, groupConf)
 	own := fileText(t, mainDir, "pki/ca.crt")
-	writeFiles(t, mainDir, map[string]string{"copy.crt": own, "both.crt": own + string(snap.CA), "other.crt": string(snap.CA)})
-	for file, outside := range map[string]bool{"copy.crt": false, "both.crt": true, "other.crt": true, "gone.crt": true} {
-		writeFiles(t, mainDir, map[string]string{"server.conf": strings.Replace(groupConf, "ca pki/ca.crt", "ca "+file, 1)})
-		member, _, _ := groupServer(t, "", func(c *config.Agent) { c.GroupCustom = true })
-		_, err := member.JoinGroup(ctx, joinReq(t, main))
-		if outside != (err != nil && strings.Contains(err.Error(), "a CA that is not trapdoor's")) {
-			t.Errorf("%s: %v", file, err)
+	files := map[string]string{"copy.crt": own, "both.crt": own + string(company.CA), "company.crt": string(company.CA), "company-crl.pem": string(company.CRL)}
+	writeFiles(t, mainDir, files)
+	trust := func(ca, crl string) {
+		t.Helper()
+		conf := strings.Replace(strings.Replace(groupConf, "ca pki/ca.crt", "ca "+ca, 1), "crl-verify crl.pem", "crl-verify "+crl, 1)
+		writeFiles(t, mainDir, map[string]string{"server.conf": conf})
+	}
+
+	// Refused, whatever the node allows.
+	for ca, want := range map[string]string{"both.crt": "only outside ones", "gone.crt": "are not known", "company.crt\ncapath pki": "are not known"} {
+		trust(ca, "company-crl.pem")
+		member, _, _ := groupServer(t, "", allow)
+		if _, err := member.JoinGroup(ctx, joinReq(t, main)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", ca, err, want)
 		}
+	}
+	// A copy of trapdoor's CA is no outside one.
+	trust("copy.crt", "crl.pem")
+	plain, dir, _ := groupServer(t, "")
+	if _, err := plain.JoinGroup(ctx, joinReq(t, main)); err != nil || !strings.Contains(fileText(t, dir, "server.conf"), "ca pki/ca.crt\n") {
+		t.Errorf("a copy of the own CA: %v", err)
+	}
+
+	trust("company.crt", "company-crl.pem")
+	no, _, _ := groupServer(t, "")
+	if _, err := no.JoinGroup(ctx, joinReq(t, main)); err == nil || !strings.Contains(err.Error(), "TD_GROUP_CUSTOM_CONFIG=on") {
+		t.Errorf("a node that does not allow it: %v", err)
+	}
+	member, dir, _ := groupServer(t, "", allow)
+	for _, step := range []struct {
+		files map[string]string
+		want  string
+	}{
+		{nil, `"ca" line is missing`},
+		{map[string]string{"company.crt": string(other.CA)}, "other certificates"},
+		{map[string]string{"company.crt": string(company.CA)}, "company-crl.pem is missing"},
+		{map[string]string{"company-crl.pem": "half a file"}, "crl-verify"},
+		{map[string]string{"company-crl.pem": string(company.CRL)}, ""},
+	} {
+		writeFiles(t, dir, step.files)
+		_, err := member.JoinGroup(ctx, joinReq(t, main))
+		if step.want == "" && err != nil || step.want != "" && (err == nil || !strings.Contains(err.Error(), step.want)) {
+			t.Fatalf("%v, want %q", err, step.want)
+		}
+	}
+	conf := fileText(t, dir, "server.conf")
+	for _, want := range []string{"ca company.crt\n", "crl-verify company-crl.pem\n", "cert group-server.crt\n"} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("no %q in server.conf:\n%s", want, conf)
+		}
+	}
+	// trapdoor's own changes leave the outside CA's list alone.
+	if _, err := main.IssueCert(ctx, api.IssueCertRequest{Name: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := main.RevokeCert(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := main.GroupState(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := member.SetGroupState(ctx, st); err != nil || info.ConfigError != "" {
+		t.Errorf("state: %+v, %v", info, err)
+	}
+	if fileText(t, dir, "company-crl.pem") != string(company.CRL) || fileText(t, dir, "company.crt") != string(company.CA) {
+		t.Error("the outside CA's files were changed")
+	}
+	// Leaving keeps the admin's files, too.
+	if err := member.LeaveGroup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if fileText(t, dir, "company-crl.pem") != string(company.CRL) {
+		t.Error("the outside CRL is gone after leaving")
+	}
+
+	// Where trapdoor writes its own list, an outside one would be lost.
+	writeFiles(t, mainDir, map[string]string{"x/crl.pem": string(company.CRL)})
+	trust("company.crt", "x/crl.pem")
+	clash, dir, _ := groupServer(t, "", func(c *config.Agent) {
+		c.GroupCustom = true
+		c.CRLCopies = append(c.CRLCopies, filepath.Join(c.OpenVPNDir, "x/crl.pem"))
+	})
+	writeFiles(t, dir, map[string]string{"company.crt": string(company.CA), "x/crl.pem": string(company.CRL)})
+	if _, err := clash.JoinGroup(ctx, joinReq(t, main)); err == nil || !strings.Contains(err.Error(), "in another file") {
+		t.Errorf("a file trapdoor writes: %v", err)
 	}
 }
