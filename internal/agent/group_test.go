@@ -328,6 +328,52 @@ func TestGroupSettings(t *testing.T) {
 	}
 }
 
+// The key file is the member's, what follows it is the main server's.
+func TestGroupKeyOptions(t *testing.T) {
+	ctx := context.Background()
+	main, mainDir, _ := groupServer(t, groupConf)
+	for line, want := range map[string]string{
+		"tls-crypt-v2 ta.key force-cookie":     "tls-crypt-v2 group-tls.key force-cookie",
+		"tls-crypt-v2 ta.key":                  "tls-crypt-v2 group-tls.key",
+		"tls-auth ta.key 0 # the server's":     "tls-auth group-tls.key 0",
+		"tls-auth ta.key 1":                    "tls-auth group-tls.key 1",
+		"tls-auth ta.key":                      "tls-auth group-tls.key",
+		"tls-auth \"ta.key\"\nkey-direction 0": "tls-auth group-tls.key\nkey-direction 0",
+		"tls-crypt ta.key \"a b\"":             "tls-crypt group-tls.key \"a b\"",
+	} {
+		writeFiles(t, mainDir, map[string]string{"server.conf": strings.Replace(groupConf, "tls-crypt ta.key", line, 1)})
+		member, dir, _ := groupServer(t, "")
+		if _, err := member.JoinGroup(ctx, joinReq(t, main)); err != nil {
+			t.Errorf("%s: %v", line, err)
+			continue
+		}
+		if got := fileText(t, dir, "server.conf"); !strings.Contains(got, "\n"+want+"\n") {
+			t.Errorf("%s: want %q in\n%s", line, want, got)
+		}
+	}
+}
+
+// A member from before an update asks for the settings again.
+func TestGroupRulesChanged(t *testing.T) {
+	ctx := context.Background()
+	main, _, _ := groupServer(t, groupConf)
+	member, dir, _ := groupServer(t, "")
+	req := joinReq(t, main)
+	if _, err := member.JoinGroup(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := member.Group(ctx); err != nil || info.Hash != req.State.Hash {
+		t.Fatalf("after joining: %+v, %v", info, err)
+	}
+	writeFiles(t, dir, map[string]string{"trapdoor-group.json": fmt.Sprintf(`{"hash":%q,"subnet":"10.9.0.0/24"}`, req.State.Hash)})
+	if info, err := member.Group(ctx); err != nil || info.Hash != "" || !info.Member {
+		t.Errorf("from before: %+v, %v", info, err)
+	}
+	if info, err := member.SetGroupState(ctx, req.State); err != nil || info.Hash != req.State.Hash {
+		t.Errorf("taken again: %+v, %v", info, err)
+	}
+}
+
 // Own scripts go to a member only when its node allows it and has the files.
 func TestGroupCustomLines(t *testing.T) {
 	ctx := context.Background()

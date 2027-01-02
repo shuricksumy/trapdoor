@@ -179,7 +179,7 @@ log "an own client-connect script on main: office says that the file is missing"
 # own NODE EXIT-CODE: the admin puts the script there
 own() { dc exec -T "vpn-$1" sh -c "mkdir -p /etc/openvpn/own && printf '#!/bin/sh\nexit $2\n' >/etc/openvpn/own/check.sh && chmod 755 /etc/openvpn/own /etc/openvpn/own/check.sh"; }
 own main 0
-V=$(ask /servers/openvpn/server/config "json.dumps({'base_version': d['version'], 'raw': d['raw'].rstrip() + chr(10) + 'script-security 2' + chr(10) + 'setenv opt client-connect /etc/openvpn/own/check.sh' + chr(10) + 'ifconfig-pool-persist ipp.txt' + chr(10) + 'writepid /tmp/vpn.pid' + chr(10)})")
+V=$(ask /servers/openvpn/server/config "json.dumps({'base_version': d['version'], 'raw': chr(10).join(l + ' force-cookie' if l.startswith('tls-crypt-v2 ') else l for l in d['raw'].rstrip().split(chr(10))) + chr(10) + 'script-security 2' + chr(10) + 'setenv opt client-connect /etc/openvpn/own/check.sh' + chr(10) + 'ifconfig-pool-persist ipp.txt' + chr(10) + 'writepid /tmp/vpn.pid' + chr(10)})")
 api PUT /servers/openvpn/server/config "$V" >/dev/null || fail "save the script line"
 says() { ask /servers "[m.get('config_error') or '' for s in d if s.get('group') for m in s['group']['servers'] if m['id']=='office.openvpn'][0]" | has "$1"; }
 # needs NODE: what the web UI shows the admin: allowed, ready, problems with the files
@@ -201,6 +201,7 @@ api POST /servers/openvpn/server/restart '{"rollback":true}' | has '"ok":true' |
 until_ok 90 member office.openvpn restart_pending None || fail "office did not restart"
 dc exec -T vpn-office grep -q 'client-connect /etc/openvpn/own/check.sh' /etc/openvpn/server.conf || fail "no script line on office"
 dc exec -T vpn-office sh -c 'grep -q "^ifconfig-pool-persist ipp.txt" /etc/openvpn/server.conf && [ -e /etc/openvpn/ipp.txt ]' || fail "office does not remember addresses"
+dc exec -T vpn-office grep -q "^tls-crypt-v2 group-tls.key force-cookie$" /etc/openvpn/server.conf || fail "force-cookie is lost on office: $(dc exec -T vpn-office grep ^tls /etc/openvpn/server.conf)"
 docker restart -t 1 $P-alice >/dev/null
 # Traffic, not the list of sessions: that has a client before the script answered.
 until_ok 60 docker exec $P-alice ping -c 1 -W 1 10.72.0.1 || fail "alice is not let in with exit 0"

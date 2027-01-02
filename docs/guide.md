@@ -610,6 +610,8 @@ Scripts also need the line `script-security 2` in `server.conf`; without it Open
 - **All other lines are copied as they are**, also options trapdoor does not know. Left out are `status`, `log`,
   `log-append`, `cd`, `daemon`, `writepid` and `local`, because trapdoor runs OpenVPN itself; *Add a server*
   names the ones your server has.
+- trapdoor puts its own file names into the lines for keys and certificates. What follows the file, such
+  as `force-cookie` on `tls-crypt-v2` or the direction of `tls-auth`, stays.
 - `ifconfig-pool-persist` is copied with this setting on. Each node writes its own file: do not copy it
   from the main server, whose addresses are in another network. With `off` the line is left out.
 - Addresses of the main server's VPN network in these lines are changed to the node's, as everywhere
