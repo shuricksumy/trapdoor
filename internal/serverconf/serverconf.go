@@ -107,7 +107,10 @@ func parseLines(raw string) []line {
 		l := line{text: t}
 		s := strings.TrimSpace(t)
 		if s != "" && s[0] != '#' && s[0] != ';' {
-			name, rest, _ := strings.Cut(s, " ")
+			name, rest := s, ""
+			if i := strings.IndexAny(s, " \t"); i > 0 {
+				name, rest = s[:i], s[i:]
+			}
 			l.name = name
 			rest = strings.TrimSpace(rest)
 			if name == "push" {

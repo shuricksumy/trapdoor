@@ -57,6 +57,7 @@ services:
       TD_OPENVPN_RESTART: SIGTERM # the vpn service starts OpenVPN again
       TD_FIREWALL: file # access rules are applied by the vpn service
       TD_SCRIPTS: ${TD_SCRIPTS:-off} # on: scripts editable in the web UI (start / stop scripts run as root in the vpn container, client scripts as nobody in the agent's)
+      TD_GROUP_CUSTOM_CONFIG: ${TD_GROUP_CUSTOM_CONFIG:-off} # on: in a server group, take over the main server's own scripts and plugins too
       TD_WIREGUARD: file # WireGuard and AmneziaWG interfaces are run by the vpn service
       # Shown in the UI: the container that runs each type of server
       TD_CONTAINER_OPENVPN: vpn

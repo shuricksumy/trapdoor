@@ -568,11 +568,40 @@ connects to the next. In the web UI the group is one server with one list of cli
 | Settings (DNS, routes, encryption, protocol) | the main server's; the others take them over and use them after a restart. *Restart OpenVPN* on the Server page restarts the main server, then the others that have new settings, one at a time |
 | Port, VPN network | each server its own; to change them on one that was added, remove it and add it again |
 | Fixed addresses | keep their last number: `10.8.0.11` on the main server is `10.9.0.11` on the second |
-| Scripts, NAT, backup, emergency access | the main server only, or each node by itself |
+| Start and stop scripts, client scripts, NAT, backup, emergency access | the main server only, or each node by itself |
 
 The **main server** is the one the group was made from. Only it has the key that signs certificates.
 When it is down, clients connect to the others as usual, but clients cannot be created or revoked
 until it is back.
+
+### Own scripts and plugins in a group
+
+A `server.conf` can have lines that run or load something of your own, such as
+`auth-user-pass-verify`, `client-connect`, `tls-verify`, `plugin` or `config`. Without the script, a
+second server could let in clients that the main server refuses. So a server with such lines can only
+be copied to a node that allows it:
+
+1. Put every file the lines name on the node, at the same path, and make scripts executable
+   (`chmod 755`). Use OpenVPN's folder (`./openvpn/…` on the host is `/etc/openvpn/…` in the
+   containers), or mount the files into both the vpn and the agent container.
+2. Set `TD_GROUP_CUSTOM_CONFIG=on` in the node's `.env`, then `docker compose up -d`. The web UI
+   cannot change this setting.
+3. Add the server to the group.
+
+Scripts also need the line `script-security 2` in `server.conf`; without it OpenVPN runs none of them.
+
+- **trapdoor sends no files.** Keeping them up to date on every node is up to you, for example with a
+  cron job.
+- **If a file is missing or not executable**, the node does not take the settings over and says which
+  file it is. It keeps the settings it had, and tries again every 30 seconds.
+- trapdoor checks that the files are there, not what they do. If a script calls other programs or reads
+  other files, those must be on the node too. What the lines do is your own responsibility.
+- Addresses of the main server's VPN network in these lines are changed to the node's, as everywhere
+  in `server.conf`.
+- **With `on`, whoever controls the main server decides what runs on this node**, some of it as root.
+  Leave it `off` if you do not need it.
+- Not possible: `pkcs12`, blocks such as `<ca>` inside `server.conf`, own scripts together with
+  `chroot`, and a CA that is not trapdoor's.
 
 ### When a server is away
 

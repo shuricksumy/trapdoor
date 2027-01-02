@@ -36,11 +36,14 @@ verb 3
 `
 
 // groupServer is a server behind its HTTP API; without conf it is not set up.
-func groupServer(t *testing.T, conf string) (c *Client, dir string, fm *fakeMgmt) {
+func groupServer(t *testing.T, conf string, change ...func(*config.Agent)) (c *Client, dir string, fm *fakeMgmt) {
 	t.Helper()
 	dir = t.TempDir()
 	cfg := config.Agent{Token: "secret", OpenVPNDir: dir, PKIDir: filepath.Join(dir, "pki"), CCDDir: filepath.Join(dir, "ccd"),
 		MgmtAddr: "127.0.0.1:2099", CRLCopies: []string{filepath.Join(dir, "crl.pem")}, Firewall: FirewallFile}
+	for _, f := range change {
+		f(&cfg)
+	}
 	var p pki.PKI
 	if conf != "" {
 		store, err := pki.Init(cfg.PKIDir, pki.InitOptions{}, pki.Options{CRLCopies: cfg.CRLCopies})
@@ -322,5 +325,85 @@ func TestGroupSettings(t *testing.T) {
 	}
 	if fileText(t, dir, "server.conf") != conf {
 		t.Error("server.conf changed")
+	}
+}
+
+// Own scripts go to a member only when its node allows it and has the files.
+func TestGroupCustomLines(t *testing.T) {
+	ctx := context.Background()
+	script := filepath.Join(t.TempDir(), "check.sh")
+	if err := os.Chmod(filepath.Dir(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	conf := groupConf + "script-security 2\nclient-connect " + script + "\n"
+	main, mainDir, _ := groupServer(t, conf)
+	allow := func(c *config.Agent) { c.GroupCustom = true }
+
+	no, _, _ := groupServer(t, "")
+	if _, err := no.JoinGroup(ctx, joinReq(t, main)); err == nil || !strings.Contains(err.Error(), "TD_GROUP_CUSTOM_CONFIG=on") {
+		t.Errorf("a node that does not allow it: %v", err)
+	}
+	member, dir, _ := groupServer(t, "", allow)
+	if _, err := member.JoinGroup(ctx, joinReq(t, main)); err == nil || !strings.Contains(err.Error(), script+" is missing") {
+		t.Errorf("without the script: %v", err)
+	}
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := member.JoinGroup(ctx, joinReq(t, main)); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, dir, "server.conf"); !strings.Contains(got, "client-connect "+script+"\n") {
+		t.Errorf("server.conf:\n%s", got)
+	}
+
+	// A new line with a missing file: the old settings stay until it is there.
+	second := filepath.Join(filepath.Dir(script), "second.sh")
+	writeFiles(t, mainDir, map[string]string{"server.conf": conf + "tls-verify " + second + "\n"})
+	give := func() api.GroupInfo {
+		t.Helper()
+		st, err := main.GroupState(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := member.SetGroupState(ctx, st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info
+	}
+	if info := give(); !strings.Contains(info.ConfigError, second) || strings.Contains(fileText(t, dir, "server.conf"), "tls-verify") {
+		t.Errorf("taken over without the file: %+v", info)
+	}
+	if err := os.WriteFile(second, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if info := give(); info.ConfigError != "" || !info.RestartPending || !strings.Contains(fileText(t, dir, "server.conf"), "tls-verify "+second) {
+		t.Errorf("with the file: %+v", info)
+	}
+}
+
+// A server that trusts another CA is not copied: the member would not know
+// who is revoked there.
+func TestGroupOutsideCA(t *testing.T) {
+	ctx := context.Background()
+	other, err := pki.Init(filepath.Join(t.TempDir(), "pki"), pki.InitOptions{}, pki.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := other.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	main, mainDir, _ := groupServer(t, groupConf)
+	own := fileText(t, mainDir, "pki/ca.crt")
+	writeFiles(t, mainDir, map[string]string{"copy.crt": own, "both.crt": own + string(snap.CA), "other.crt": string(snap.CA)})
+	for file, outside := range map[string]bool{"copy.crt": false, "both.crt": true, "other.crt": true, "gone.crt": true} {
+		writeFiles(t, mainDir, map[string]string{"server.conf": strings.Replace(groupConf, "ca pki/ca.crt", "ca "+file, 1)})
+		member, _, _ := groupServer(t, "", func(c *config.Agent) { c.GroupCustom = true })
+		_, err := member.JoinGroup(ctx, joinReq(t, main))
+		if outside != (err != nil && strings.Contains(err.Error(), "a CA that is not trapdoor's")) {
+			t.Errorf("%s: %v", file, err)
+		}
 	}
 }

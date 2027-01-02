@@ -171,6 +171,9 @@ AmneziaWG side by side: several VPN servers of any type on one host, managed in 
       client with every address; changes reach a server that was away as soon as it is back (#249)
 - [x] Client scripts: an own bash script when a client goes online or offline, on every VPN type; written
       in the web UI (`TD_SCRIPTS=on`) or as files on the host (#183)
+- [x] Own scripts and plugins in a server group: a node takes over the main server's lines for them when
+      its own settings allow it (`TD_GROUP_CUSTOM_CONFIG=on`) and it has the files (#249)
+- [ ] A server group with an outside CA: what creating, revoking and deleting a client means there (#249)
 - [ ] easyrsa `vars`, the rest: key type and size (`EASYRSA_ALGO`, `_CURVE`, `_KEY_SIZE`) and
       digest (`EASYRSA_DIGEST`) for new keys; a `vars` file outside the PKI folder
       (`TD_EASYRSA_VARS`, openvpn-ui keeps it next to easyrsa)

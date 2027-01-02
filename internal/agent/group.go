@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -141,6 +142,7 @@ func (s *Server) groupState(ctx context.Context) (api.GroupState, error) {
 	if st.Seed, err = s.groupSeed(); err != nil {
 		return st, err
 	}
+	st.Seed.OutsideCA = s.outsideCA(st.Seed.ServerConf, st.PKI.CA)
 	data, err := json.Marshal(st)
 	if err != nil {
 		return st, err
@@ -148,6 +150,44 @@ func (s *Server) groupState(ctx context.Context) (api.GroupState, error) {
 	sum := sha256.Sum256(data)
 	st.Hash = hex.EncodeToString(sum[:])
 	return st, nil
+}
+
+// outsideCA reports whether server.conf trusts anything but trapdoor's CA.
+func (s *Server) outsideCA(raw string, own []byte) bool {
+	known := map[string]bool{}
+	for _, c := range pemBlocks(own) {
+		known[string(c)] = true
+	}
+	outside := false
+	serverconf.Directives(raw, func(name string, args []string) {
+		switch {
+		case name == "capath":
+			outside = true
+		case name == "ca" && len(args) > 0:
+			p := args[0]
+			if !filepath.IsAbs(p) {
+				p = filepath.Join(s.cfg.OpenVPNDir, p)
+			}
+			data, err := os.ReadFile(p)
+			certs := pemBlocks(data)
+			outside = err != nil || len(certs) == 0
+			for _, c := range certs {
+				outside = outside || !known[string(c)]
+			}
+		}
+	})
+	return outside
+}
+
+// pemBlocks are the certificates in data.
+func pemBlocks(data []byte) [][]byte {
+	var out [][]byte
+	for b, rest := pem.Decode(data); b != nil; b, rest = pem.Decode(rest) {
+		if b.Type == "CERTIFICATE" {
+			out = append(out, b.Bytes)
+		}
+	}
+	return out
 }
 
 // confFile is the file a directive of server.conf names.
@@ -229,8 +269,10 @@ func (s *Server) handleSetGroupState(w http.ResponseWriter, r *http.Request) {
 	// revoked client connected.
 	f := groupFile{Hash: st.Hash, Subnet: s.subnet().String()}
 	if err := s.takeConf(r.Context(), st); err != nil {
-		s.log.Warn("group: the main server's settings were not taken over", "err", err)
 		f.ConfigError = err.Error()
+		if s.groupInfo().ConfigError != f.ConfigError { // it is tried again every 30 seconds
+			s.log.Warn("group: the main server's settings were not taken over", "err", err)
+		}
 	}
 	if err := s.writeGroupFile(f); err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
@@ -600,12 +642,20 @@ func (s *Server) memberConf(req api.GroupJoin, from, to netip.Prefix) (string, e
 	if len(req.State.Seed.DH) > 0 {
 		set["dh"] = []string{"dh group-dh.pem"}
 	}
-	if strings.Contains(req.State.Seed.ServerConf, " auth-verify ") {
-		set["auth-user-pass-verify"] = []string{fmt.Sprintf(`auth-user-pass-verify "%s" via-file`, p.AuthVerify)}
+	if req.State.Seed.OutsideCA {
+		return "", errors.New("the main server trusts a CA that is not trapdoor's: such a server cannot be in a group")
 	}
-	conf, err := serverconf.ForMember(req.State.Seed.ServerConf, from, to, set)
+	// Only for trapdoor's own two-factor check; a check of the admin's is a custom line.
+	set["auth-user-pass-verify"] = []string{fmt.Sprintf(`auth-user-pass-verify "%s" via-file`, p.AuthVerify)}
+	conf, err := serverconf.ForMember(req.State.Seed.ServerConf, from, to, set, s.cfg.GroupCustom)
+	if errors.Is(err, serverconf.ErrCustom) {
+		return "", fmt.Errorf("%w. Put the files it needs on the node, then set TD_GROUP_CUSTOM_CONFIG=on for the node's agent", err)
+	}
 	if err != nil {
 		return "", err
+	}
+	if bad := serverconf.CheckCustom(conf, s.cfg.OpenVPNDir); len(bad) > 0 {
+		return "", fmt.Errorf("the main server's own scripts and plugins do not work here: %s", strings.Join(bad, "; "))
 	}
 	sc := serverconf.ParseDefault(conf, req.State.Seed.Topology)
 	sc.Port, sc.Proto, sc.Subnet = req.Port, req.Proto, to.String()

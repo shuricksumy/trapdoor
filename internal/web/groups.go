@@ -183,7 +183,8 @@ func (g *Groups) syncMember(ctx context.Context, m store.GroupMember, st api.Gro
 	if !info.Member {
 		return info, errors.New("it does not follow the group any more; remove it from the group and add it again")
 	}
-	if info.Hash == st.Hash {
+	// Settings it could not use are tried again: a missing file may be there now.
+	if info.Hash == st.Hash && info.ConfigError == "" {
 		return info, nil
 	}
 	return c.SetGroupState(ctx, st)

@@ -17,7 +17,7 @@ TOKEN=group-web-token
 log() { echo "==> $((SECONDS))s $*"; }
 # As in smoke.sh: reads everything, so pipefail does not see a closed pipe.
 has() { grep "$@" | cat >/dev/null; }
-dc() { docker compose -f "$WORK/docker-compose.yml" --project-directory "$WORK" -p $P "$@"; }
+dc() { docker compose -f "$WORK/docker-compose.yml" -f "$WORK/custom.yml" --project-directory "$WORK" -p $P "$@"; }
 fail() {
 	echo "FAIL: $*" >&2
 	for c in alice bob; do docker logs --tail 25 "$P-$c" 2>&1 | sed "s/^/$c: /" >&2 || true; done
@@ -35,6 +35,11 @@ cleanup() {
 trap cleanup EXIT
 
 cp "$REPO/examples/nodes/docker-compose.yml" "$WORK/"
+# office takes over own scripts, guest does not.
+cat >"$WORK/custom.yml" <<'YML'
+services:
+  agent-office: { environment: { TD_GROUP_CUSTOM_CONFIG: "on" } }
+YML
 cat >"$WORK/.env" <<ENV
 TD_IMAGE=$IMAGE
 TD_AGENT_TOKEN=group-main-agent-token
@@ -169,5 +174,37 @@ grep -v "^remote vpn-main\|^remote vpn-office 1194 udp" "$WORK/alice.ovpn" >"$WO
 docker restart -t 1 $P-alice >/dev/null
 until_ok 60 on alice office.openvpn || fail "alice is not on office over TCP"
 docker logs $P-alice 2>&1 | has "TCPv4_CLIENT link remote" || fail "alice did not use TCP"
+
+log "an own client-connect script on main: office says that the file is missing"
+# own NODE EXIT-CODE: the admin puts the script there
+own() { dc exec -T "vpn-$1" sh -c "mkdir -p /etc/openvpn/own && printf '#!/bin/sh\nexit $2\n' >/etc/openvpn/own/check.sh && chmod 755 /etc/openvpn/own /etc/openvpn/own/check.sh"; }
+own main 0
+V=$(ask /servers/openvpn/server/config "json.dumps({'base_version': d['version'], 'raw': d['raw'].rstrip() + chr(10) + 'script-security 2' + chr(10) + 'setenv opt client-connect /etc/openvpn/own/check.sh' + chr(10)})")
+api PUT /servers/openvpn/server/config "$V" >/dev/null || fail "save the script line"
+says() { ask /servers "[m.get('config_error') or '' for s in d if s.get('group') for m in s['group']['servers'] if m['id']=='office.openvpn'][0]" | has "$1"; }
+until_ok 60 says "client-connect: /etc/openvpn/own/check.sh is missing" || fail "nothing about the missing script: $(api GET /servers)"
+! dc exec -T vpn-office grep -q client-connect /etc/openvpn/server.conf || fail "office took the line over without the script"
+code=$(curl -s -o "$WORK/guest.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+	-d '{"server":"guest.openvpn","public_host":"vpn-guest","port":1194,"subnet":"10.73.0.0/24"}' "$WEB/api/v1/groups/$G/servers")
+[[ $code == 409 ]] && has "TD_GROUP_CUSTOM_CONFIG=on" "$WORK/guest.json" || fail "guest answered $code: $(cat "$WORK/guest.json")"
+dc exec -T vpn-guest sh -c '[ ! -e /etc/openvpn/server.conf ]' || fail "guest is set up in spite of that"
+
+log "with the script on office: exit 0 lets alice in, exit 1 does not"
+own office 0
+until_ok 60 member office.openvpn config_error None || fail "office still refuses: $(api GET /servers)"
+api POST /servers/openvpn/server/restart '{"rollback":true}' | has '"ok":true' || fail "restart with the script"
+until_ok 90 member office.openvpn restart_pending None || fail "office did not restart"
+dc exec -T vpn-office grep -q 'client-connect /etc/openvpn/own/check.sh' /etc/openvpn/server.conf || fail "no script line on office"
+docker restart -t 1 $P-alice >/dev/null
+# Traffic, not the list of sessions: that has a client before the script answered.
+until_ok 60 docker exec $P-alice ping -c 1 -W 1 10.72.0.1 || fail "alice is not let in with exit 0"
+own office 1
+docker restart -t 1 $P-alice >/dev/null
+denied() { dc logs --since 60s vpn-office 2>&1 | has "(--client-connect): external program exited with error status: 1"; }
+until_ok 60 denied || fail "the script did not refuse alice"
+! docker exec $P-alice ping -c 3 -W 1 10.72.0.1 >/dev/null 2>&1 || fail "alice is let in with exit 1"
+own office 0
+docker restart -t 1 $P-alice >/dev/null # a refused client quits
+until_ok 60 docker exec $P-alice ping -c 1 -W 1 10.72.0.1 || fail "alice is not let in again"
 
 log "PASS"

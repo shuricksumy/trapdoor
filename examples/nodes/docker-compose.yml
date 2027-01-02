@@ -43,6 +43,7 @@ x-agent-env: &agent-env
   TD_OPENVPN_RESTART: SIGTERM # the vpn container starts OpenVPN again
   TD_FIREWALL: file # the vpn container applies the access rules
   TD_SCRIPTS: ${TD_SCRIPTS:-off} # on: scripts editable in the web UI (start / stop scripts run as root in the vpn container, client scripts as nobody in the agent's)
+  TD_GROUP_CUSTOM_CONFIG: ${TD_GROUP_CUSTOM_CONFIG:-off} # on: in a server group, take over the main server's own scripts and plugins too
   TD_WIREGUARD: file # the vpn container runs WireGuard and AmneziaWG
   TD_SETUP_PORT: "1194"
   TD_SETUP_PROTO: udp

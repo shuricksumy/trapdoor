@@ -88,6 +88,9 @@ type Agent struct {
 	// offline; Scripts lets the web UI edit them too. TD_CLIENT_SCRIPTS_DIR
 	// (default <openvpn dir>/client-scripts; with TD_OPENVPN=off <wireguard dir>/client-scripts)
 	ClientScriptsDir string
+	// GroupCustom: as a member of a server group, take over the main server's
+	// own scripts, plugins and included files too. TD_GROUP_CUSTOM_CONFIG=on
+	GroupCustom bool
 	// IPTablesDir holds iptables/iptables-restore if not in PATH. TD_IPTABLES_DIR
 	IPTablesDir string
 	// WireGuard: how WireGuard servers are run: direct (wg / wg-quick in
@@ -222,6 +225,7 @@ func LoadAgent() (Agent, error) {
 		}
 	}
 	c.Scripts = env("TD_SCRIPTS", "off") == "on"
+	c.GroupCustom = env("TD_GROUP_CUSTOM_CONFIG", "off") == "on"
 	c.Firewall = env("TD_FIREWALL", "direct")
 	if c.Firewall != "direct" && c.Firewall != "file" && c.Firewall != "off" {
 		return c, fmt.Errorf("TD_FIREWALL must be direct, file or off")

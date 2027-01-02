@@ -308,6 +308,35 @@ func TestServerGroup(t *testing.T) {
 	}
 }
 
+// Settings a member could not use are tried again, though nothing changed on
+// the main server: the admin may have put the missing file there.
+func TestGroupSettingsTriedAgain(t *testing.T) {
+	e := newGroupEnv(t)
+	ctx := context.Background()
+	id := decode[map[string]int64](t, e.call("POST", "/groups", `{"name":"Home VPN","main":"openvpn"}`, 201))["id"]
+	e.call("POST", fmt.Sprintf("/groups/%d/servers", id), `{"server":"node2.openvpn","public_host":"vpn2.example.com","port":1194,"subnet":"10.9.0.0/24"}`, 201)
+	conf := filepath.Join(e.dir1, "server.conf")
+	raw, err := os.ReadFile(conf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A folder OpenVPN would not start without.
+	if err := os.WriteFile(conf, []byte(string(raw)+"tmp-dir later\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.srv.Groups.Sync(ctx)
+	if m := e.servers()[0].Group.Servers[1]; !m.Synced || !strings.Contains(m.ConfigError, "later") {
+		t.Fatalf("without the folder: %+v", m)
+	}
+	if err := os.Mkdir(filepath.Join(e.dir2, "later"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.srv.Groups.Sync(ctx)
+	if m := e.servers()[0].Group.Servers[1]; m.ConfigError != "" || !m.RestartPending {
+		t.Errorf("with the folder: %+v", m)
+	}
+}
+
 func TestRemoteLines(t *testing.T) {
 	got, err := addRemote("client\nremote a 1\n# x\nremote b 2\nverb 3\n", "remote c 3", true)
 	if err != nil || got != "client\nremote a 1\n# x\nremote b 2\nremote c 3\nserver-poll-timeout 10\nverb 3\n" {
