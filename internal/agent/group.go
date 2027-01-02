@@ -70,6 +70,16 @@ type groupFile struct {
 	Hash        string `json:"hash"`
 	Subnet      string `json:"subnet"` // its own when the addresses were moved
 	ConfigError string `json:"config_error,omitempty"`
+	// Rules the settings were taken over with; after an update, or a change of
+	// TD_GROUP_CUSTOM_CONFIG, they are asked for again.
+	Rules string `json:"rules,omitempty"`
+}
+
+// groupRules is raised when a member takes over server.conf differently.
+const groupRules = 2
+
+func (s *Server) groupRules() string {
+	return fmt.Sprintf("%d custom=%t", groupRules, s.cfg.GroupCustom)
 }
 
 func (s *Server) groupFilePath() string {
@@ -84,6 +94,9 @@ func (s *Server) groupInfo() api.GroupInfo {
 	var f groupFile
 	if data, err := os.ReadFile(s.groupFilePath()); err == nil && json.Unmarshal(data, &f) == nil && f.Subnet == s.subnet().String() {
 		out.Hash, out.ConfigError = f.Hash, f.ConfigError
+		if f.Rules != s.groupRules() {
+			out.Hash = ""
+		}
 	}
 	return out
 }
@@ -384,6 +397,7 @@ func (s *Server) handleSetGroupState(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) writeGroupFile(f groupFile) error {
+	f.Rules = s.groupRules()
 	data, err := json.Marshal(f)
 	if err != nil {
 		return err
@@ -811,6 +825,19 @@ func (s *Server) notTaken(raw string) []string {
 	return out
 }
 
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+
+// quoted are the arguments as server.conf has to have them.
+func quoted(args []string) []string {
+	out := slices.Clone(args)
+	for i, a := range out {
+		if !plainWord.MatchString(a) {
+			out[i] = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(a) + `"`
+		}
+	}
+	return out
+}
+
 // memberLines is the main server's server.conf with this server's paths.
 func (s *Server) memberLines(st api.GroupState, from, to netip.Prefix, allowed bool) (string, error) {
 	p, err := s.setupPaths(setup.Request{})
@@ -824,12 +851,17 @@ func (s *Server) memberLines(st api.GroupState, from, to netip.Prefix, allowed b
 		"ca": {"ca " + p.CA}, "cert": {"cert group-server.crt"}, "key": {"key group-server.key"},
 		"crl-verify": {"crl-verify " + p.CRL}, "client-config-dir": {"client-config-dir " + p.CCD},
 		"management": {"management " + p.Management}, "dev-type": nil,
-		"tls-crypt-v2": {"tls-crypt-v2 group-tls.key"}, "tls-crypt": {"tls-crypt group-tls.key"}, "tls-auth": {"tls-auth group-tls.key 0"},
 		"user": nil, "group": nil,
 	}
 	for _, name := range leftOut {
 		set[name] = nil
 	}
+	// Only the file is the member's: a direction or force-cookie stays.
+	serverconf.Directives(st.Seed.ServerConf, func(name string, args []string) {
+		if (name == "tls-crypt-v2" || name == "tls-crypt" || name == "tls-auth") && len(args) > 0 {
+			set[name] = []string{strings.Join(append([]string{name, "group-tls.key"}, quoted(args[1:])...), " ")}
+		}
+	})
 	if !s.cfg.GroupCustom {
 		set[poolFile] = nil
 	}
