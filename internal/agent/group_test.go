@@ -383,27 +383,191 @@ func TestGroupCustomLines(t *testing.T) {
 	}
 }
 
-// A server that trusts another CA is not copied: the member would not know
-// who is revoked there.
+// An outside CA: its lines stay, and the node's admin keeps its files there.
 func TestGroupOutsideCA(t *testing.T) {
 	ctx := context.Background()
-	other, err := pki.Init(filepath.Join(t.TempDir(), "pki"), pki.InitOptions{}, pki.Options{})
-	if err != nil {
-		t.Fatal(err)
+	outside := func() pki.Snapshot {
+		t.Helper()
+		p, err := pki.Init(filepath.Join(t.TempDir(), "pki"), pki.InitOptions{}, pki.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := p.GenCRL(ctx); err != nil {
+			t.Fatal(err)
+		}
+		snap, err := p.Snapshot(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return snap
 	}
-	snap, err := other.Snapshot(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	company, other := outside(), outside()
+	allow := func(c *config.Agent) { c.GroupCustom = true }
 	main, mainDir, _ := groupServer(t, groupConf)
 	own := fileText(t, mainDir, "pki/ca.crt")
-	writeFiles(t, mainDir, map[string]string{"copy.crt": own, "both.crt": own + string(snap.CA), "other.crt": string(snap.CA)})
-	for file, outside := range map[string]bool{"copy.crt": false, "both.crt": true, "other.crt": true, "gone.crt": true} {
-		writeFiles(t, mainDir, map[string]string{"server.conf": strings.Replace(groupConf, "ca pki/ca.crt", "ca "+file, 1)})
-		member, _, _ := groupServer(t, "", func(c *config.Agent) { c.GroupCustom = true })
-		_, err := member.JoinGroup(ctx, joinReq(t, main))
-		if outside != (err != nil && strings.Contains(err.Error(), "a CA that is not trapdoor's")) {
-			t.Errorf("%s: %v", file, err)
+	files := map[string]string{"copy.crt": own, "both.crt": own + string(company.CA), "company.crt": string(company.CA), "company-crl.pem": string(company.CRL)}
+	writeFiles(t, mainDir, files)
+	trust := func(ca, crl string) {
+		t.Helper()
+		conf := strings.Replace(strings.Replace(groupConf, "ca pki/ca.crt", "ca "+ca, 1), "crl-verify crl.pem", "crl-verify "+crl, 1)
+		writeFiles(t, mainDir, map[string]string{"server.conf": conf})
+	}
+
+	// Refused, whatever the node allows.
+	for ca, want := range map[string]string{"both.crt": "only outside ones", "gone.crt": "are not known", "company.crt\ncapath pki": "are not known"} {
+		trust(ca, "company-crl.pem")
+		member, _, _ := groupServer(t, "", allow)
+		if _, err := member.JoinGroup(ctx, joinReq(t, main)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", ca, err, want)
 		}
+	}
+	// A copy of trapdoor's CA is no outside one.
+	trust("copy.crt", "crl.pem")
+	plain, dir, _ := groupServer(t, "")
+	if _, err := plain.JoinGroup(ctx, joinReq(t, main)); err != nil || !strings.Contains(fileText(t, dir, "server.conf"), "ca pki/ca.crt\n") {
+		t.Errorf("a copy of the own CA: %v", err)
+	}
+
+	trust("company.crt", "company-crl.pem")
+	no, _, _ := groupServer(t, "")
+	if _, err := no.JoinGroup(ctx, joinReq(t, main)); err == nil || !strings.Contains(err.Error(), "TD_GROUP_CUSTOM_CONFIG=on") {
+		t.Errorf("a node that does not allow it: %v", err)
+	}
+	member, dir, _ := groupServer(t, "", allow)
+	for _, step := range []struct {
+		files map[string]string
+		want  string
+	}{
+		{nil, `"ca" line is missing`},
+		{map[string]string{"company.crt": string(other.CA)}, "other certificates"},
+		{map[string]string{"company.crt": string(company.CA)}, "company-crl.pem is missing"},
+		{map[string]string{"company-crl.pem": "half a file"}, "crl-verify"},
+		{map[string]string{"company-crl.pem": string(company.CRL)}, ""},
+	} {
+		writeFiles(t, dir, step.files)
+		req := joinReq(t, main)
+		if n, err := member.CheckGroup(ctx, api.GroupCheck{Server: DefaultServerID, State: req.State}); err != nil || !n.OutsideCA || len(n.Files) != 2 || n.Ready != (step.want == "") {
+			t.Errorf("needs, want %q: %+v, %v", step.want, n, err)
+		}
+		_, err := member.JoinGroup(ctx, req)
+		if step.want == "" && err != nil || step.want != "" && (err == nil || !strings.Contains(err.Error(), step.want)) {
+			t.Fatalf("%v, want %q", err, step.want)
+		}
+	}
+	conf := fileText(t, dir, "server.conf")
+	for _, want := range []string{"ca company.crt\n", "crl-verify company-crl.pem\n", "cert group-server.crt\n"} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("no %q in server.conf:\n%s", want, conf)
+		}
+	}
+	// trapdoor's own changes leave the outside CA's list alone.
+	if _, err := main.IssueCert(ctx, api.IssueCertRequest{Name: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := main.RevokeCert(ctx, "alice"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := main.GroupState(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := member.SetGroupState(ctx, st); err != nil || info.ConfigError != "" {
+		t.Errorf("state: %+v, %v", info, err)
+	}
+	if fileText(t, dir, "company-crl.pem") != string(company.CRL) || fileText(t, dir, "company.crt") != string(company.CA) {
+		t.Error("the outside CA's files were changed")
+	}
+	// Leaving keeps the admin's files, too.
+	if err := member.LeaveGroup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if fileText(t, dir, "company-crl.pem") != string(company.CRL) {
+		t.Error("the outside CRL is gone after leaving")
+	}
+
+	// Where trapdoor writes its own list, an outside one would be lost.
+	writeFiles(t, mainDir, map[string]string{"x/crl.pem": string(company.CRL)})
+	trust("company.crt", "x/crl.pem")
+	clash, dir, _ := groupServer(t, "", func(c *config.Agent) {
+		c.GroupCustom = true
+		c.CRLCopies = append(c.CRLCopies, filepath.Join(c.OpenVPNDir, "x/crl.pem"))
+	})
+	writeFiles(t, dir, map[string]string{"company.crt": string(company.CA), "x/crl.pem": string(company.CRL)})
+	if _, err := clash.JoinGroup(ctx, joinReq(t, main)); err == nil || !strings.Contains(err.Error(), "in another file") {
+		t.Errorf("a file trapdoor writes: %v", err)
+	}
+}
+
+// What the web UI shows before a server is added: the same answers as joining,
+// and nothing is changed.
+func TestGroupNeeds(t *testing.T) {
+	ctx := context.Background()
+	scripts := t.TempDir()
+	if err := os.Chmod(scripts, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(scripts, "check.sh")
+	main, mainDir, _ := groupServer(t, groupConf)
+	node := t.TempDir()
+	allow := func(c *config.Agent) { c.GroupCustom = true }
+	no, _, _ := groupServer(t, "")
+	yes, dir, _ := groupServer(t, "", allow)
+	check := func(c *Client, id string) api.GroupNeeds {
+		t.Helper()
+		st, err := main.GroupState(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := api.GroupCheck{Server: DefaultServerID, State: st}
+		if id != "" {
+			req.Server, req.ID = "", id
+		}
+		n, err := c.CheckGroup(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := check(no, ""); !n.Ready || n.Custom || n.OutsideCA || len(n.Files) != 0 {
+		t.Errorf("an ordinary group: %+v", n)
+	}
+
+	writeFiles(t, mainDir, map[string]string{"server.conf": groupConf + "script-security 2\nclient-connect " + script + "\nup ./up.sh\n"})
+	n := check(no, "")
+	if n.Ready || n.Allowed || !n.Custom || len(n.Files) != 2 || n.Files[0].Path != script || !strings.Contains(n.Files[0].Problem, "missing") {
+		t.Errorf("nothing there: %+v", n)
+	}
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeFiles(t, dir, map[string]string{"up.sh": "#!/bin/sh\n"})
+	if err := os.Chmod(filepath.Join(dir, "up.sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if n := check(yes, ""); n.Ready || !n.Allowed || len(n.Files) != 2 || !strings.Contains(n.Files[0].Problem, "chmod 755") || n.Files[1].Problem != "" {
+		t.Errorf("not executable: %+v", n)
+	}
+	if err := os.Chmod(script, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if n := check(yes, ""); !n.Ready {
+		t.Errorf("all there: %+v", n)
+	}
+	// A new server's folder is made when it is added: only full paths can work.
+	cfg := config.Agent{Token: "secret", OpenVPNDir: dir, PKIDir: filepath.Join(dir, "pki"), MgmtAddr: "127.0.0.1:2099", OpenVPNServersDir: node, GroupCustom: true}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	h := NewHost("secret", log, New(cfg, log, nil))
+	h.EnableOpenVPN(cfg, nil)
+	srv := httptest.NewServer(h.Handler())
+	defer srv.Close()
+	if n := check(NewClient(srv.URL, "secret", 10*time.Second), "ovpn0"); n.Ready || n.Files[0].Problem != "" || !strings.Contains(n.Files[1].Problem, "full path") {
+		t.Errorf("a new server: %+v", n)
+	}
+	if left, _ := os.ReadDir(node); len(left) != 0 {
+		t.Errorf("the check made %v", left)
+	}
+	writeFiles(t, mainDir, map[string]string{"server.conf": groupConf + "<ca>\nx\n</ca>\n"})
+	if n := check(yes, ""); n.Ready || !strings.Contains(n.Problem, "keep it in a file") {
+		t.Errorf("an inline block: %+v", n)
 	}
 }

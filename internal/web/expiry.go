@@ -3,6 +3,8 @@ package web
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/shuricksumy/trapdoor/internal/api"
@@ -42,6 +44,25 @@ func (s *Server) checkExpiry(ctx context.Context) {
 	s.notifyExpiry(ctx, expiring)
 }
 
+// crlExpiry are the CRLs of a server that end soon.
+func crlExpiry(log *slog.Logger, now time.Time, name string, crls []api.CRLInfo) []expiringCert {
+	var out []expiringCert
+	for _, c := range crls {
+		switch {
+		case c.Error != "":
+			log.Warn("crl-verify: the CRL cannot be read", "path", c.Path, "err", c.Error)
+		case c.Due(now):
+			hint := "renew it where it comes from"
+			if c.Own {
+				hint = "trapdoor could not renew it: see the agent's log"
+			}
+			log.Warn("CRL ends soon: OpenVPN then rejects every client", "path", c.Path, "issuer", c.Issuer, "next_update", c.NextUpdate)
+			out = append(out, expiringCert{server: name, name: fmt.Sprintf("the CRL %s from %s (every client; %s)", c.Path, c.Issuer, hint), notAfter: c.NextUpdate})
+		}
+	}
+	return out
+}
+
 func (s *Server) checkServerExpiry(ctx context.Context, srv api.ServerInfo) []expiringCert {
 	now := s.Now()
 	log := s.Log.With("server", srv.ID)
@@ -58,17 +79,15 @@ func (s *Server) checkServerExpiry(ctx context.Context, srv api.ServerInfo) []ex
 	if !srv.CANotAfter.IsZero() && srv.CANotAfter.Before(now.Add(CAWarnDays*24*time.Hour)) {
 		out = append(out, expiringCert{server: name, name: "the CA (every client)", notAfter: srv.CANotAfter})
 	}
-	for _, c := range srv.CRLs {
-		switch {
-		case c.Error != "":
-			log.Warn("crl-verify: the CRL cannot be read", "path", c.Path, "err", c.Error)
-		case c.Due(now):
-			hint := "renew it where it comes from"
-			if c.Own {
-				hint = "trapdoor could not renew it: see the agent's log"
+	out = append(out, crlExpiry(log, now, name, srv.CRLs)...)
+	if srv.Group != nil {
+		for _, m := range srv.Group.Servers {
+			if m.Main {
+				continue
 			}
-			log.Warn("CRL ends soon: OpenVPN then rejects every client", "path", c.Path, "issuer", c.Issuer, "next_update", c.NextUpdate)
-			out = append(out, expiringCert{server: name, name: fmt.Sprintf("the CRL %s from %s (every client; %s)", c.Path, c.Issuer, hint), notAfter: c.NextUpdate})
+			// An outside CA's files are kept on every node by themselves.
+			outside := slices.DeleteFunc(slices.Clone(m.CRLs), func(c api.CRLInfo) bool { return c.Own })
+			out = append(out, crlExpiry(s.Log.With("server", m.ID), now, name+" ("+m.ID+")", outside)...)
 		}
 	}
 	if srv.Type == api.TypeWireGuard || srv.Type == api.TypeAmneziaWG {

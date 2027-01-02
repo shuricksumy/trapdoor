@@ -188,6 +188,7 @@ func (h *Host) Handler() http.Handler {
 	v1.HandleFunc("PUT /v1/web-key", h.handleWebKey)
 	v1.HandleFunc("GET /v1/backup", h.handleBackup)
 	h.registerClientScripts(v1)
+	v1.HandleFunc("POST /v1/group/check", h.handleGroupCheck)
 	v1.HandleFunc("POST /v1/servers", h.handleCreate)
 	v1.HandleFunc("DELETE /v1/servers/{server}", h.handleRemove)
 	v1.HandleFunc("POST /v1/servers/restore", h.handleRestoreServer)

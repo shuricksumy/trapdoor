@@ -25,6 +25,9 @@ import (
 type Agent interface {
 	Info(ctx context.Context) (api.AgentInfo, error)
 	CreateServer(ctx context.Context, req api.CreateServer) (api.ServerInfo, error)
+	// CheckGroup asks the node req.Host what it needs to follow a group's
+	// main server.
+	CheckGroup(ctx context.Context, req api.GroupCheck) (api.GroupNeeds, error)
 	Server(id string) AgentClient
 }
 

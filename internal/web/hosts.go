@@ -202,6 +202,20 @@ func (m *MultiAgent) CreateServer(ctx context.Context, req api.CreateServer) (ap
 	return info, err
 }
 
+// CheckGroup asks the node req.Host what it needs to follow a group's main server.
+func (m *MultiAgent) CheckGroup(ctx context.Context, req api.GroupCheck) (api.GroupNeeds, error) {
+	host := req.Host
+	req.Host = ""
+	if host == "" {
+		return m.local.CheckGroup(ctx, req)
+	}
+	r, ok := m.host(host)
+	if !ok {
+		return api.GroupNeeds{}, &agent.APIError{Status: http.StatusBadRequest, Message: "no node " + host}
+	}
+	return r.c.CheckGroup(ctx, req)
+}
+
 // Server returns the client for a server id; "<host>.<id>" goes to that
 // host. An unknown host goes to the own agent, which answers 404.
 func (m *MultiAgent) Server(id string) AgentClient {

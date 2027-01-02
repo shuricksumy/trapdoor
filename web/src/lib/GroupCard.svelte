@@ -8,6 +8,7 @@
   import { relative } from './format.js';
   import AddGroupServer from './AddGroupServer.svelte';
   import Dialog from './Dialog.svelte';
+  import GroupNeeds from './GroupNeeds.svelte';
   import GroupNotes from './GroupNotes.svelte';
 
   // sv: the group's server from GET /servers; onchange: read it again; onopen: show its pages.
@@ -55,6 +56,23 @@
     newName = g.name;
     asking = { what, m };
   }
+
+  // The admin's own files on every other server of the group.
+  let filesOpen = $state(false);
+  let checking = $state(false);
+  let needs = $state({}); // server id → its answer, or { error }
+  async function checkFiles() {
+    filesOpen = checking = true;
+    await Promise.all(g.servers.filter((m) => !m.main).map(async (m) => {
+      const n = await api(`/groups/${g.id}/needs?${new URLSearchParams({ server: m.id })}`).catch((e) => ({ error: e.message }));
+      needs[m.id] = n;
+    }));
+    // what was missing is there: no need to wait for the next try
+    if (g.servers.some((m) => m.config_error && needs[m.id]?.ready)) await api(`/groups/${g.id}/sync`, { method: 'POST' }).catch(() => {});
+    await onchange?.();
+    checking = false;
+  }
+
   const others = $derived(g.servers.length > 1);
   const moreNodes = $derived(machines().flatMap((m) => m.nodes).length > 1);
 </script>
@@ -73,12 +91,20 @@
     {/if}
   </div>
   <p class="about muted">
-    {#if others}
+    {#if others && g.outside_ca}
+      Clients with a certificate of your own CA can connect to every server. Create and block them in that CA, and put each new list of blocked clients on every node.
+    {:else if others}
       {sv.clients} {sv.clients === 1 ? 'client' : 'clients'}, the same on every server. Each has one profile with {g.servers.length} addresses; when its server stops, it connects to another one.
     {:else}
       One server so far. Add another one{moreNodes ? ' on a different node' : ''}, and every client can use both.
     {/if}
   </p>
+  {#if others && g.own_files}
+    <div class="own">
+      <span>This group uses files of your own. trapdoor does not copy them: keep them the same on every node.</span>
+      {#if !readOnly()}<button class="btn small" onclick={checkFiles}>Check the files</button>{/if}
+    </div>
+  {/if}
   <div class="notes"><GroupNotes {sv} /></div>
   <div class="table-wrap">
     <table>
@@ -98,7 +124,7 @@
             <td data-label="Connected" class="num">{m.connected < 0 || st.key !== 'ok' ? '–' : m.connected}</td>
             <td data-label="Clients and settings">
               {#if m.main}<span class="faint">changed here</span>
-              {:else if m.config_error}<span class="warn">old settings</span>
+              {:else if m.config_error}{#if readOnly()}<span class="warn">old settings</span>{:else}<button class="link warn" onclick={checkFiles}>old settings: see why</button>{/if}
               {:else if m.synced}<span class="ok">up to date</span>
               {:else if m.sync_error}<span class="warn">waiting</span>{#if m.synced_at}<span class="faint small block">updated {relative(m.synced_at)}</span>{/if}
               {:else}<span class="faint">checking…</span>{/if}
@@ -122,6 +148,20 @@
 </section>
 
 <AddGroupServer bind:this={adder} ondone={onchange} />
+
+<Dialog bind:open={filesOpen} title="Is everything there?" wide>
+  {#each g.servers.filter((m) => !m.main) as m (m.id)}
+    {@const n = needs[m.id]}
+    {#if n?.error}<div class="banner bad">{name(m.id)} does not answer: {n.error}</div>
+    {:else if n}
+      <GroupNeeds needs={n} node={name(m.id)} {checking} oncheck={checkFiles} />
+      {#if n.ready && m.config_error}<div class="banner warn">{name(m.id)} keeps its old settings: {m.config_error}</div>
+      {:else if n.ready && !n.custom && !n.outside_ca}<p>{name(m.id)} needs no files of your own.</p>{/if}
+    {/if}
+  {/each}
+  {#if checking && !Object.keys(needs).length}<p class="muted">Asking the nodes…</p>{/if}
+  {#snippet actions()}<button class="btn primary" onclick={() => (filesOpen = false)}>Close</button>{/snippet}
+</Dialog>
 
 <Dialog bind:open={() => asking.what === 'stop' || asking.what === 'restart', (v) => !v && (asking.what = '')} title="{asking.what === 'stop' ? 'Stop' : 'Restart'} the server on {asking.m ? name(asking.m.id) : ''}?">
   <p>{#if others}Its clients are disconnected and connect to another server of the group, if their profile has it.{:else}Its clients are disconnected.{/if}</p>
@@ -169,6 +209,8 @@
   .link { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
   .link:hover { text-decoration: underline; }
   .about { margin: 0; padding: var(--space-3) var(--space-5) var(--space-4); }
+  .own { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); flex-wrap: wrap; margin: 0 var(--space-5) var(--space-4); padding: var(--space-2) var(--space-3); border-radius: var(--radius-m); background: var(--accent-soft); color: var(--ink); font-size: var(--step--1); }
+  .link.warn { color: var(--warn); text-decoration: underline dotted; text-underline-offset: 3px; }
   .notes { padding: 0 var(--space-5); }
   .main { margin-left: var(--space-2); padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }
   .block { display: block; }
@@ -184,6 +226,7 @@
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   @media (max-width: 760px) {
     .about, .notes { padding-left: var(--space-4); padding-right: var(--space-4); }
+    .own { margin-left: var(--space-4); margin-right: var(--space-4); }
     thead { display: none; }
     table, tbody, tr, td { display: block; }
     tr { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }

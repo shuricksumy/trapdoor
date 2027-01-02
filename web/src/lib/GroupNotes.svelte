@@ -22,7 +22,7 @@
 {/if}
 
 <style>
-  .banner { margin-bottom: var(--space-3); }
+  .banner { margin-bottom: var(--space-3); overflow-wrap: anywhere; }
   summary { cursor: pointer; }
   p { margin: var(--space-2) 0 0; }
 </style>
