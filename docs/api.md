@@ -116,6 +116,10 @@ given in full.
 | POST | `/api/v1/servers/{server}/tools/{tool}` | `ping`, `traceroute`, `route`, `dns`, `tcp` or `http`, run in the server's network: `{"target","count","ports","kind","server","url"}` (as the tool needs) → `{"tool","ok","summary","output","truncated","duration_ms"}`; 400 for a bad target, 409 while another tool runs on the node |
 | GET, PUT | `/api/v1/telegram` | Telegram settings: `{"enabled","token","chats":[…],"notify":{"backup_failed","node_down","cert_expiry","usage_limit","reconnects","blocked"}}`; GET never returns the token (`token_set`) and adds `last`; PUT with an empty token keeps it, `clear_token` removes it |
 | POST | `/api/v1/telegram/test` | `{"chat"}` (optional, default: the chats) → a test message; 502 with Telegram's error |
+| GET | `/api/v1/client-scripts` | [client scripts](guide.md#client-scripts) of every node (admins only): `[{"node" ("" = the web UI's own),"error","dir","editable","user","scripts":[{"name","content","version","modified","problem","missing","rule","runs"}]}]` |
+| PUT, DELETE | `/api/v1/client-scripts/{node}/{name}` | `{"content","version"}` (the version that was edited, `""` for a new one; 409 when it changed, 422 for a syntax error, 403 without `TD_SCRIPTS=on`); `{node}` is `-` for the web UI's own |
+| PUT | `/api/v1/client-scripts/{node}/{name}/rule` | `{"on","online","offline","servers":["wg0"],"clients":["wg0/anna"]}`; both lists empty: every client |
+| POST | `/api/v1/client-scripts/{node}/{name}/test` | `{"event":"online\|offline\|test","server","client"}` (all optional) → `{"ok","exit_code","error","output","truncated","millis"}` |
 | GET, PUT | `/api/v1/presence` | where clients' online / offline messages go: `{"email","chat","grace_minutes"}` (one address, one chat; empty: none) |
 | GET | `/api/v1/servers/{server}/notify` | clients with online / offline messages on: `{"<client>": true}` |
 | PUT | `/api/v1/servers/{server}/notify/{name}` | `{"on"}` |

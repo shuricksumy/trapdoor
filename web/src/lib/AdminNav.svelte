@@ -13,6 +13,7 @@
       ['/nodes', 'Nodes', true],
       ['/backups', 'Backups', isAdmin],
       ['/notifications', 'Notifications', true],
+      ['/scripts', 'Scripts', isAdmin],
       ['/audit', 'Audit log', isAdmin],
     ].filter(([, , show]) => show),
   );

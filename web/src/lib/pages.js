@@ -40,6 +40,7 @@ export const pages = [
   { path: '/admins', label: 'Admins', free: true, area: true, load: () => import('../pages/Admins.svelte') },
   { path: '/backups', label: 'Backups', free: true, area: true, load: () => import('../pages/Backups.svelte') },
   { path: '/notifications', label: 'Notifications', free: true, area: true, load: () => import('../pages/Notifications.svelte') },
+  { path: '/scripts', label: 'Scripts', free: true, area: true, admin: true, load: () => import('../pages/Scripts.svelte') },
   { path: '/audit', label: 'Audit log', free: true, area: true, load: () => import('../pages/Audit.svelte') },
 ];
 

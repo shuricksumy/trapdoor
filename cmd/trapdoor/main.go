@@ -164,6 +164,7 @@ func runAgent(ctx context.Context, log *slog.Logger) error {
 		log.Info("WireGuard", "mode", cfg.WireGuard, "dir", cfg.WireGuardDir, "servers", len(wgs))
 	}
 	host.SetNames(cfg.Machine, cfg.NodeName)
+	host.EnableClientScripts(cfg.ClientScriptsDir, cfg.Scripts)
 	go host.WatchClientExpiry(ctx)
 	go host.WatchCRLs(ctx)
 	go host.WatchClientFiles(ctx)
@@ -270,7 +271,7 @@ func runWeb(ctx context.Context, log *slog.Logger) error {
 		log.Info("sign-in with OIDC", "issuer", cfg.OIDCIssuer, "admin_groups", cfg.OIDCGroups, "viewer_groups", cfg.OIDCViewerGroups)
 	}
 	srv := web.New(web.Deps{
-		Agent: agents, Hosts: agents, Backup: agents, JoinSecret: cfg.JoinSecret, Stats: &history.Stats{DB: db},
+		Agent: agents, Hosts: agents, Scripts: agents, Backup: agents, JoinSecret: cfg.JoinSecret, Stats: &history.Stats{DB: db},
 		Auth: authSvc, APIToken: cfg.APIToken, CookieSecure: cfg.CookieSecure,
 		TrustedProxies: cfg.TrustedProxies, PasswordFrom: cfg.PasswordFrom, Location: cfg.Location, Log: log,
 		ExpiryWarnDays: cfg.ExpiryWarnDays, BackupDir: cfg.BackupDir, BackupPassphrase: cfg.BackupPassphrase, UpdateCheck: cfg.UpdateCheck,

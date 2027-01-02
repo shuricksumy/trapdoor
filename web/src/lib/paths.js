@@ -2,7 +2,7 @@
 // it. All others are the selected server's: '/certs' is
 // '/api/v1/servers/<id>/certs'. paths.test.js compares this with the routes.
 const hostPaths = [
-  '/admins', '/audit', '/audit.csv', '/auth', '/backup', '/backups', '/devices', '/email', '/geo', '/groups',
+  '/admins', '/audit', '/audit.csv', '/auth', '/backup', '/backups', '/client-scripts', '/devices', '/email', '/geo', '/groups',
   '/history/retention', '/hosts', '/locations', '/map', '/node-descriptions', '/nodes', '/owners',
   '/places', '/presence', '/servers', '/status', '/telegram', '/traffic', '/updates',
 ];

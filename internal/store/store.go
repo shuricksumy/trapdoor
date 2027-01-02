@@ -295,6 +295,22 @@ var migrations = []string{
 		synced_at INTEGER NOT NULL DEFAULT 0,
 		revoked   TEXT NOT NULL DEFAULT '[]' -- serials it refuses
 	);`,
+
+	// 21: how the client scripts went (node '': the web UI's own)
+	`CREATE TABLE IF NOT EXISTS script_runs (
+		id     INTEGER PRIMARY KEY AUTOINCREMENT,
+		node   TEXT    NOT NULL,
+		script TEXT    NOT NULL,
+		time   INTEGER NOT NULL, -- unix seconds
+		event  TEXT    NOT NULL, -- online | offline | test
+		server TEXT    NOT NULL,
+		name   TEXT    NOT NULL, -- of the client
+		ok     INTEGER NOT NULL,
+		error  TEXT    NOT NULL,
+		output TEXT    NOT NULL,
+		millis INTEGER NOT NULL
+	);
+	CREATE INDEX IF NOT EXISTS script_runs_script ON script_runs (node, script, id);`,
 }
 
 // addColumns are added before a migration's SQL runs (only the missing

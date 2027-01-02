@@ -366,6 +366,18 @@ dc exec -T vpn ip link show ovpn-tcp >/dev/null || fail "no ovpn-tcp device"
 api "${J[@]}" -d '{"name":"bob"}' "$WEB/api/v1/servers/ovpn-tcp/certs" >/dev/null || fail "issue bob"
 api "$WEB/api/v1/servers/ovpn-tcp/certs/bob/ovpn" >"$WORK/bob.ovpn" || fail "download bob's profile"
 grep -q "^remote 127.0.0.1 11195" "$WORK/bob.ovpn" && grep -q "^proto tcp" "$WORK/bob.ovpn" || fail "bob's profile: $(head -20 "$WORK/bob.ovpn")"
+# A client script for bob (and not for others): runs as nobody, without the agent's secrets.
+CS=$WEB/api/v1/client-scripts
+api -X PUT "${J[@]}" -d '{"grace_minutes":1}' "$WEB/api/v1/presence" >/dev/null || fail "presence settings"
+cat >"$WORK/cs.json" <<'JSON'
+{"version":"","content":"#!/bin/bash\n[[ $TD_EVENT == online || $TD_EVENT == offline ]] || exit 9\necho \"$TD_EVENT $TD_SERVER_ID/$TD_CLIENT $TD_VPN_ADDRESS uid=$(id -u) token=[$TD_AGENT_TOKEN]\"\ncat /etc/openvpn/easy-rsa/pki/private/ca.key 2>/dev/null\ntrue\n"}
+JSON
+api -X PUT "${J[@]}" -d @"$WORK/cs.json" "$CS/-/bob.sh" >"$WORK/cs.out" || fail "save the client script: $(cat "$WORK/cs.out")"
+api -X PUT "${J[@]}" -d '{"on":true,"online":true,"offline":true,"clients":["ovpn-tcp/bob"]}' "$CS/-/bob.sh/rule" >/dev/null || fail "client script rule"
+api "${J[@]}" -d '{"event":"online"}' "$CS/-/bob.sh/test" | has '"output":"online openvpn/my-phone 10.8.0.10 uid=65534 token=\[\]"' || fail "client script test: $(api "${J[@]}" -d '{"event":"online"}' "$CS/-/bob.sh/test")"
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" -X PUT "${J[@]}" -d '{"version":"","content":"if true; then"}' "$CS/-/broken.sh")
+[[ $code == 422 ]] || fail "a script with a syntax error answered $code, want 422"
+csran() { api "$CS" | has -F "\"output\":\"$1 ovpn-tcp/bob 10.80.0."; }
 sudo openvpn --config "$WORK/bob.ovpn" >"$WORK/bob.log" 2>&1 &
 BOB_PID=$!
 for _ in $(seq 30); do grep -q "Initialization Sequence Completed" "$WORK/bob.log" 2>/dev/null && break; sleep 1; done
@@ -374,6 +386,9 @@ ping -c 2 -W 2 10.80.0.1 >/dev/null || fail "no traffic through the second serve
 for _ in $(seq 15); do api "$WEB/api/v1/servers/ovpn-tcp/sessions" | has '"name":"bob"' && break; sleep 1; done
 api "$WEB/api/v1/servers/ovpn-tcp/sessions" | has '"name":"bob"' || fail "bob not in the second server's sessions"
 ! api "$WEB/api/v1/servers/openvpn/certs" | has '"name":"bob"' || fail "bob in the first server's clients"
+for _ in $(seq 60); do csran online && break; sleep 1; done
+csran online || fail "the client script did not run for bob: $(api "$CS")"
+log "client script: runs as nobody when bob comes online"
 api -X PUT "${J[@]}" -m 30 -d '{"enabled":true,"default":"deny","rules":[{"to":"10.80.0.1","proto":"icmp","action":"allow"}]}' \
 	"$WEB/api/v1/servers/ovpn-tcp/firewall" >"$WORK/fw2.json" || fail "save access rules of the second server"
 grep -q '"applied":true' "$WORK/fw2.json" || fail "second server's rules not applied: $(cat "$WORK/fw2.json")"
@@ -505,6 +520,11 @@ api -X DELETE "$WEB/api/v1/servers/remote.wg0" || fail "remove the remote server
 api -X DELETE "$WEB/api/v1/hosts/remote" || fail "remove the host"
 ! api "$WEB/api/v1/status" | has '"remote\.' || fail "remote servers still listed"
 log "second node: server and client created there; removed"
+
+for _ in $(seq 120); do csran offline && break; sleep 1; done
+csran offline || fail "the client script did not run when bob went offline: $(api "$CS")"
+! api "$CS" | has -F 'PRIVATE KEY' || fail "a client script could read the CA key"
+log "client script: ran again after bob went offline"
 
 log "scheduled backups: schedule, back up now, encrypted files in /data/backups"
 api -X PUT -H "Content-Type: application/json" -d '{"every":"daily","hour":3,"keep":2,"servers":true}' "$WEB/api/v1/backups/schedule" >/dev/null || fail "save the backup schedule"

@@ -15,7 +15,8 @@ fails when a setting is missing here.
 | `TD_AGENT_TLS` | `off` | `auto`: TLS with a certificate of its own, for a web UI on another machine (needs a TCP `TD_AGENT_LISTEN`) |
 | `TD_AGENT_TLS_CERT`, `TD_AGENT_TLS_KEY` | `<openvpn dir>/trapdoor-agent.crt`, `.key` | The files of that certificate, created when missing |
 | `TD_TOTP_ISSUER` | `trapdoor` | Name shown in authenticator apps |
-| `TD_SCRIPTS` | `off` | `on`: servers' own start / stop scripts can be edited in the web UI ([guide](guide.md#scripts-and-extra-rules)) |
+| `TD_SCRIPTS` | `off` | `on`: servers' own start / stop scripts can be edited in the web UI ([guide](guide.md#scripts-and-extra-rules)), and so can the [client scripts](guide.md#client-scripts) |
+| `TD_CLIENT_SCRIPTS_DIR` | `<openvpn dir>/client-scripts` | Folder of the scripts that run when a client goes online or offline ([guide](guide.md#client-scripts)); with `TD_OPENVPN=off`: `<wireguard dir>/client-scripts` |
 | `TD_FIREWALL` | `direct` | How access rules are applied: `direct`, `file`, `off` ([guide](guide.md#access-rules)) |
 | `TD_IPTABLES_DIR` | — | Folder of `iptables` and `iptables-restore` when they are not in `PATH` |
 

@@ -127,6 +127,7 @@ type presenceState struct {
 	start    time.Time // when it came online (kept while offline, for how long it lasted)
 	from     string    // real address while online
 	reported bool      // offline: already reported
+	visit    time.Time // start, but kept over reconnects that stayed quiet
 }
 
 type presenceWatch struct {
@@ -157,6 +158,7 @@ type presenceEvent struct {
 	at          time.Time
 	from        string
 	lasted      time.Duration // how long the client was online (offline events)
+	visit       time.Time     // when it came online, the same in both of its events
 }
 
 // checkPresence compares who is connected with the last check. The first
@@ -188,17 +190,19 @@ func (s *Server) checkPresence(ctx context.Context) {
 		st := w.clients[k]
 		switch {
 		case first:
-			w.clients[k] = &presenceState{online: true, since: p.Since, start: p.Since, from: p.From}
+			w.clients[k] = &presenceState{online: true, since: p.Since, start: p.Since, from: p.From, visit: p.Since}
 		case st == nil: // offline since the watcher started
 			if now.Sub(w.started) >= grace {
-				events = append(events, presenceEvent{agent: p.Agent, name: p.Name, online: true, at: p.Since, from: p.From})
+				events = append(events, presenceEvent{agent: p.Agent, name: p.Name, online: true, at: p.Since, from: p.From, visit: p.Since})
 			}
-			w.clients[k] = &presenceState{online: true, since: p.Since, start: p.Since, from: p.From}
+			w.clients[k] = &presenceState{online: true, since: p.Since, start: p.Since, from: p.From, visit: p.Since}
 		case !st.online:
+			visit := st.visit
 			if st.reported || now.Sub(st.since) >= grace {
-				events = append(events, presenceEvent{agent: p.Agent, name: p.Name, online: true, at: p.Since, from: p.From})
+				events = append(events, presenceEvent{agent: p.Agent, name: p.Name, online: true, at: p.Since, from: p.From, visit: p.Since})
+				visit = p.Since
 			}
-			*st = presenceState{online: true, since: p.Since, start: p.Since, from: p.From}
+			*st = presenceState{online: true, since: p.Since, start: p.Since, from: p.From, visit: visit}
 		default:
 			st.from = p.From
 		}
@@ -215,7 +219,7 @@ func (s *Server) checkPresence(ctx context.Context) {
 		if !st.online && !st.reported && now.Sub(st.since) >= grace {
 			st.reported = true
 			agent, name, _ := strings.Cut(k, "/")
-			ev := presenceEvent{agent: agent, name: name, at: st.since}
+			ev := presenceEvent{agent: agent, name: name, at: st.since, from: st.from, visit: st.visit}
 			if !st.start.IsZero() {
 				ev.lasted = st.since.Sub(st.start)
 			}
@@ -225,6 +229,7 @@ func (s *Server) checkPresence(ctx context.Context) {
 	w.mu.Unlock()
 	if len(events) > 0 {
 		s.reportPresence(ctx, ps, events)
+		s.runClientScripts(ctx, events)
 	}
 }
 
