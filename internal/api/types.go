@@ -1162,6 +1162,8 @@ type GroupSeed struct {
 	Topology   string `json:"topology"` // also when server.conf leaves it to OpenVPN's default
 	TLSKey     []byte `json:"tls_key,omitempty"`
 	DH         []byte `json:"dh,omitempty"`
+	// OutsideCA: clients need a certificate of a CA that is not trapdoor's.
+	OutsideCA bool `json:"outside_ca,omitempty"`
 }
 
 // GroupJoin makes a server that is not set up yet a member.

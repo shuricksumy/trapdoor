@@ -27,3 +27,5 @@ The latest release. Fixes are not backported to older ones.
 - Backups can be encrypted (AES-GCM, PBKDF2), restore refuses unsafe archives.
 - Own start / stop scripts (run as root in the vpn container) can be edited in the web UI
   only when the node's agent allows it (`TD_SCRIPTS=on`).
+- In a server group, a node takes over the main server's own scripts, plugins and included files only
+  when its own settings allow it (`TD_GROUP_CUSTOM_CONFIG=on`); the web UI cannot change that.

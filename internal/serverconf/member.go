@@ -2,53 +2,56 @@ package serverconf
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"net/netip"
 	"regexp"
 	"strings"
 )
 
-// noMember are directives that run or load something from the main server's
-// machine. Leaving them out could let clients in that the script refuses, so
-// such a server cannot be copied.
-var noMember = map[string]bool{
-	"up": true, "down": true, "route-up": true, "route-pre-down": true, "ipchange": true, "plugin": true,
-	"client-connect": true, "client-disconnect": true, "learn-address": true, "tls-verify": true,
-	"client-crresponse": true, "tls-crypt-v2-verify": true, "pkcs12": true,
-}
+// ErrCustom: a line runs or loads something of the admin's own, and the node
+// does not take such lines over.
+var ErrCustom = errors.New("runs or loads something of your own on this node, and this node does not allow that")
 
 // ForMember makes the server.conf of a group member from the main server's:
 // every line stays, except that set replaces the lines of its directives (an
 // empty list drops them), "local" lines go, and addresses in the VPN subnet
 // from become the same ones in to. port, proto and subnet are set afterwards
-// with Apply.
-func ForMember(raw string, from, to netip.Prefix, set map[string][]string) (string, error) {
+// with Apply. Without custom, lines that run or load something are refused:
+// leaving them out could let clients in that a script refuses.
+func ForMember(raw string, from, to netip.Prefix, set map[string][]string, custom bool) (string, error) {
 	var out []string
 	done := map[string]bool{}
-	for _, l := range parseLines(raw) {
+	for _, t := range strings.Split(strings.TrimRight(raw, "\n"), "\n") {
+		name, args, err := directive(t)
 		switch {
-		case strings.HasPrefix(l.name, "<"):
-			return "", fmt.Errorf("server.conf has a %s block: keep it in a file, then the server can be copied", l.name)
-		case noMember[l.name], l.name == "auth-user-pass-verify" && set[l.name] == nil:
-			return "", fmt.Errorf("server.conf has a %q line, which trapdoor cannot copy to another machine", l.name)
-		case l.name == "local":
-			continue
-		}
-		if want, ok := set[l.name]; ok && l.name != "" {
-			if !done[l.name] {
-				out = append(out, want...)
+		case err != nil:
+			return "", fmt.Errorf("server.conf: %q: %w", strings.TrimSpace(t), err)
+		case strings.HasPrefix(name, "<"):
+			return "", fmt.Errorf("server.conf has a %s block: keep it in a file, then the server can be copied", name)
+		case name == "pkcs12":
+			return "", errors.New("server.conf has a \"pkcs12\" line, which trapdoor cannot copy to another machine")
+		case isCustom(name, args):
+			if !custom {
+				return "", fmt.Errorf("server.conf has a %q line: it %w", name, ErrCustom)
 			}
-			done[l.name] = true
+		case name == "local":
 			continue
+		default:
+			if want, ok := set[name]; ok && name != "" {
+				if !done[name] || name == "auth-user-pass-verify" { // the last one counts, and it can be the admin's own
+					out = append(out, want...)
+				}
+				done[name] = true
+				continue
+			}
 		}
-		if l.name != "" {
-			t, err := MoveAddrs(l.text, from, to)
-			if err != nil {
+		if name != "" {
+			if t, err = MoveAddrs(t, from, to); err != nil {
 				return "", err
 			}
-			l.text = t
 		}
-		out = append(out, l.text)
+		out = append(out, t)
 	}
 	return strings.Join(out, "\n") + "\n", nil
 }

@@ -1,0 +1,315 @@
+package serverconf
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"os/user"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+)
+
+// Custom lines: directives of a server.conf that run or load something of the
+// admin's own. In a group a member takes them over only when its own settings
+// allow it, because the main server then decides what runs there.
+//
+// OpenVPN reads a directive in more than one spelling (--name, "name",
+// setenv opt name), so lines are read here the way OpenVPN does.
+
+// scripts are the directives whose first argument is a command.
+var scripts = map[string]bool{
+	"up": true, "down": true, "route-up": true, "route-pre-down": true, "ipchange": true,
+	"client-connect": true, "client-disconnect": true, "learn-address": true, "tls-verify": true,
+	"client-crresponse": true, "tls-crypt-v2-verify": true, "auth-user-pass-verify": true,
+	"dns-updown": true, "iproute": true,
+}
+
+// loads are the directives that load code or more settings from a file.
+var loads = map[string]bool{"plugin": true, "config": true, "pkcs11-providers": true, "engine": true, "providers": true}
+
+var errOpenQuote = errors.New("a quote is not closed")
+
+// words splits a line like OpenVPN: quotes, backslashes, and comments.
+func words(s string) ([]string, error) {
+	var out []string
+	var cur strings.Builder
+	const (
+		between = iota
+		plain
+		double
+		single
+	)
+	state, escaped := between, false
+	end := func() { out = append(out, cur.String()); cur.Reset(); state = between }
+	for _, c := range []byte(s) {
+		space := c == ' ' || c >= '\t' && c <= '\r'
+		switch {
+		case escaped:
+			escaped = false
+			if state == between {
+				state = plain
+			}
+			cur.WriteByte(c)
+		case c == '\\' && state != single:
+			escaped = true
+		case state == between && space:
+		case state == between && (c == '#' || c == ';'):
+			return out, nil
+		case state == between && c == '"':
+			state = double
+		case state == between && c == '\'':
+			state = single
+		case state == between:
+			state = plain
+			cur.WriteByte(c)
+		case state == plain && space, state == double && c == '"', state == single && c == '\'':
+			end()
+		default:
+			cur.WriteByte(c)
+		}
+	}
+	if state == double || state == single || escaped {
+		return nil, errOpenQuote
+	}
+	if state == plain {
+		end()
+	}
+	return out, nil
+}
+
+// directive is a line's directive and its arguments, whatever its spelling.
+func directive(text string) (name string, args []string, err error) {
+	w, err := words(strings.TrimPrefix(text, "\ufeff"))
+	if err != nil || len(w) == 0 {
+		return "", nil, err
+	}
+	bare := func(s string) string {
+		if len(s) > 2 {
+			return strings.TrimPrefix(s, "--")
+		}
+		return s
+	}
+	name = bare(w[0])
+	for name == "setenv" && len(w) > 2 && w[1] == "opt" {
+		w = w[2:]
+		name = bare(w[0])
+	}
+	return name, w[1:], nil
+}
+
+// Directives calls fn for every active line of raw outside inline blocks.
+func Directives(raw string, fn func(name string, args []string)) {
+	block := ""
+	for _, t := range strings.Split(raw, "\n") {
+		s := strings.TrimSpace(t)
+		if block != "" {
+			if s == "</"+block+">" {
+				block = ""
+			}
+			continue
+		}
+		if len(s) > 2 && s[0] == '<' && s[1] != '/' && s[len(s)-1] == '>' {
+			block = s[1 : len(s)-1]
+			continue
+		}
+		if name, args, err := directive(t); err == nil && name != "" {
+			fn(name, args)
+		}
+	}
+}
+
+// isCustom reports whether a directive runs or loads something of the
+// admin's own. Engines and providers are custom when they name a file.
+func isCustom(name string, args []string) bool {
+	switch name {
+	case "engine", "providers":
+		return strings.Contains(strings.Join(args, " "), "/")
+	case "dns-updown":
+		return first(args) != "disable" && first(args) != "force"
+	case "auth-user-pass-verify":
+		return !ownVerify(args)
+	}
+	return scripts[name] || loads[name]
+}
+
+// ownVerify: the command is trapdoor's two-factor check.
+func ownVerify(args []string) bool {
+	cmd, err := words(first(args))
+	return err == nil && len(cmd) > 1 && cmd[1] == "auth-verify"
+}
+
+// interpreters run the file that is their first argument.
+var interpreters = map[string]bool{"sh": true, "bash": true, "ash": true, "dash": true, "env": true,
+	"python": true, "python3": true, "perl": true, "ruby": true, "node": true}
+
+// CheckCustom says what the custom lines of raw need and this machine does
+// not have: each file must be there, and the scripts must be executable for
+// the user OpenVPN changes to. dir is the directory OpenVPN runs in.
+func CheckCustom(raw, dir string) []string {
+	var out []string
+	add := func(format string, a ...any) { out = append(out, fmt.Sprintf(format, a...)) }
+	who := runsAs(raw)
+	custom, chroot, script, level := false, false, "", 1 // OpenVPN's default runs no scripts
+	abs := func(p string) string {
+		if filepath.IsAbs(p) {
+			return p
+		}
+		return filepath.Join(dir, p)
+	}
+	exists := func(name, p string) bool {
+		fi, err := os.Stat(abs(p))
+		switch {
+		case err != nil:
+			add("%s: %s is missing on this node", name, p)
+		case !fi.Mode().IsRegular():
+			add("%s: %s is not a file", name, p)
+		default:
+			return true
+		}
+		return false
+	}
+	Directives(raw, func(name string, args []string) {
+		chroot = chroot || name == "chroot"
+		if name == "script-security" {
+			level, _ = strconv.Atoi(first(args))
+		}
+		if !isCustom(name, args) {
+			return
+		}
+		custom = true
+		switch {
+		case scripts[name]:
+			script = name
+			cmd, err := words(first(args))
+			if err != nil || len(cmd) == 0 {
+				add("%s: the command cannot be read", name)
+				return
+			}
+			if !exists(name, cmd[0]) {
+				return
+			}
+			if why := who.cannotRun(abs(cmd[0])); why != "" {
+				add("%s: %s", name, why)
+			}
+			if interpreters[filepath.Base(cmd[0])] {
+				for _, a := range cmd[1:] {
+					if strings.Contains(a, "/") && !strings.HasPrefix(a, "-") {
+						exists(name, a)
+						break
+					}
+				}
+			}
+		case len(args) == 0:
+			add("%s: names no file", name)
+		case name == "plugin" && !filepath.IsAbs(first(args)) && !strings.HasPrefix(first(args), "."):
+			add("plugin: give the full path of %s", first(args)) // OpenVPN looks in its own folder
+		default:
+			files := args
+			if name == "plugin" { // its own arguments, e.g. a settings file, may be one string
+				more, _ := words(strings.Join(args[1:], " "))
+				files = append([]string{args[0]}, more...)
+			}
+			named := name != "engine" && name != "providers"
+			for i, a := range files {
+				if i == 0 && named || strings.HasPrefix(a, "/") {
+					exists(name, a)
+				}
+			}
+		}
+	})
+	if script != "" && level < 2 {
+		add("%s: OpenVPN runs no script without a \"script-security 2\" line", script)
+	}
+	if custom && chroot {
+		add("chroot: own scripts and plugins cannot be checked inside it")
+	}
+	return out
+}
+
+// account is the user OpenVPN runs scripts as; root when nothing is set.
+type account struct {
+	name     string
+	uid, gid uint32
+}
+
+// runsAs reads the user and group lines; an unknown name is taken as nobody.
+func runsAs(raw string) account {
+	id := func(s string, err error) uint32 {
+		n, perr := strconv.ParseUint(s, 10, 32)
+		if err != nil || perr != nil {
+			return 65534
+		}
+		return uint32(n)
+	}
+	var a account
+	Directives(raw, func(name string, args []string) {
+		switch name {
+		case "user":
+			a.name = first(args)
+			if u, err := user.Lookup(a.name); err == nil {
+				a.uid = id(u.Uid, nil)
+			} else {
+				a.uid = id("", err)
+			}
+		case "group":
+			if g, err := user.LookupGroup(first(args)); err == nil {
+				a.gid = id(g.Gid, nil)
+			} else {
+				a.gid = id("", err)
+			}
+		}
+	})
+	return a
+}
+
+// may checks one permission (4 read, 1 execute or enter) of a file.
+func (a account) may(fi os.FileInfo, bit os.FileMode) bool {
+	if a.uid == 0 {
+		return bit != 1 || fi.IsDir() || fi.Mode()&0o111 != 0
+	}
+	shift := 0
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+		if st.Uid == a.uid {
+			shift = 6
+		} else if st.Gid == a.gid {
+			shift = 3
+		}
+	}
+	return fi.Mode().Perm()>>shift&bit != 0
+}
+
+// cannotRun says why the account cannot run the file p ("" = it can).
+func (a account) cannotRun(p string) string {
+	fi, err := os.Stat(p)
+	if err != nil {
+		return err.Error()
+	}
+	if fi.Mode()&0o111 == 0 {
+		return p + " is not executable (chmod 755)"
+	}
+	if !a.may(fi, 1) || !a.may(fi, 4) && isScript(p) {
+		return fmt.Sprintf("OpenVPN runs %s as %s, who may not (chmod 755)", p, a.name)
+	}
+	for d := filepath.Dir(p); ; d = filepath.Dir(d) {
+		if fi, err := os.Stat(d); err == nil && !a.may(fi, 1) {
+			return fmt.Sprintf("OpenVPN runs %s as %s, who cannot enter the folder %s (chmod 755)", p, a.name, d)
+		}
+		if d == filepath.Dir(d) {
+			return ""
+		}
+	}
+}
+
+// isScript: the interpreter has to read it, so it must be readable too.
+func isScript(p string) bool {
+	f, err := os.Open(p)
+	if err != nil {
+		return true
+	}
+	defer func() { _ = f.Close() }()
+	b := make([]byte, 2)
+	n, _ := f.Read(b)
+	return n == 2 && string(b) == "#!"
+}
