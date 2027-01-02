@@ -57,6 +57,10 @@ each device may reach, and back it all up.
 | --- | --- |
 | <img src="docs/screenshots/admins.png" width="400"> | <img src="docs/screenshots/audit.png" width="400"> |
 
+| Client scripts: your own bash script when a client goes online or offline |
+| --- |
+| <img src="docs/screenshots/scripts.png" width="800"> |
+
 | The map (dark): who is connected, from where, to which node |
 | --- |
 | <img src="docs/screenshots/map.png" width="800"> |
