@@ -55,6 +55,8 @@ export const defaults = () => ({
   joinToken: '',
   joinFingerprint: '', // the web UI's key, checked by the node (0.26)
   nodeUrl: '',
+  ownFiles: false, // in a group: take over the main server's own scripts, plugins and CA (0.29)
+  scripts: false, // edit scripts in the web UI
   // Only from an existing .env (readEnv): what the form has no field for
   update: false, // the setup exists: other next steps
   cookieSecure: true,
@@ -130,6 +132,7 @@ export function validate(o) {
   else if (o.plan === 'group' && !o.image && /^0\.(\d|1\d|2[0-3])(\.|$)/.test(o.tag)) e.tag = 'A server group needs 0.24 or newer.';
   else if (dialsOut(o) && !o.image && /^0\.(\d|1\d|2[0-4])(\.|$)/.test(o.tag)) e.tag = 'A node that connects to the web UI needs 0.25 or newer.';
   else if (o.layout === 'node' && o.joinFingerprint && !o.image && /^0\.(\d|1\d|2[0-5])(\.|$)/.test(o.tag)) e.tag = 'Checking the web UI’s key needs 0.26 or newer.';
+  if (o.layout === 'node' && o.ownFiles && !o.image && /^0\.(\d|1\d|2[0-8])(\.|$)/.test(o.tag)) e.tag ??= 'Files of your own in a group need 0.29 or newer.';
   if (!port(o.ovpnPort)) e.ovpnPort = 'A port from 1 to 65535.';
   if (o.ovpn2 && !port(o.ovpn2Port)) e.ovpn2Port = 'A port from 1 to 65535.';
   if (o.wg && !port(o.wgPort)) e.wgPort = 'A port from 1 to 65535.';
@@ -328,6 +331,8 @@ function env(o, s) {
       if (!dialsOut(o)) kv('TD_NODE_URL', o.nodeUrl);
     }
   }
+  if (!all && o.ownFiles) kv('TD_GROUP_CUSTOM_CONFIG', 'on', 'In a server group, the main server decides which scripts, plugins and CA are used here; put those files on this machine yourself');
+  if (o.scripts) kv('TD_SCRIPTS', 'on', 'Scripts can be edited in the web UI: its admins can run commands on this machine');
   if (o.machine) kv('TD_MACHINE', o.machine, 'Shown in the web UI as machine › node');
   if (o.node) kv('TD_NODE_NAME', o.node, o.machine ? '' : 'Shown in the web UI as machine › node');
   const extra = o.extra.filter(([k]) => !set.has(k));
@@ -377,6 +382,9 @@ export function steps(o) {
   if (all && o.plan !== 'one') {
     s.push(['In the web UI: set up the OpenVPN server if it is new, then get a join token in Nodes → Add a node']);
     s.push(['For the next machine: choose “Another machine” on this page and take its files']);
+  }
+  if (!all && o.ownFiles) {
+    s.push(['Put your own files on this machine, at the same path as on the first one: the folder openvpn here is /etc/openvpn in the containers. Scripts must be executable (chmod 755), certificates and lists of blocked clients readable (chmod 644). trapdoor does not copy them; the web UI shows which are missing when you add the server to the group']);
   }
   if (!all && o.plan === 'group') {
     s.push([`When the node is in Nodes: open the Server page of the first machine’s OpenVPN server, press Make a group (the first time), then Add a server with this node, its public address and port ${o.ovpnPort}`]);
@@ -491,6 +499,9 @@ export function readEnv(text, fresh) {
   if (nat && nat !== 'auto') o.natSubnet = nat;
   o.machine = take('TD_MACHINE');
   o.node = take('TD_NODE_NAME');
+  if (['on', 'off'].includes(vars.TD_SCRIPTS?.value)) o.scripts = take('TD_SCRIPTS') === 'on';
+  if (!all && ['on', 'off'].includes(vars.TD_GROUP_CUSTOM_CONFIG?.value)) o.ownFiles = take('TD_GROUP_CUSTOM_CONFIG') === 'on';
+  if (o.ownFiles) o.plan = 'group';
   const files = take('COMPOSE_FILE').split(':').filter(Boolean);
   o.composeFiles = files.filter((f) => !/^(\.\/)?docker-compose(\.traefik|\.remote)?\.yml$/.test(f));
   if (o.composeFiles.length) notes.push(`Your own compose files stay in COMPOSE_FILE: ${o.composeFiles.join(', ')}.`);

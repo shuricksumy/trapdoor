@@ -182,6 +182,9 @@ own main 0
 V=$(ask /servers/openvpn/server/config "json.dumps({'base_version': d['version'], 'raw': d['raw'].rstrip() + chr(10) + 'script-security 2' + chr(10) + 'setenv opt client-connect /etc/openvpn/own/check.sh' + chr(10)})")
 api PUT /servers/openvpn/server/config "$V" >/dev/null || fail "save the script line"
 says() { ask /servers "[m.get('config_error') or '' for s in d if s.get('group') for m in s['group']['servers'] if m['id']=='office.openvpn'][0]" | has "$1"; }
+# needs NODE: what the web UI shows the admin: allowed, ready, problems with the files
+needs() { ask "/groups/$G/needs?server=$1.openvpn" "(d['allowed'], d['ready'], sorted(f['directive'] for f in d['files'] if f.get('problem')))"; }
+[[ $(needs guest) == "(False, False, ['client-connect'])" ]] || fail "what guest needs: $(needs guest)"
 until_ok 60 says "client-connect: /etc/openvpn/own/check.sh is missing" || fail "nothing about the missing script: $(api GET /servers)"
 ! dc exec -T vpn-office grep -q client-connect /etc/openvpn/server.conf || fail "office took the line over without the script"
 code=$(curl -s -o "$WORK/guest.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
@@ -191,6 +194,7 @@ dc exec -T vpn-guest sh -c '[ ! -e /etc/openvpn/server.conf ]' || fail "guest is
 
 log "with the script on office: exit 0 lets alice in, exit 1 does not"
 own office 0
+[[ $(needs office) == "(True, True, [])" ]] || fail "what office needs: $(needs office)"
 until_ok 60 member office.openvpn config_error None || fail "office still refuses: $(api GET /servers)"
 api POST /servers/openvpn/server/restart '{"rollback":true}' | has '"ok":true' || fail "restart with the script"
 until_ok 90 member office.openvpn restart_pending None || fail "office did not restart"
@@ -221,9 +225,11 @@ company main ca.crt crl.pem
 V=$(ask /servers/openvpn/server/config "json.dumps({'base_version': d['version'], 'raw': chr(10).join('ca own/company-ca.crt' if l.startswith('ca ') else 'crl-verify own/company-crl.pem' if l.startswith('crl-verify ') else l for l in d['raw'].split(chr(10)))})")
 api PUT /servers/openvpn/server/config "$V" >/dev/null || fail "save the outside CA"
 until_ok 60 says 'file of the "ca" line is missing' || fail "nothing about the missing CA: $(api GET /servers)"
+[[ $(needs office) == "(True, False, ['ca', 'crl-verify'])" ]] || fail "what office needs: $(needs office)"
 company office ca.crt
 until_ok 60 says "crl-verify: own/company-crl.pem is missing" || fail "nothing about the missing CRL: $(api GET /servers)"
 company office crl.pem
+[[ $(needs office) == "(True, True, [])" ]] || fail "what office still needs: $(needs office)"
 until_ok 60 member office.openvpn config_error None || fail "office still refuses: $(api GET /servers)"
 api POST /servers/openvpn/server/restart '{"rollback":true}' | has '"ok":true' || fail "restart with the outside CA"
 until_ok 90 member office.openvpn restart_pending None || fail "office did not restart"

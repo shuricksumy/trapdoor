@@ -83,6 +83,67 @@ export function groupNotes(g, name, label = (c) => c, now = new Date()) {
   return out.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === 'bad' ? -1 : 1));
 }
 
+// What a line of server.conf uses its file for.
+const uses = {
+  ca: 'The certificates of your CA',
+  'crl-verify': 'The clients your CA has blocked (CRL)',
+  plugin: 'A plugin',
+  config: 'More OpenVPN settings',
+  'auth-user-pass-verify': 'Checks the user name and password',
+  'tls-verify': 'Checks the client’s certificate',
+  'client-connect': 'Runs when a client connects',
+  'client-disconnect': 'Runs when a client disconnects',
+  'learn-address': 'Runs when a client gets its address',
+  up: 'Runs when OpenVPN starts',
+  down: 'Runs when OpenVPN stops',
+};
+
+/** A problem next to its file: "It is not executable" instead of the path again. */
+function withoutPath(problem, path) {
+  const s = problem.split(' ').map((w) => (w.replace(/[;,]$/, '').endsWith(path) ? 'it' : w)).join(' ');
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/**
+ * GET /groups/{id}/needs for GroupNeeds.svelte: the admin's own files the main
+ * server uses, and what is left to do on the node before it can follow.
+ * null: an ordinary group, nothing to show.
+ */
+export function needsView(n) {
+  if (!n || (!n.custom && !n.outside_ca && !n.problem)) return null;
+  const files = [];
+  const other = [];
+  for (const f of n.files) {
+    if (!f.path) {
+      other.push(`${f.directive}: ${f.problem}`);
+      continue;
+    }
+    const use = uses[f.directive] ?? `For the line ${f.directive}`;
+    const same = files.find((x) => x.path === f.path);
+    if (same) {
+      if (!same.uses.includes(use)) same.uses.push(use);
+      same.problem ||= f.problem ?? '';
+    } else files.push({ path: f.path, uses: [use], problem: f.problem ?? '' });
+  }
+  for (const f of files) {
+    f.missing = / is missing on this node(,|$)/.test(f.problem);
+    f.problem = withoutPath(f.problem, f.path);
+  }
+  return {
+    files,
+    other,
+    filesDone: !other.length && files.every((f) => !f.problem),
+    allowed: n.allowed,
+    outsideCA: n.outside_ca,
+    problem: n.problem ?? '',
+    outdated: !!n.outdated,
+    ready: n.ready,
+    custom: n.custom,
+    relative: files.some((f) => !f.path.startsWith('/')),
+    inFolder: files.some((f) => !f.path.startsWith('/') || f.path.startsWith('/etc/openvpn/')),
+  };
+}
+
 /** Clients whose profile lacks a server of the group, as a sentence ('' = none). */
 export function oldProfilesText(g) {
   const n = g?.old_profiles?.length ?? 0;

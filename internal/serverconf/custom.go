@@ -144,12 +144,42 @@ func ownVerify(args []string) bool {
 var interpreters = map[string]bool{"sh": true, "bash": true, "ash": true, "dash": true, "env": true,
 	"python": true, "python3": true, "perl": true, "ruby": true, "node": true}
 
+// Need is a file a custom line names, or something else such a line needs
+// (no Path). Problem is empty when it is there and can be used.
+type Need struct {
+	Name    string // the directive
+	Path    string // as server.conf has it
+	Problem string
+}
+
+// HasCustom reports whether raw has a line that runs or loads something of
+// the admin's own.
+func HasCustom(raw string) bool {
+	found := false
+	Directives(raw, func(name string, args []string) { found = found || isCustom(name, args) })
+	return found
+}
+
 // CheckCustom says what the custom lines of raw need and this machine does
-// not have: each file must be there, and the scripts must be executable for
-// the user OpenVPN changes to. dir is the directory OpenVPN runs in.
+// not have.
 func CheckCustom(raw, dir string) []string {
 	var out []string
-	add := func(format string, a ...any) { out = append(out, fmt.Sprintf(format, a...)) }
+	for _, n := range Needs(raw, dir) {
+		if n.Problem != "" {
+			out = append(out, n.Name+": "+n.Problem)
+		}
+	}
+	return out
+}
+
+// Needs lists what the custom lines of raw need: each file must be there, and
+// the scripts must be executable for the user OpenVPN changes to. dir is the
+// directory OpenVPN runs in.
+func Needs(raw, dir string) []Need {
+	var out []Need
+	add := func(name, path, format string, a ...any) {
+		out = append(out, Need{Name: name, Path: path, Problem: fmt.Sprintf(format, a...)})
+	}
 	who := runsAs(raw)
 	custom, chroot, script, level := false, false, "", 1 // OpenVPN's default runs no scripts
 	abs := func(p string) string {
@@ -162,10 +192,11 @@ func CheckCustom(raw, dir string) []string {
 		fi, err := os.Stat(abs(p))
 		switch {
 		case err != nil:
-			add("%s: %s is missing on this node", name, p)
+			add(name, p, "%s is missing on this node", p)
 		case !fi.Mode().IsRegular():
-			add("%s: %s is not a file", name, p)
+			add(name, p, "%s is not a file", p)
 		default:
+			out = append(out, Need{Name: name, Path: p})
 			return true
 		}
 		return false
@@ -184,14 +215,14 @@ func CheckCustom(raw, dir string) []string {
 			script = name
 			cmd, err := words(first(args))
 			if err != nil || len(cmd) == 0 {
-				add("%s: the command cannot be read", name)
+				add(name, "", "the command cannot be read")
 				return
 			}
 			if !exists(name, cmd[0]) {
 				return
 			}
 			if why := who.cannotRun(abs(cmd[0])); why != "" {
-				add("%s: %s", name, why)
+				out[len(out)-1].Problem = why
 			}
 			if interpreters[filepath.Base(cmd[0])] {
 				for _, a := range cmd[1:] {
@@ -202,9 +233,9 @@ func CheckCustom(raw, dir string) []string {
 				}
 			}
 		case len(args) == 0:
-			add("%s: names no file", name)
+			add(name, "", "names no file")
 		case name == "plugin" && !filepath.IsAbs(first(args)) && !strings.HasPrefix(first(args), "."):
-			add("plugin: give the full path of %s", first(args)) // OpenVPN looks in its own folder
+			add(name, first(args), "give the full path of %s", first(args)) // OpenVPN looks in its own folder
 		default:
 			files := args
 			if name == "plugin" { // its own arguments, e.g. a settings file, may be one string
@@ -220,10 +251,10 @@ func CheckCustom(raw, dir string) []string {
 		}
 	})
 	if script != "" && level < 2 {
-		add("%s: OpenVPN runs no script without a \"script-security 2\" line", script)
+		add(script, "", "OpenVPN runs no script without a \"script-security 2\" line")
 	}
 	if custom && chroot {
-		add("chroot: own scripts and plugins cannot be checked inside it")
+		add("chroot", "", "own scripts and plugins cannot be checked inside it")
 	}
 	return out
 }

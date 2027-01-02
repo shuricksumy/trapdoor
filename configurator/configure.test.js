@@ -244,6 +244,21 @@ test('a server group needs 0.24', () => {
   assert.equal(tag('0.23.7', 'many'), undefined);
 });
 
+test('files of the admin’s own in a group, and scripts in the web UI', () => {
+  const o = presets['node-own-files'];
+  const text = (x) => file(render(x, templates, secrets), '.env');
+  assert.match(text(o), /^TD_GROUP_CUSTOM_CONFIG=on$/m);
+  assert.match(text(o), /^TD_SCRIPTS=on$/m);
+  assert.ok(!/TD_GROUP_CUSTOM_CONFIG|TD_SCRIPTS/.test(text(presets['node-out']) + text({ ...presets['all-default'], ownFiles: true }))); // the first machine needs no permission
+  assert.match(steps(o).map(([w]) => w ?? '').join('\n'), /Put your own files on this machine/);
+  assert.match(validate({ ...o, tag: '0.28' }).tag, /0\.29/);
+  assert.equal(validate({ ...o, tag: '0.29' }).tag, undefined);
+  const back = readEnv(text(o), fresh).options;
+  assert.deepEqual([back.plan, back.ownFiles, back.scripts], ['group', true, true]);
+  // the first machine's own setting, e.g. as a member of another group, is kept as it is
+  assert.match(text(readEnv(text(presets['all-default']) + 'TD_GROUP_CUSTOM_CONFIG=on\n', fresh).options), /^TD_GROUP_CUSTOM_CONFIG=on$/m);
+});
+
 test('opening a .env tells one machine from several', () => {
   const plan = (o) => readEnv(file(render(o, templates, secrets), '.env'), fresh).options.plan;
   assert.deepEqual([presets['all-default'], presets['all-full'], presets['node-join']].map(plan), ['one', 'many', 'many']);

@@ -44,7 +44,11 @@ type Groups struct {
 
 	mu    sync.Mutex
 	state map[string]memberState // by server id
+	own   map[string]ownFiles    // by main server id
 }
+
+// ownFiles: what the main server's settings need that trapdoor does not copy.
+type ownFiles struct{ files, outsideCA bool }
 
 type memberState struct {
 	synced     bool
@@ -56,7 +60,7 @@ type memberState struct {
 
 // NewGroups returns the groups kept in db.
 func NewGroups(a Agent, db *store.DB) *Groups {
-	return &Groups{Agent: a, DB: db, Now: time.Now, Warn: func(string, ...any) {}, kick: make(chan struct{}, 1), state: map[string]memberState{}}
+	return &Groups{Agent: a, DB: db, Now: time.Now, Warn: func(string, ...any) {}, kick: make(chan struct{}, 1), state: map[string]memberState{}, own: map[string]ownFiles{}}
 }
 
 // Kick asks for a sync soon; it never waits.
@@ -118,6 +122,9 @@ func (g *Groups) syncGroup(ctx context.Context, gr store.Group) {
 		}
 		return
 	}
+	g.mu.Lock()
+	g.own[gr.Main] = ownFiles{st.Seed.Custom || st.Seed.OutsideCA, st.Seed.OutsideCA}
+	g.mu.Unlock()
 	revoked := map[string]string{} // serial → client, still refused by the main server
 	// With an outside CA nobody gets in with a certificate of trapdoor's.
 	if certs, err := main.ListCerts(ctx); err == nil && !st.Seed.OutsideCA {
@@ -235,7 +242,10 @@ func (a *GroupAgent) Info(ctx context.Context) (api.AgentInfo, error) {
 	}
 	member := map[string]bool{}
 	for _, g := range groups {
-		out := api.Group{ID: g.ID, Name: g.Name, OldProfiles: g.OldClients}
+		a.G.mu.Lock()
+		own := a.G.own[g.Main]
+		a.G.mu.Unlock()
+		out := api.Group{ID: g.ID, Name: g.Name, OldProfiles: g.OldClients, OwnFiles: own.files, OutsideCA: own.outsideCA}
 		main := get(g.Main)
 		out.Servers = append(out.Servers, api.GroupServer{ServerInfo: main, Main: true, Synced: true, Connected: -1})
 		for _, m := range g.Members {
@@ -525,6 +535,7 @@ func (s *Server) registerGroupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/groups", s.adminOnly(s.handleAddGroup))
 	mux.HandleFunc("PUT /api/v1/groups/{id}", s.adminOnly(s.handleRenameGroup))
 	mux.HandleFunc("DELETE /api/v1/groups/{id}", s.adminOnly(s.handleRemoveGroup))
+	mux.HandleFunc("GET /api/v1/groups/{id}/needs", s.adminOnly(s.handleGroupNeeds))
 	mux.HandleFunc("POST /api/v1/groups/{id}/servers", s.adminOnly(s.handleAddGroupServer))
 	mux.HandleFunc("DELETE /api/v1/groups/{id}/servers/{member}", s.adminOnly(s.handleRemoveGroupServer))
 	mux.HandleFunc("POST /api/v1/groups/{id}/sync", s.adminOnly(s.handleSyncGroup))
@@ -697,6 +708,43 @@ func (s *Server) handleSyncGroup(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handleGroupNeeds says what the admin has to put on a node before a server
+// there can follow the group: ?server=<id> for one that exists, or
+// ?host=<node>&id=<id> for one that is to be added.
+func (s *Server) handleGroupNeeds(w http.ResponseWriter, r *http.Request) {
+	g, ok := s.groupByID(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 2*groupCallTimeout)
+	defer cancel()
+	st, err := s.Groups.Agent.Server(g.Main).GroupState(ctx)
+	if err != nil {
+		s.agentError(w, err)
+		return
+	}
+	// Only what the question needs: no keys, and nothing about the clients.
+	seed := st.Seed
+	seed.TLSKey, seed.DH = nil, nil
+	req := api.GroupCheck{Host: r.URL.Query().Get("host"), ID: r.URL.Query().Get("id"), State: api.GroupState{Subnet: st.Subnet, PKI: api.GroupPKI{CA: st.PKI.CA}, Seed: seed}}
+	if id := r.URL.Query().Get("server"); id != "" {
+		req.Host, req.Server = "", id
+		if h, sid, ok := strings.Cut(id, "."); ok {
+			req.Host, req.Server = h, sid
+		}
+	}
+	needs, err := s.Groups.Agent.CheckGroup(ctx, req)
+	if agent.IsStatus(err, http.StatusNotFound) { // before 0.29
+		own := seed.Custom || seed.OutsideCA
+		needs, err = api.GroupNeeds{Custom: seed.Custom, OutsideCA: seed.OutsideCA, Files: []api.GroupFile{}, Outdated: own, Ready: !own}, nil
+	}
+	if err != nil {
+		s.agentError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, needs)
+}
+
 func (s *Server) handleAddGroupServer(w http.ResponseWriter, r *http.Request) {
 	g, ok := s.groupByID(w, r)
 	if !ok {
@@ -767,9 +815,9 @@ func (s *Server) addGroupServer(ctx context.Context, g store.Group, req api.NewG
 	if err != nil {
 		return "", none, err
 	}
-	var clients []string
+	var clients []string // who needs a new profile; with an outside CA trapdoor makes none
 	for _, c := range certs {
-		if c.Current && c.Status == api.CertValid && c.Kind != "server" {
+		if !st.Seed.OutsideCA && c.Current && c.Status == api.CertValid && c.Kind != "server" {
 			clients = append(clients, c.Name)
 		}
 	}

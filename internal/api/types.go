@@ -265,6 +265,10 @@ type Group struct {
 	Servers []GroupServer `json:"servers"`
 	// OldProfiles are clients whose profile does not have every server yet.
 	OldProfiles []string `json:"old_profiles"`
+	// OwnFiles: server.conf needs files of the admin's own, which trapdoor
+	// does not copy; OutsideCA: clients have certificates of another CA.
+	OwnFiles  bool `json:"own_files,omitempty"`
+	OutsideCA bool `json:"outside_ca,omitempty"`
 }
 
 // GroupServer is one server of a group.
@@ -1168,6 +1172,43 @@ type GroupSeed struct {
 	OutsideCA  bool     `json:"outside_ca,omitempty"`
 	TrustedCAs []string `json:"trusted_cas,omitempty"`
 	OutsideCRL bool     `json:"outside_crl,omitempty"`
+	// Custom: server.conf has lines that run or load something of the admin's.
+	Custom bool `json:"custom,omitempty"`
+}
+
+// GroupCheck asks a node whether it has what the main server's settings need
+// (POST /v1/group/check).
+type GroupCheck struct {
+	Host   string     `json:"host,omitempty"`   // web only: the node that is asked; empty: the own one
+	Server string     `json:"server,omitempty"` // a server on the node; empty: one that is added with ID
+	ID     string     `json:"id,omitempty"`
+	State  GroupState `json:"state"`
+}
+
+// GroupNeeds is what the admin has to put on a node before it can take the
+// main server's settings; trapdoor sends none of it.
+type GroupNeeds struct {
+	// Custom: lines of the admin's own are in server.conf; OutsideCA: clients
+	// have certificates of another CA. Without both a node needs nothing.
+	Custom    bool `json:"custom"`
+	OutsideCA bool `json:"outside_ca"`
+	// Allowed: TD_GROUP_CUSTOM_CONFIG=on on the node.
+	Allowed bool        `json:"allowed"`
+	Files   []GroupFile `json:"files"`
+	// Problem: why the server cannot be copied at all, whatever the node has.
+	Problem string `json:"problem,omitempty"`
+	// Outdated: the node's trapdoor is too old to say what is missing.
+	Outdated bool `json:"outdated,omitempty"`
+	// Ready: nothing is missing.
+	Ready bool `json:"ready"`
+}
+
+// GroupFile is a file that a line of server.conf needs; Path is empty when
+// the line needs something else. Problem is empty when it can be used.
+type GroupFile struct {
+	Directive string `json:"directive"`
+	Path      string `json:"path,omitempty"`
+	Problem   string `json:"problem,omitempty"`
 }
 
 // GroupJoin makes a server that is not set up yet a member.

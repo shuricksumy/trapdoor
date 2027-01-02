@@ -337,6 +337,25 @@ func TestGroupSettingsTriedAgain(t *testing.T) {
 	}
 }
 
+func TestGroupNeeds(t *testing.T) {
+	e := newGroupEnv(t)
+	id := decode[map[string]int64](t, e.call("POST", "/groups", `{"name":"Home VPN","main":"openvpn"}`, 201))["id"]
+	path := fmt.Sprintf("/groups/%d/needs", id)
+	if n := decode[api.GroupNeeds](t, e.call("GET", path+"?server=node2.openvpn", "", 200)); !n.Ready || n.Custom || n.OutsideCA || n.Files == nil {
+		t.Errorf("an ordinary group: %+v", n)
+	}
+	conf := filepath.Join(e.dir1, "server.conf")
+	if err := os.WriteFile(conf, []byte(mainConf+"client-connect /opt/check.sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	n := decode[api.GroupNeeds](t, e.call("GET", path+"?server=node2.openvpn", "", 200))
+	if n.Ready || !n.Custom || n.Allowed || len(n.Files) != 2 || n.Files[0].Path != "/opt/check.sh" || n.Files[1].Problem == "" {
+		t.Errorf("own script: %+v", n)
+	}
+	e.call("GET", path+"?host=gone&id=ovpn0", "", 400)
+	e.call("GET", "/groups/99/needs?server=node2.openvpn", "", 404)
+}
+
 func TestRemoteLines(t *testing.T) {
 	got, err := addRemote("client\nremote a 1\n# x\nremote b 2\nverb 3\n", "remote c 3", true)
 	if err != nil || got != "client\nremote a 1\n# x\nremote b 2\nremote c 3\nserver-poll-timeout 10\nverb 3\n" {

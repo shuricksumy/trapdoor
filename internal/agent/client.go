@@ -668,6 +668,13 @@ func (c *Client) GroupState(ctx context.Context) (api.GroupState, error) {
 	return out, err
 }
 
+// CheckGroup asks the node what it needs to follow a main server.
+func (c *Client) CheckGroup(ctx context.Context, req api.GroupCheck) (api.GroupNeeds, error) {
+	var out api.GroupNeeds
+	err := c.doJSON(ctx, http.MethodPost, "/v1/group/check", req, &out)
+	return out, err
+}
+
 // SetGroupState gives a member the clients of the main server.
 func (c *Client) SetGroupState(ctx context.Context, st api.GroupState) (api.GroupInfo, error) {
 	var out api.GroupInfo

@@ -585,8 +585,19 @@ be copied to a node that allows it:
    (`chmod 755`). Use OpenVPN's folder (`./openvpn/…` on the host is `/etc/openvpn/…` in the
    containers), or mount the files into both the vpn and the agent container.
 2. Set `TD_GROUP_CUSTOM_CONFIG=on` in the node's `.env`, then `docker compose up -d`. The web UI
-   cannot change this setting.
+   cannot change this setting. In the [configurator](https://shuricksumy.github.io/trapdoor/) it is
+   *The first machine's server uses files of my own*.
 3. Add the server to the group.
+
+*Add a server* shows both steps for the node you choose: which files are found, missing or not
+executable, and the line for `.env`. *Check again* looks once more, and the server can be added when
+everything is there. Later, *Check the files* on the group does the same for all its nodes. Groups
+without own files do not see any of this.
+
+![What a node needs before it can join: two files are found, a script is not executable, and the setting is missing](screenshots/group-files.png)
+
+On a node that already has an OpenVPN server the new one gets its own folder, which does not exist
+before. Write full paths (`/etc/openvpn/…`) in the main server's `server.conf` for that.
 
 Scripts also need the line `script-security 2` in `server.conf`; without it OpenVPN runs none of them.
 

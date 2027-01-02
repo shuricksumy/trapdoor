@@ -3,8 +3,9 @@
   import { api, reloadServers } from './api.js';
   import { canRun, machines, nodeOf } from './location.js';
   import { newMember, nextSubnet } from './group.js';
-  import { servers } from './state.svelte.js';
+  import { servers, toast } from './state.svelte.js';
   import Dialog from './Dialog.svelte';
+  import GroupNeeds from './GroupNeeds.svelte';
 
   let { ondone } = $props();
   const formId = $props.id();
@@ -16,6 +17,9 @@
   let busy = $state(false);
   let error = $state('');
   let result = $state(null);
+  let needs = $state(null); // the admin's own files that the node must have
+  let checking = $state(false);
+  let asked = 0;
 
   export async function show(server) {
     sv = server;
@@ -34,6 +38,8 @@
     const m = newMember(list, node);
     Object.assign(f, { node, server: m.server, id: m.id, publicPort: m.port, port: '' });
     fixed = 0;
+    needs = null;
+    check();
     if (!m.server) return;
     try {
       const st = await api(`/servers/${encodeURIComponent(m.server)}/setup`);
@@ -42,6 +48,23 @@
       if (fixed) f.publicPort = st.defaults?.public_port || fixed;
     } catch {
       /* the server says so when it is added */
+    }
+  }
+
+  // Before anything is set up: does the node have what the main server uses?
+  async function check() {
+    if (!sv?.group || !canRun('openvpn', f.node)) return;
+    const mine = ++asked;
+    checking = true;
+    try {
+      const q = f.server ? { server: f.server } : { host: f.node, id: f.id };
+      const n = await api(`/groups/${sv.group.id}/needs?${new URLSearchParams(q)}`);
+      if (mine === asked) needs = n;
+    } catch (e) {
+      // without an answer the server itself says what is missing when it is added
+      if (mine === asked && needs) toast(`${nodeOf(f.node).name} does not answer yet: ${e.message}`, 'bad');
+    } finally {
+      if (mine === asked) checking = false;
     }
   }
 
@@ -74,10 +97,14 @@
   {#if result}
     {#if !result.running}<div class="banner warn">{result.message}</div>{/if}
     {#each result.warnings ?? [] as w (w.message)}<div class="banner warn">{w.message}</div>{/each}
-    <p>It has every client of the group. Two things are left to do:</p>
+    <p>{needs?.outside_ca ? 'It lets in the same clients as the main server.' : 'It has every client of the group.'} Two things are left to do:</p>
     <ol>
       <li><strong>Open the port.</strong> {(sv?.proto || 'udp').toUpperCase()} {f.publicPort} on node {node.name} must be reachable from outside: published by its VPN container in the compose file{f.publicPort === port ? '' : ` (to port ${port} in the container)`} and open in the firewall or router.</li>
-      <li><strong>Give the clients their new profile.</strong> The Clients page shows who still has the old one. Old profiles keep working, with the servers they know.</li>
+      {#if needs?.outside_ca}
+        <li><strong>Add this address to your clients' profiles:</strong> <code class="mono">remote {f.host.trim()} {f.publicPort}</code>. Their certificates are from your own CA, so trapdoor does not make their profiles. Old profiles keep working, with the servers they know.</li>
+      {:else}
+        <li><strong>Give the clients their new profile.</strong> The Clients page shows who still has the old one. Old profiles keep working, with the servers they know.</li>
+      {/if}
     </ol>
   {:else}
     <form id={formId} onsubmit={add}>
@@ -93,6 +120,7 @@
         </select>
         {#if own}<span class="hint">This node already has a server of the group: when the node is down, both are.{#if !servers.hosts.length} <a href="/nodes">Add a node</a> first to have them on two machines.{/if}</span>{/if}
       </label>
+      <GroupNeeds {needs} node={node.name} {checking} oncheck={check} />
       <div class="grid">
         <label class="field">
           <span>Public address</span>
@@ -130,7 +158,7 @@
       <button class="btn primary" onclick={() => (open = false)}>Done</button>
     {:else}
       <button class="btn" onclick={() => (open = false)}>Cancel</button>
-      <button class="btn primary" type="submit" form={formId} disabled={busy || !f.host.trim() || !canRun('openvpn', f.node)}>{busy ? 'Setting up…' : 'Add server'}</button>
+      <button class="btn primary" type="submit" form={formId} disabled={busy || needs?.ready === false || !f.host.trim() || !canRun('openvpn', f.node)}>{busy ? 'Setting up…' : 'Add server'}</button>
     {/if}
   {/snippet}
 </Dialog>

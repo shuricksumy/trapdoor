@@ -445,7 +445,11 @@ func TestGroupOutsideCA(t *testing.T) {
 		{map[string]string{"company-crl.pem": string(company.CRL)}, ""},
 	} {
 		writeFiles(t, dir, step.files)
-		_, err := member.JoinGroup(ctx, joinReq(t, main))
+		req := joinReq(t, main)
+		if n, err := member.CheckGroup(ctx, api.GroupCheck{Server: DefaultServerID, State: req.State}); err != nil || !n.OutsideCA || len(n.Files) != 2 || n.Ready != (step.want == "") {
+			t.Errorf("needs, want %q: %+v, %v", step.want, n, err)
+		}
+		_, err := member.JoinGroup(ctx, req)
 		if step.want == "" && err != nil || step.want != "" && (err == nil || !strings.Contains(err.Error(), step.want)) {
 			t.Fatalf("%v, want %q", err, step.want)
 		}
@@ -491,5 +495,79 @@ func TestGroupOutsideCA(t *testing.T) {
 	writeFiles(t, dir, map[string]string{"company.crt": string(company.CA), "x/crl.pem": string(company.CRL)})
 	if _, err := clash.JoinGroup(ctx, joinReq(t, main)); err == nil || !strings.Contains(err.Error(), "in another file") {
 		t.Errorf("a file trapdoor writes: %v", err)
+	}
+}
+
+// What the web UI shows before a server is added: the same answers as joining,
+// and nothing is changed.
+func TestGroupNeeds(t *testing.T) {
+	ctx := context.Background()
+	scripts := t.TempDir()
+	if err := os.Chmod(scripts, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(scripts, "check.sh")
+	main, mainDir, _ := groupServer(t, groupConf)
+	node := t.TempDir()
+	allow := func(c *config.Agent) { c.GroupCustom = true }
+	no, _, _ := groupServer(t, "")
+	yes, dir, _ := groupServer(t, "", allow)
+	check := func(c *Client, id string) api.GroupNeeds {
+		t.Helper()
+		st, err := main.GroupState(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := api.GroupCheck{Server: DefaultServerID, State: st}
+		if id != "" {
+			req.Server, req.ID = "", id
+		}
+		n, err := c.CheckGroup(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := check(no, ""); !n.Ready || n.Custom || n.OutsideCA || len(n.Files) != 0 {
+		t.Errorf("an ordinary group: %+v", n)
+	}
+
+	writeFiles(t, mainDir, map[string]string{"server.conf": groupConf + "script-security 2\nclient-connect " + script + "\nup ./up.sh\n"})
+	n := check(no, "")
+	if n.Ready || n.Allowed || !n.Custom || len(n.Files) != 2 || n.Files[0].Path != script || !strings.Contains(n.Files[0].Problem, "missing") {
+		t.Errorf("nothing there: %+v", n)
+	}
+	if err := os.WriteFile(script, []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeFiles(t, dir, map[string]string{"up.sh": "#!/bin/sh\n"})
+	if err := os.Chmod(filepath.Join(dir, "up.sh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if n := check(yes, ""); n.Ready || !n.Allowed || len(n.Files) != 2 || !strings.Contains(n.Files[0].Problem, "chmod 755") || n.Files[1].Problem != "" {
+		t.Errorf("not executable: %+v", n)
+	}
+	if err := os.Chmod(script, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if n := check(yes, ""); !n.Ready {
+		t.Errorf("all there: %+v", n)
+	}
+	// A new server's folder is made when it is added: only full paths can work.
+	cfg := config.Agent{Token: "secret", OpenVPNDir: dir, PKIDir: filepath.Join(dir, "pki"), MgmtAddr: "127.0.0.1:2099", OpenVPNServersDir: node, GroupCustom: true}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	h := NewHost("secret", log, New(cfg, log, nil))
+	h.EnableOpenVPN(cfg, nil)
+	srv := httptest.NewServer(h.Handler())
+	defer srv.Close()
+	if n := check(NewClient(srv.URL, "secret", 10*time.Second), "ovpn0"); n.Ready || n.Files[0].Problem != "" || !strings.Contains(n.Files[1].Problem, "full path") {
+		t.Errorf("a new server: %+v", n)
+	}
+	if left, _ := os.ReadDir(node); len(left) != 0 {
+		t.Errorf("the check made %v", left)
+	}
+	writeFiles(t, mainDir, map[string]string{"server.conf": groupConf + "<ca>\nx\n</ca>\n"})
+	if n := check(yes, ""); n.Ready || !strings.Contains(n.Problem, "keep it in a file") {
+		t.Errorf("an inline block: %+v", n)
 	}
 }

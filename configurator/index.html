@@ -54,6 +54,7 @@
           <li>OpenVPN with the same protocol everywhere. The port may differ.</li>
           <li>An address and an open OpenVPN port on each machine that clients can reach from the internet.</li>
           <li>A new OpenVPN server on each added machine: one that has clients of its own cannot join.</li>
+          <li>Only if your server uses scripts, plugins or a CA of your own: the same files on each machine.</li>
         </ul>
       </div>
       <p class="more"><a data-show="plan=many" href="https://github.com/shuricksumy/trapdoor/blob/main/docs/guide.md#nodes" target="_blank" rel="noopener noreferrer">More about nodes</a><a data-show="plan=group" href="https://github.com/shuricksumy/trapdoor/blob/main/docs/guide.md#server-groups" target="_blank" rel="noopener noreferrer">How server groups work</a></p>
@@ -194,6 +195,8 @@
           <label>Image tag <input name="tag" value="latest" spellcheck="false"></label>
         </div>
         <small class="err" data-err="tz"></small><small class="err" data-err="tag"></small>
+        <label class="check" data-show="owns"><input type="checkbox" name="ownFiles"> The first machine’s server uses files of my own <small>Scripts, plugins or another CA. Most groups do not need this. You copy the files to this machine, and the first one decides what runs here</small></label>
+        <label class="check"><input type="checkbox" name="scripts"> Edit scripts in the web UI <small>For example to do something when a client connects. Admins of the web UI can then run commands on this machine</small></label>
         <div data-show="layout=all">
           <label class="check"><input type="checkbox" name="passphrase"> Encrypt backups <small>A passphrase for scheduled backups and restores</small></label>
           <label class="check"><input type="checkbox" name="backupFolder"> Scheduled backups in a folder on the host <small>./backups instead of the container’s volume</small></label>

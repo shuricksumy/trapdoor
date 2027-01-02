@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupNotes, groupState, isGroup, memberName, newMember, nextSubnet, oldProfilesText, remoteText } from './group.js';
+import { groupNotes, groupState, isGroup, memberName, needsView, newMember, nextSubnet, oldProfilesText, remoteText } from './group.js';
 
 const main = { id: 'openvpn', type: 'openvpn', main: true, synced: true, pki_ready: true, openvpn_version: '2.7', subnet: '10.8.0.0/24' };
 const two = { id: 'vps.openvpn', type: 'openvpn', host: 'vps', synced: true, pki_ready: true, openvpn_version: '2.7', subnet: '10.9.0.0/24' };
@@ -59,4 +59,26 @@ test('a new server: where, which port and which network', () => {
   const same = group(main, { ...two, id: 'ovpn0', host: undefined });
   assert.equal(memberName(same, 'ovpn0', () => 'main'), 'main (ovpn0)');
   assert.equal(remoteText('remote vpn.example.com 1194 udp'), 'vpn.example.com:1194');
+});
+
+test('what a node needs for files of the admin’s own', () => {
+  const needs = (more) => ({ custom: false, outside_ca: false, allowed: false, files: [], ready: true, ...more });
+  assert.equal(needsView(null), null);
+  assert.equal(needsView(needs()), null); // an ordinary group sees nothing of this
+  const v = needsView(needs({
+    custom: true, ready: false,
+    files: [
+      { directive: 'client-connect', path: '/opt/vpn/log.sh' },
+      { directive: 'client-disconnect', path: '/opt/vpn/log.sh', problem: '/opt/vpn/log.sh is not executable (chmod 755)' },
+      { directive: 'plugin', path: '/opt/vpn/a.so', problem: '/opt/vpn/a.so is missing on this node' },
+      { directive: 'client-connect', problem: 'OpenVPN runs no script without a "script-security 2" line' },
+    ],
+  }));
+  assert.deepEqual(v.files.map((f) => [f.path, f.uses.length, f.missing, !!f.problem]), [['/opt/vpn/log.sh', 2, false, true], ['/opt/vpn/a.so', 1, true, true]]);
+  assert.equal(v.files[0].problem, 'It is not executable (chmod 755)');
+  assert.equal(v.other.length, 1);
+  assert.deepEqual([v.filesDone, v.allowed, v.ready, v.inFolder], [false, false, false, false]);
+  const ca = needsView(needs({ outside_ca: true, allowed: true, files: [{ directive: 'ca', path: 'company.crt' }, { directive: 'crl-verify', path: 'company.pem' }] }));
+  assert.deepEqual([ca.filesDone, ca.ready, ca.inFolder], [true, true, true]);
+  assert.equal(needsView(needs({ problem: 'server.conf has a <ca> block', ready: false })).problem, 'server.conf has a <ca> block');
 });
