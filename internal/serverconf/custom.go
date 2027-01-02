@@ -206,6 +206,11 @@ func Needs(raw, dir string) []Need {
 		if name == "script-security" {
 			level, _ = strconv.Atoi(first(args))
 		}
+		if name == "ifconfig-pool-persist" && len(args) > 0 { // OpenVPN writes it: only its folder must be there
+			if fi, err := os.Stat(filepath.Dir(abs(args[0]))); err != nil || !fi.IsDir() {
+				add(name, args[0], "the folder of %s is missing on this node", args[0])
+			}
+		}
 		if !isCustom(name, args) {
 			return
 		}

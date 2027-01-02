@@ -454,6 +454,11 @@ func TestGroupOutsideCA(t *testing.T) {
 			t.Fatalf("%v, want %q", err, step.want)
 		}
 	}
+	for c, want := range map[*Client]bool{main: true, member: true, plain: false} {
+		if info, err := c.ServerInfo(ctx); err != nil || info.OutsideCA != want {
+			t.Errorf("outside CA %v, want %v: %v", info.OutsideCA, want, err)
+		}
+	}
 	conf := fileText(t, dir, "server.conf")
 	for _, want := range []string{"ca company.crt\n", "crl-verify company-crl.pem\n", "cert group-server.crt\n"} {
 		if !strings.Contains(conf, want) {
@@ -566,6 +571,25 @@ func TestGroupNeeds(t *testing.T) {
 	if left, _ := os.ReadDir(node); len(left) != 0 {
 		t.Errorf("the check made %v", left)
 	}
+	// Lines that are left out are named; the addresses' file only without the setting.
+	writeFiles(t, mainDir, map[string]string{"server.conf": groupConf + "status s.log\nifconfig-pool-persist sub/ipp.txt\nstatus t.log\n"})
+	if n := check(no, ""); !n.Ready || strings.Join(n.LeftOut, " ") != "status ifconfig-pool-persist" {
+		t.Errorf("left out: %+v", n)
+	}
+	if n := check(yes, ""); n.Ready || strings.Join(n.LeftOut, " ") != "status" || len(n.Files) != 1 {
+		t.Errorf("without the folder: %+v", n)
+	}
+	writeFiles(t, dir, map[string]string{"sub/.keep": ""})
+	if n := check(yes, ""); !n.Ready || len(n.Files) != 0 {
+		t.Errorf("with the folder: %+v", n)
+	}
+	if _, err := yes.JoinGroup(ctx, joinReq(t, main)); err != nil {
+		t.Fatal(err)
+	}
+	if got := fileText(t, dir, "server.conf"); !strings.Contains(got, "\nifconfig-pool-persist sub/ipp.txt\n") || strings.Contains(got, "\nstatus ") {
+		t.Errorf("server.conf:\n%s", got)
+	}
+
 	writeFiles(t, mainDir, map[string]string{"server.conf": groupConf + "<ca>\nx\n</ca>\n"})
 	if n := check(yes, ""); n.Ready || !strings.Contains(n.Problem, "keep it in a file") {
 		t.Errorf("an inline block: %+v", n)

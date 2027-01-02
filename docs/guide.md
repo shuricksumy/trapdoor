@@ -607,6 +607,11 @@ Scripts also need the line `script-security 2` in `server.conf`; without it Open
   file it is. It keeps the settings it had, and tries again every 30 seconds.
 - trapdoor checks that the files are there, not what they do. If a script calls other programs or reads
   other files, those must be on the node too. What the lines do is your own responsibility.
+- **All other lines are copied as they are**, also options trapdoor does not know. Left out are `status`, `log`,
+  `log-append`, `cd`, `daemon`, `writepid` and `local`, because trapdoor runs OpenVPN itself; *Add a server*
+  names the ones your server has.
+- `ifconfig-pool-persist` is copied with this setting on. Each node writes its own file: do not copy it
+  from the main server, whose addresses are in another network. With `off` the line is left out.
 - Addresses of the main server's VPN network in these lines are changed to the node's, as everywhere
   in `server.conf`.
 - **With `on`, whoever controls the main server decides what runs on this node**, some of it as root.
@@ -636,6 +641,9 @@ this:
 
 - The web UI warns when the CRL on a node ends soon, cannot be read, or has been older than the main
   server's for more than a day. Without a valid CRL OpenVPN refuses every client.
+- **To block a client at once**, without a new CRL: create a file with the client's name and the line
+  `disable` in the main server's `ccd` folder (`chmod 644`), then *Disconnect* the client. Every node of the
+  group gets the file within a minute.
 - Replace a CRL in one step (write a new file, then `mv`), or OpenVPN may read half of it.
 - To renew the CA, put the new `ca` file on all nodes first. While they differ, a node keeps the settings
   it has.

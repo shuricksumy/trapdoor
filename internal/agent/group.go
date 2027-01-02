@@ -206,6 +206,21 @@ func (s *Server) seedCA(seed *api.GroupSeed, own []byte) {
 	}
 }
 
+// onlyOutsideCA reports whether no certificate of trapdoor's is accepted.
+func (s *Server) onlyOutsideCA() bool {
+	own := s.caCert()
+	if own == nil {
+		return false
+	}
+	raw, err := os.ReadFile(s.conf.Path)
+	if err != nil {
+		return false
+	}
+	sum := sha256.Sum256(own.Raw)
+	have := s.caPrints(string(raw))
+	return len(have) > 0 && !slices.Contains(have, hex.EncodeToString(sum[:]))
+}
+
 // outsideCA checks the main server's outside CA on this node, whose admin
 // keeps the files of that CA here. set loses the lines that stay as they are.
 func outsideCA(st api.GroupState, set map[string][]string, allowed bool) error {
@@ -704,7 +719,7 @@ func (s *Server) joinGroup(ctx context.Context, req api.GroupJoin) (api.SetupRes
 // with the checks that memberConf makes.
 func (s *Server) groupNeeds(st api.GroupState) api.GroupNeeds {
 	seed := st.Seed
-	out := api.GroupNeeds{Custom: serverconf.HasCustom(seed.ServerConf), OutsideCA: seed.OutsideCA, Allowed: s.cfg.GroupCustom, Files: []api.GroupFile{}}
+	out := api.GroupNeeds{Custom: serverconf.HasCustom(seed.ServerConf), OutsideCA: seed.OutsideCA, Allowed: s.cfg.GroupCustom, Files: []api.GroupFile{}, LeftOut: s.notTaken(seed.ServerConf)}
 	from, err := netip.ParsePrefix(st.Subnet)
 	if err != nil {
 		out.Problem = "the main server's subnet is missing"
@@ -777,6 +792,25 @@ func (h *Host) handleGroupCheck(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, s.groupNeeds(req.State))
 }
 
+// leftOut are the lines a member never takes over: trapdoor runs OpenVPN in
+// the foreground, in its folder, and reads its log and state itself.
+var leftOut = []string{"status", "log", "log-append", "cd", "daemon", "writepid"}
+
+// poolFile is where OpenVPN remembers the clients' addresses; a member that
+// takes custom lines has its own.
+const poolFile = "ifconfig-pool-persist"
+
+// notTaken names the lines of raw that a member leaves out.
+func (s *Server) notTaken(raw string) []string {
+	var out []string
+	serverconf.Directives(raw, func(name string, _ []string) {
+		if (slices.Contains(leftOut, name) || name == "local" || name == poolFile && !s.cfg.GroupCustom) && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	})
+	return out
+}
+
 // memberLines is the main server's server.conf with this server's paths.
 func (s *Server) memberLines(st api.GroupState, from, to netip.Prefix, allowed bool) (string, error) {
 	p, err := s.setupPaths(setup.Request{})
@@ -791,8 +825,13 @@ func (s *Server) memberLines(st api.GroupState, from, to netip.Prefix, allowed b
 		"crl-verify": {"crl-verify " + p.CRL}, "client-config-dir": {"client-config-dir " + p.CCD},
 		"management": {"management " + p.Management}, "dev-type": nil,
 		"tls-crypt-v2": {"tls-crypt-v2 group-tls.key"}, "tls-crypt": {"tls-crypt group-tls.key"}, "tls-auth": {"tls-auth group-tls.key 0"},
-		"status": nil, "log": nil, "log-append": nil, "ifconfig-pool-persist": nil, "cd": nil, "daemon": nil, "writepid": nil,
 		"user": nil, "group": nil,
+	}
+	for _, name := range leftOut {
+		set[name] = nil
+	}
+	if !s.cfg.GroupCustom {
+		set[poolFile] = nil
 	}
 	if p.Dev == "" || p.Dev == "tun" {
 		set["dev"] = []string{"dev tun"}

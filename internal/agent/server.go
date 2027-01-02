@@ -189,7 +189,7 @@ func (s *Server) Info(ctx context.Context) api.ServerInfo {
 			info.CAName, info.CANotAfter = ca.Name, ca.NotAfter
 		}
 	}
-	info.CRLs = s.crls()
+	info.CRLs, info.OutsideCA = s.crls(), s.onlyOutsideCA()
 	if sub := s.subnet(); sub.IsValid() {
 		info.Subnet = sub.String()
 	}
