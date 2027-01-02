@@ -439,6 +439,14 @@ dc unpause vpn >/dev/null 2>&1
 for _ in $(seq 20); do api "$WEB/api/v1/status" | has vpn_silent_since || break; sleep 1; done
 ! api "$WEB/api/v1/status" | has vpn_silent_since || fail "still reported as silent after it went on"
 
+# Before the server is removed below: that switches off the scripts of its clients.
+# (The address can be the one of the emergency access above.)
+csoff() { api "$CS" | has -F '"output":"offline ovpn-tcp/bob '; }
+for _ in $(seq 120); do csoff && break; sleep 1; done
+csoff || fail "the client script did not run when bob went offline: $(api "$CS")"
+! api "$CS" | has -F 'PRIVATE KEY' || fail "a client script could read the CA key"
+log "client script: ran again after bob went offline"
+
 log "per-server backup: ovpn-tcp saved, removed, restored from the file; bob connects with his old profile"
 api -H "Content-Type: application/json" -d '{"passphrase":"server pass"}' "$WEB/api/v1/servers/ovpn-tcp/backup" -o "$WORK/ovpn-tcp.tdbackup" || fail "server backup"
 [[ $(head -c 8 "$WORK/ovpn-tcp.tdbackup") == TDBACKUP ]] || fail "server backup not encrypted"
@@ -520,11 +528,6 @@ api -X DELETE "$WEB/api/v1/servers/remote.wg0" || fail "remove the remote server
 api -X DELETE "$WEB/api/v1/hosts/remote" || fail "remove the host"
 ! api "$WEB/api/v1/status" | has '"remote\.' || fail "remote servers still listed"
 log "second node: server and client created there; removed"
-
-for _ in $(seq 120); do csran offline && break; sleep 1; done
-csran offline || fail "the client script did not run when bob went offline: $(api "$CS")"
-! api "$CS" | has -F 'PRIVATE KEY' || fail "a client script could read the CA key"
-log "client script: ran again after bob went offline"
 
 log "scheduled backups: schedule, back up now, encrypted files in /data/backups"
 api -X PUT -H "Content-Type: application/json" -d '{"every":"daily","hour":3,"keep":2,"servers":true}' "$WEB/api/v1/backups/schedule" >/dev/null || fail "save the backup schedule"
